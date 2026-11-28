@@ -861,7 +861,7 @@
       '<button data-dm="p1">+1</button><button data-dm="m1">−1</button>' +
       '<button data-dm="p5">+5</button><button data-dm="m5">−5</button>' +
       '<button data-dm="draw">DRAW A CARD</button><button data-dm="eliminate">ELIMINATE</button>' +
-      '<button data-dm="reshuffle">RESHUFFLE</button><button data-dm="reverse">REVERSE ORDER</button>' +
+      '<button data-dm="reshuffle">SHUFFLE DECK</button><button data-dm="reverse">REVERSE ORDER</button>' +
       '<button data-dm="clear">CLEAR RULES</button><button data-dm="end">FORCE END TURN</button>' +
       '</div><button class="dm-wide" data-dm="undo">UNDO LAST ACTION</button>' +
       (v.banner ? '<button class="dm-wide" data-dm="skipbanner">SKIP ACTIVE BANNER</button>' : '') +
