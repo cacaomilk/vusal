@@ -174,20 +174,24 @@
   }
   function addHand(state, pid, card) { P(state, pid).hand.push(card); }
   function discardCard(state, card) {
+    if (!card) return;
+    if (card.meta && card.meta.cursedWith) {
+      var cw = card.meta.cursedWith;
+      delete card.meta.cursedWith;
+      discardCard(state, cw);
+    }
     card.sticky = false; card.passive = false; card.playable = true;
     state.discard.push(card);
     state.lastCard = cardView(card);
   }
   function reshuffle(state) {
-    if (!state.discard.length) return;
-    state.discard.forEach(function (c) { c.meta = {}; c.sticky = false; c.passive = false; c.playable = true; });
-    state.deck = state.deck.concat(shuffle(state.discard.splice(0)));
-    log(state, 'Discard pile shuffled back into the deck.');
+    if (!state.deck.length) return;
+    shuffle(state.deck);
+    log(state, 'Remaining deck shuffled.');
   }
   function takeFromDeck(state, count) {
     var out = [];
     for (var i = 0; i < count; i++) {
-      if (!state.deck.length) reshuffle(state);
       if (!state.deck.length) break;
       out.push(state.deck.pop());
     }
@@ -197,16 +201,19 @@
     for (var i = state.deck.length - 1; i >= 0; i--) {
       if (typeOf(state.deck[i].id) === 'Bad') return state.deck.splice(i, 1)[0];
     }
-    reshuffle(state);
-    for (var j = state.deck.length - 1; j >= 0; j--) {
-      if (typeOf(state.deck[j].id) === 'Bad') return state.deck.splice(j, 1)[0];
-    }
     return null;
   }
   function returnHandToDeck(state, pid) {
     var p = P(state, pid);
-    p.hand.forEach(function (c) { c.meta = {}; c.sticky = false; c.passive = false; c.playable = true; });
-    state.deck = state.deck.concat(p.hand.splice(0));
+    p.hand.splice(0).forEach(function (c) {
+      if (c.meta && c.meta.cursedWith) {
+        var cw = c.meta.cursedWith;
+        cw.meta = {}; cw.sticky = false; cw.passive = false; cw.playable = true;
+        state.deck.push(cw);
+      }
+      c.meta = {}; c.sticky = false; c.passive = false; c.playable = true;
+      state.deck.push(c);
+    });
     shuffle(state.deck);
   }
   function discardHand(state, pid, filter) {
@@ -222,6 +229,13 @@
     addHand(state, toPid, card);
     if (curse) {
       delete card.meta.cursedWith;
+      var pl = decide(state, curse);
+      if (pl.hand) {
+        curse.sticky = pl.sticky; curse.playable = pl.playable; curse.passive = pl.passive;
+        addHand(state, toPid, curse);
+      } else {
+        discardCard(state, curse);
+      }
       var cn = log(state, label(card.id) + ' was cursed — the hidden ' + label(curse.id) + ' triggers on ' + nameOf(state, toPid) + '.', curse.id);
       milestone(state, 'curse_hit', { n: cn, pid: toPid, cardId: curse.id, tile: P(state, toPid).tile });
       state.queue.push({ t: 'banner', banner: {
@@ -230,7 +244,7 @@
         text: label(card.id) + ' was cursed! The hidden ' + label(curse.id) + ' triggers on ' + nameOf(state, toPid) + '.',
         actor: fromPid, pendingPids: [toPid]
       } });
-      state.queue.push({ t: 'apply', card: curse, pid: toPid, fromPid: 'curse' });
+      if (pl.resolveNow) state.queue.push({ t: 'apply', card: curse, pid: toPid, fromPid: 'curse' });
     }
   }
   function handGood(state, pid) { return P(state, pid).hand.filter(function (c) { return typeOf(c.id) === 'Good'; }); }
@@ -466,7 +480,14 @@
         text: 'Tile ' + t + ' was cursed with ' + label(c.id) + '. It fires on ' + nameOf(state, pid) + '.',
         actor: pid, pendingPids: [state.cfg.practiceBot && pid > 0 ? 0 : pid]
       });
-      state.queue.push({ t: 'apply', card: c, pid: pid, fromPid: 'curse' });
+      var plCurse = decide(state, c);
+      if (plCurse.hand) {
+        c.sticky = plCurse.sticky; c.playable = plCurse.playable; c.passive = plCurse.passive;
+        addHand(state, pid, c);
+      } else {
+        discardCard(state, c);
+      }
+      if (plCurse.resolveNow) state.queue.push({ t: 'apply', card: c, pid: pid, fromPid: 'curse' });
     }
   }
 
@@ -516,7 +537,7 @@
     }
     var cards = takeFromDeck(state, count);
     if (!cards.length) { log(state, 'The deck is empty.'); return; }
-    p.drewThisTurn = true;
+    if (pid === state.turnIndex) p.drewThisTurn = true;
 
     var items = [];
     var deferred = [];
@@ -533,10 +554,10 @@
           card: cardView(card), text: CARDS[id].text, kept: false, public: true,
           jazz: false, statusNote: ic.note || 'INTERCEPTED'
         });
-      } else if (ic && ic.outcome === 'transfer') {
+      } else if (ic && (ic.outcome === 'transfer' || ic.outcome === 'curse')) {
         items.push({
           card: cardView(card), text: CARDS[id].text, kept: false, public: true,
-          jazz: false, statusNote: ic.note || 'TRANSFERRED'
+          jazz: false, statusNote: ic.note || 'INTERCEPTED'
         });
       } else {
         if (pl.hand) {
@@ -597,7 +618,7 @@
       for (var d1 = deferred.length - 1; d1 >= 0; d1--) state.queue.unshift(deferred[d1]);
       return;
     }
-    if (ic && ic.outcome === 'transfer') {
+    if (ic && (ic.outcome === 'transfer' || ic.outcome === 'curse')) {
       for (var d2 = deferred.length - 1; d2 >= 0; d2--) state.queue.unshift(deferred[d2]);
       return;
     }
@@ -689,9 +710,10 @@
     }
     if (ty === 'Bad' && p.status.curseTile != null) {
       var t = p.status.curseTile; p.status.curseTile = null;
+      if (state.curses[t]) discardCard(state, state.curses[t]);
       state.curses[t] = card;
       log(state, 'GC12: tile ' + t + ' is now cursed with ' + label(id) + '.', id);
-      return { outcome: 'discard', note: 'CURSED ONTO TILE ' + t + ' (GC12)' };
+      return { outcome: 'curse', note: 'CURSED ONTO TILE ' + t + ' (GC12)' };
     }
     if (id === 'gc10') {
       var guard = state.players.find(function (q) { return q.i !== pid && q.alive && hasCard(state, q.i, 'gc11'); });
@@ -1015,6 +1037,9 @@
                    alphabeticalUntilRound: 0, extraRolls: 0, badImmuneRolls: 0,
                    nextCardGiveToNext: false, curseTile: null };
     });
+    Object.keys(state.curses || {}).forEach(function (k) {
+      if (state.curses[k]) discardCard(state, state.curses[k]);
+    });
     state.flags = {}; state.curses = {}; state.watchers = [];
     log(state, 'GC22: every rule placed by a previous card is removed.');
   }
@@ -1088,7 +1113,7 @@
       case 'bc7': log(state, 'BC7 stays in your hand: two of the same card type in a row and you lose.'); break;
       case 'bc8': {
         var two = takeFromDeck(state, 2);
-        if (two.length < 2) { two.forEach(function (c) { state.deck.push(c); }); log(state, 'Not enough cards in the deck.'); break; }
+        if (two.length < 2) { two.forEach(function (c) { state.deck.push(c); }); shuffle(state.deck); log(state, 'Not enough cards in the deck.'); break; }
         p.drawnTypes.push(typeOf(two[0].id), typeOf(two[1].id));
         setPrompt(state, { title: 'BC8 — take the objectively worse one', text: 'Both cards were drawn. The table decides which is worse; the other goes back into the deck.',
           cardId: 'bc8', kind: 'cards', multi: 0, data: { op: 'bc8_worse', pid: pid, cards: two },
@@ -1164,7 +1189,7 @@
       case 'bc33': back(state, pid, 6, null); break;
       case 'bc34': back(state, pid, 2, null); break;
       case 'bc35':
-        state.watchers.push({ owner: pid, target: nxt, requireDraw: false });
+        state.watchers.push({ owner: pid, target: nxt, cardId: 'bc35', requireDraw: true });
         log(state, 'If ' + nameOf(state, nxt) + ' does not draw a card on their turn, you go to Point Nemo.');
         if (nxt !== pid) {
           pushBanner(state, { kind: 'effect', cardId: id, card: cardView(card),
@@ -1173,7 +1198,7 @@
         }
         break;
       case 'bc36':
-        state.watchers.push({ owner: pid, target: nxt, requireDraw: true });
+        state.watchers.push({ owner: pid, target: nxt, cardId: 'bc36', requireDraw: false });
         log(state, 'If ' + nameOf(state, nxt) + ' draws a card on their turn, you go to Point Nemo.');
         if (nxt !== pid) {
           pushBanner(state, { kind: 'effect', cardId: id, card: cardView(card),
@@ -1421,14 +1446,23 @@
       case 'vc29': state.flags.cubedUntilRound = state.round + 1; log(state, 'Every rolled number is squared for a round.'); break;
       case 'vc30': {
         var counts = state.players.map(function (q) { return q.hand.length; });
-        state.players.forEach(function (q) { q.hand.splice(0).forEach(function (c) { c.meta = {}; c.sticky = false; c.passive = false; c.playable = true; state.deck.push(c); }); });
-        state.discard.splice(0).forEach(function (c) { c.meta = {}; state.deck.push(c); });
+        state.players.forEach(function (q) {
+          q.hand.splice(0).forEach(function (c) {
+            if (c.meta && c.meta.cursedWith) {
+              var cw = c.meta.cursedWith;
+              cw.meta = {}; cw.sticky = false; cw.passive = false; cw.playable = true;
+              state.deck.push(cw);
+            }
+            c.meta = {}; c.sticky = false; c.passive = false; c.playable = true;
+            state.deck.push(c);
+          });
+        });
         shuffle(state.deck);
-        state.players.forEach(function (q, i) { var k = i === pid ? Math.max(0, counts[i] - 1) : counts[i]; if (k) enqueueDraw(state, q.i, k); });
-        log(state, 'All cards go back, the deck is reshuffled, and everyone redraws their hand (you draw one less).');
+        state.players.forEach(function (q, i) { var k = q.i === pid ? Math.max(0, counts[i] - 1) : counts[i]; if (k) enqueueDraw(state, q.i, k); });
+        log(state, 'All hands return to the remaining deck, it is shuffled, and everyone redraws their hand (you draw one less).');
         pushBanner(state, { kind: 'effect', cardId: id, card: cardView(card),
           title: 'VC30 — EVERYONE REDRAWS',
-          text: 'All hands were reshuffled into the deck. Each player will redraw their cards.',
+          text: 'All hands were shuffled back into the remaining deck. Discarded cards stay out of play. Each player will redraw their cards.',
           actor: pid, pendingPids: globalBannerPids(state, pid) });
         break;
       }
@@ -1528,27 +1562,30 @@
   function endTurn(state) {
     if (state.gameover || state.prompt || state.reveal || (state.banners && state.banners.length) || state.queue.length) return;
     var leaving = state.turnIndex;
+    var p = P(state, leaving);
+    if (p.status.extraRolls > 0) {
+      p.status.extraRolls--;
+      state.rolledThisTurn = false; state.canEndTurn = false;
+      log(state, nameOf(state, leaving) + ' rolls again.');
+      return;
+    }
+
     state.watchers.filter(function (w) { return w.target === leaving; }).forEach(function (w) {
-      var did = P(state, w.target).drewThisTurn;
+      if (!P(state, w.owner).alive) return;
+      var did = !!P(state, w.target).drewThisTurn;
       if (did !== w.requireDraw) {
-        var cid = 'bc' + (w.requireDraw ? '36' : '35');
+        var cid = w.cardId || ('bc' + (w.requireDraw ? '35' : '36'));
         log(state, label(cid) + ': the watched player ' + (did ? 'drew' : 'did not draw') + ' a card.');
         toNemo(state, w.owner, cid);
         pushBanner(state, { kind: 'effect', cardId: cid,
           title: label(cid) + ' — TO POINT NEMO',
           text: nameOf(state, w.target) + ' ' + (did ? 'drew' : 'did not draw') + ' a card, sending ' + nameOf(state, w.owner) + ' to Point Nemo.',
-          actor: w.owner, pendingPids: [state.cfg.practiceBot && w.owner > 0 ? 0 : w.owner] });
+          actor: w.owner, pendingPids: globalBannerPids(state, w.owner) });
       }
     });
-    state.watchers = state.watchers.filter(function (w) { return w.target !== leaving; });
-
-    var p = P(state, leaving);
-    if (p.status.extraRolls > 0) {
-      p.status.extraRolls--;
-      state.rolledThisTurn = false; state.canEndTurn = false; p.drewThisTurn = false;
-      log(state, nameOf(state, leaving) + ' rolls again.');
-      return;
-    }
+    state.watchers = state.watchers.filter(function (w) {
+      return w.target !== leaving && P(state, w.owner).alive && P(state, w.target).alive;
+    });
     state.turnCount++;
     state.round = Math.floor(state.turnCount / N(state)) + 1;
     // expire round-based effects
