@@ -1377,6 +1377,7 @@
         else startLocal(false);
       }
       else if (b.dataset.menu !== undefined) {
+        if (ui.mode === 'online') { leaveRoom(); return; }
         stopBots(); pollGeneration++;
         clearCardBanners();
         ui.logModalOpen = false; ui.highlightedCite = null;

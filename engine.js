@@ -519,6 +519,13 @@
   }
   function settle(state) {
     advance(state);
+    if (!state.gameover && !state.prompt && !state.reveal && !(state.banners && state.banners.length) && !state.queue.length && !instantBlocked(state)) {
+      var comboWinner = state.players.find(function (p) { return p.alive && hasCard(state, p.i, 'vc34') && hasCard(state, p.i, 'vc35'); });
+      if (comboWinner) {
+        log(state, 'Both variants are in hand — VC34 + VC35.', 'vc34');
+        win(state, comboWinner.i, 'both VC34 and VC35 variants', true);
+      }
+    }
     if (state.gameover) { state.phase = 'gameover'; state.canEndTurn = false; return; }
     if (!state.prompt && !state.reveal && !(state.banners && state.banners.length) && !state.queue.length && state.rolledThisTurn) state.canEndTurn = true;
   }
@@ -528,9 +535,9 @@
     if (task.t === 'apply') return applyEffect(state, task.card, task.pid, task.fromPid);
     if (task.t === 'banner') return pushBanner(state, task.banner);
     if (task.t === 'gc19_prompt') {
-      setPrompt(state, { title: 'GC19 — place your bad card', text: 'Choose the top of any ladder. You move there instead of resolving ' + label(task.badCardId) + '.',
-        cardId: 'gc19', kind: 'options', multi: 0, data: { op: 'gc19_ladder', pid: task.pid },
-        options: LADDER_TOPS.map(function (t) { return { label: 'Tile ' + t, value: t }; }) });
+      setPrompt(state, { title: 'GC19 — place your bad card', text: 'Choose the top of any ladder to curse with ' + label(task.badCardId) + ' instead of resolving it now.',
+        cardId: 'gc19', kind: 'options', multi: 0, data: { op: 'gc19_ladder', pid: task.pid, card: task.card },
+        options: LADDER_TOPS.map(function (t) { return { label: 'Tile ' + t + (state.curses[t] ? ' (replaces existing curse)' : ''), value: t }; }) });
       return;
     }
     if (task.t === 'bc7_lose') return lose(state, task.pid, task.reason, false);
@@ -721,9 +728,9 @@
     }
     if (ty === 'Bad' && state.flags.nextBadToLadderTop === pid) {
       delete state.flags.nextBadToLadderTop;
-      log(state, 'GC19: the bad card is placed at the top of a ladder instead of taking effect.', id);
-      deferred.push({ t: 'gc19_prompt', pid: pid, badCardId: id });
-      return { outcome: 'discard', note: 'REPLACED BY GC19 LADDER' };
+      log(state, 'GC19: ' + label(id) + ' will be placed at the top of a ladder instead of taking effect.', id);
+      deferred.push({ t: 'gc19_prompt', pid: pid, card: card, badCardId: id });
+      return { outcome: 'curse', note: 'PLACED ON LADDER TOP (GC19)' };
     }
     if (ty === 'Bad' && p.status.curseTile != null) {
       var t = p.status.curseTile; p.status.curseTile = null;
@@ -913,7 +920,16 @@
           text: nameOf(state, pid) + ' played GC16 — ' + nameOf(state, value) + ' misses their next turn.',
           actor: pid, pendingPids: [state.cfg.practiceBot && value > 0 ? 0 : value] });
         break;
-      case 'gc19_ladder': setTile(state, pid, Number(value), { landing: true }); log(state, nameOf(state, pid) + ' goes to ladder top ' + value + '.'); break;
+      case 'gc19_ladder': {
+        var t19 = Number(value);
+        var bad19 = pr.data.card;
+        if (bad19) {
+          if (state.curses[t19]) discardCard(state, state.curses[t19]);
+          state.curses[t19] = bad19;
+          log(state, nameOf(state, pid) + ' places ' + label(bad19.id) + ' at the top of the ladder on tile ' + t19 + '.', bad19.id);
+        }
+        break;
+      }
       case 'gc23_target': {
         var b23 = (state.banners || []).length;
         back(state, value, 2, pid);
@@ -1059,6 +1075,13 @@
   function clearRules(state) {
     state.players.forEach(function (p) {
       p.hand.filter(function (c) { return c.sticky; }).forEach(function (c) { pluckCard(state, p.i, c.uid); discardCard(state, c); });
+      p.hand.forEach(function (c) {
+        if (c.meta && c.meta.cursedWith) {
+          var cw = c.meta.cursedWith;
+          delete c.meta.cursedWith;
+          discardCard(state, cw);
+        }
+      });
       p.status = { skipTurns: 0, skipUntilRound: 0, needSix: false, nextCardType: null,
                    alphabeticalUntilRound: 0, extraRolls: 0, badImmuneRolls: 0,
                    nextCardGiveToNext: false, curseTile: null };
@@ -1162,7 +1185,7 @@
       case 'bc11':
         if (aliveCount <= 2) { log(state, 'Only two players in the game — BC11 is discarded.'); break; }
         promptPlayers(state, { title: 'BC11 — choose someone to lose with you', text: 'You lose, and so does the player you choose.',
-          cardId: id, data: { op: 'bc11_target' } });
+          cardId: id, pid: pid, data: { op: 'bc11_target' } });
         break;
       case 'bc12':
         discardEveryoneGood(state);
@@ -1242,10 +1265,10 @@
       /* ---------------- GOOD ---------------- */
       case 'gc1': forward(state, pid, 3); break;
       case 'gc2': p.status.badImmuneRolls += 1; log(state, 'Immune to Bad cards on your next roll.'); break;
-      case 'gc3': promptPlayers(state, { title: 'GC3 — send someone to the start', text: 'Choose a player. They go to tile 1.', cardId: id, data: { op: 'gc3_target' } }); break;
+      case 'gc3': promptPlayers(state, { title: 'GC3 — send someone to the start', text: 'Choose a player. They go to tile 1.', cardId: id, pid: pid, data: { op: 'gc3_target' } }); break;
       case 'gc4': forward(state, pid, 5); break;
       case 'gc5':
-        promptPlayers(state, { title: 'GC5 — swap with someone ahead', text: 'Choose a player ahead of you.', cardId: id,
+        promptPlayers(state, { title: 'GC5 — swap with someone ahead', text: 'Choose a player ahead of you.', cardId: id, pid: pid,
           data: { op: 'gc5_target' }, filter: function (q) { return q.tile > p.tile; }, emptyText: 'No one is ahead — nothing happens.' });
         break;
       case 'gc6': case 'gc8': case 'gc11': case 'gc13': case 'gc20': case 'gc21': case 'gc24': case 'gc33':
@@ -1278,7 +1301,7 @@
         break;
       }
       case 'gc15': state.flags.snakeMirror = pid; log(state, 'The next snake you come across will act as a ladder.'); break;
-      case 'gc16': promptPlayers(state, { title: 'GC16 — make someone immobile', text: 'Choose a player to skip their next turn.', cardId: id, data: { op: 'gc16_target' } }); break;
+      case 'gc16': promptPlayers(state, { title: 'GC16 — make someone immobile', text: 'Choose a player to skip their next turn.', cardId: id, pid: pid, data: { op: 'gc16_target' } }); break;
       case 'gc17': setTile(state, pid, p.prevTile, { landing: true }); p.status.extraRolls += 1; log(state, 'Return to your last tile, then roll again.'); break;
       case 'gc18':
         forwardEveryone(state, 1);
@@ -1294,7 +1317,7 @@
           title: 'GC22 — ALL RULES CLEARED', text: nameOf(state, pid) + ' played GC22 — every card rule, status, and curse is removed.',
           actor: pid, pendingPids: globalBannerPids(state, pid) });
         break;
-      case 'gc23': promptPlayers(state, { title: 'GC23 — drag someone back two', text: 'Choose a player ahead of you.', cardId: id,
+      case 'gc23': promptPlayers(state, { title: 'GC23 — drag someone back two', text: 'Choose a player ahead of you.', cardId: id, pid: pid,
         data: { op: 'gc23_target' }, filter: function (q) { return q.tile > p.tile; }, emptyText: 'No one is ahead — nothing happens.' }); break;
       case 'gc25': state.jazzCue = true; log(state, 'Play jazz. Immediately.'); break;
       case 'gc26':
@@ -1333,7 +1356,7 @@
         transferCard(state, nxt, pid, stolen);
         break;
       }
-      case 'gc30': promptPlayers(state, { title: 'GC30 — force another player to roll', text: 'They get an extra roll on their next turn.', cardId: id, data: { op: 'gc30_target' } }); break;
+      case 'gc30': promptPlayers(state, { title: 'GC30 — force another player to roll', text: 'They get an extra roll on their next turn.', cardId: id, pid: pid, data: { op: 'gc30_target' } }); break;
       case 'gc31': forward(state, pid, 7); break;
       case 'gc32': {
         var r32 = d6();
@@ -1341,7 +1364,7 @@
         if (r32 >= 4) forward(state, pid, 3);
         break;
       }
-      case 'gc34': promptPlayers(state, { title: 'GC34 — drag anyone back 10', text: 'Choose a player.', cardId: id, data: { op: 'gc34_target' } }); break;
+      case 'gc34': promptPlayers(state, { title: 'GC34 — drag anyone back 10', text: 'Choose a player.', cardId: id, pid: pid, data: { op: 'gc34_target' } }); break;
       case 'gc35': forward(state, pid, 9); break;
       case 'gc36': {
         var lo = Math.max(-9, p.tile - 10), hi = Math.min(100, p.tile + 10), tiles = [];
@@ -1352,7 +1375,7 @@
       }
 
       /* ---------------- VERTIGO ---------------- */
-      case 'vc1': promptPlayers(state, { title: 'VC1 — give a card away', text: 'Choose who gets one of your cards.', cardId: id, data: { op: 'vc1_target' } }); break;
+      case 'vc1': promptPlayers(state, { title: 'VC1 — give a card away', text: 'Choose who gets one of your cards.', cardId: id, pid: pid, data: { op: 'vc1_target' } }); break;
       case 'vc2':
         rotateTiles(state, -state.direction);
         var v2n = log(state, 'All players swap tiles opposite turn order.', id);
@@ -1371,7 +1394,7 @@
         break;
       case 'vc4': enqueueDraw(state, pid, 3); break;
       case 'vc5': enqueueDraw(state, pid, 2); break;
-      case 'vc6': promptPlayers(state, { title: 'VC6 — look at someone’s cards', text: 'Look at another player’s cards at the cost of one of your Good cards.', cardId: id, data: { op: 'vc6_target' } }); break;
+      case 'vc6': promptPlayers(state, { title: 'VC6 — look at someone’s cards', text: 'Look at another player’s cards at the cost of one of your Good cards.', cardId: id, pid: pid, data: { op: 'vc6_target' } }); break;
       case 'vc7': {
         var opts7 = cardOptions(state, pid);
         if (!opts7.length) { log(state, 'No cards to forfeit.'); break; }
@@ -1472,7 +1495,7 @@
       case 'vc23': log(state, 'Table call: tell a fun fact.'); break;
       case 'vc24': log(state, 'Table call: you now owe £1 to the Rothschilds family. (This is a joke, not a transaction.)'); break;
       case 'vc25': log(state, 'VC25 stays in your hand and cannot be played: no instant result card will work.'); break;
-      case 'vc26': promptPlayers(state, { title: 'VC26 — swap hands', text: 'Choose a player. You may not look until you have their hand.', cardId: id, data: { op: 'vc26_target' } }); break;
+      case 'vc26': promptPlayers(state, { title: 'VC26 — swap hands', text: 'Choose a player. You may not look until you have their hand.', cardId: id, pid: pid, data: { op: 'vc26_target' } }); break;
       case 'vc27': log(state, 'Table call: insult another player.'); break;
       case 'vc28': log(state, 'Table call: compliment another player.'); break;
       case 'vc29': state.flags.cubedUntilRound = state.round + 1; log(state, 'Every rolled number is squared for a round.'); break;
@@ -1498,11 +1521,11 @@
           actor: pid, pendingPids: globalBannerPids(state, pid) });
         break;
       }
-      case 'vc31': promptPlayers(state, { title: 'VC31 — someone else draws', text: 'Choose another player to draw a card.', cardId: id, data: { op: 'vc31_target' } }); break;
+      case 'vc31': promptPlayers(state, { title: 'VC31 — someone else draws', text: 'Choose another player to draw a card.', cardId: id, pid: pid, data: { op: 'vc31_target' } }); break;
       case 'vc32': state.flags.negateNextCard = pid; log(state, 'The next card, yours or not, is negated.'); break;
-      case 'vc33': promptPlayers(state, { title: 'VC33 — discard someone else’s card', text: 'Choose a player, then one of their cards.', cardId: id, data: { op: 'vc33_target' } }); break;
+      case 'vc33': promptPlayers(state, { title: 'VC33 — discard someone else’s card', text: 'Choose a player, then one of their cards.', cardId: id, pid: pid, data: { op: 'vc33_target' } }); break;
       case 'vc34': case 'vc35': log(state, 'Hold both variants (VC34 + VC35) to win.'); break;
-      case 'vc36': promptPlayers(state, { title: 'VC36 — make someone discard their hand', text: 'Choose a player.', cardId: id, data: { op: 'vc36_target' } }); break;
+      case 'vc36': promptPlayers(state, { title: 'VC36 — make someone discard their hand', text: 'Choose a player.', cardId: id, pid: pid, data: { op: 'vc36_target' } }); break;
 
       /* internal helper effect */
       case '__gc20': forward(state, pid, 5); log(state, 'GC20: the Bad card still worked, but you also move five tiles ahead.'); break;
@@ -1814,15 +1837,30 @@
         if (state.reveal) { state.reveal = null; state.jazzCue = false; }
         break;
       case 'END_TURN': endTurn(state); break;
-      case 'DM_SET_TILE': setTile(state, action.pid, action.tile, { landing: action.landing !== false }); break;
-      case 'DM_MOVE': moveBy(state, action.pid, action.delta, null); break;
-      case 'DM_NEMO': toNemo(state, action.pid); break;
+      case 'DM_SET_TILE': if (P(state, action.pid) && P(state, action.pid).alive) setTile(state, action.pid, action.tile, { landing: action.landing !== false }); break;
+      case 'DM_MOVE': if (P(state, action.pid) && P(state, action.pid).alive) moveBy(state, action.pid, action.delta, null); break;
+      case 'DM_NEMO': if (P(state, action.pid) && P(state, action.pid).alive) toNemo(state, action.pid); break;
       case 'DM_DRAW': enqueueDraw(state, action.pid == null ? state.turnIndex : action.pid, action.count || 1); break;
       case 'DM_ELIMINATE': lose(state, action.pid, 'removed by the table', false); break;
       case 'DM_RESHUFFLE': reshuffle(state); break;
       case 'DM_CLEAR_RULES': clearRules(state); break;
       case 'DM_REVERSE': state.direction *= -1; log(state, 'Table reverses play order direction.'); break;
-      case 'DM_END_TURN': state.queue.length = 0; state.prompt = null; state.reveal = null; state.banners.length = 0; state.lastElimination = null; state.rolledThisTurn = true; endTurn(state); break;
+      case 'DM_END_TURN': {
+        if (state.prompt && state.prompt.data) {
+          if (state.prompt.data.card) discardCard(state, state.prompt.data.card);
+          if (Array.isArray(state.prompt.data.cards)) {
+            state.prompt.data.cards.forEach(function (c) { discardCard(state, c); });
+          }
+        }
+        (state.queue || []).forEach(function (qt) {
+          if ((qt.t === 'card' || qt.t === 'gc19_prompt') && qt.card) discardCard(state, qt.card);
+        });
+        state.queue.length = 0; state.prompt = null; state.reveal = null; state.banners.length = 0; state.lastElimination = null;
+        if (P(state, state.turnIndex)) P(state, state.turnIndex).status.extraRolls = 0;
+        state.rolledThisTurn = true;
+        endTurn(state);
+        break;
+      }
       default: break;
     }
     state.version++;
