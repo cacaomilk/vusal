@@ -86,6 +86,7 @@ function load() {
     Object.keys(raw).forEach(function (k) {
       var r = raw[k];
       if (r && r.state && r.tokens) {
+        if (!r.state.history) r.state.history = [];
         rooms[k] = {
           code: k,
           state: r.state,
