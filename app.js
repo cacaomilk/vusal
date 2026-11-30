@@ -974,7 +974,15 @@
       return v.players[pid] ? v.players[pid].name : 'Player ' + (pid + 1);
     }).join(', ');
     var bodyHtml = '';
-    if (b.card) {
+    if (b.cards && b.cards.length) {
+      bodyHtml = '<div class="reveal-grid">' + b.cards.map(function (c) {
+        return '<div class="rcard">' +
+          '<div class="rcard-top"><img src="' + esc(c.img) + '" alt="' + esc(c.id.toUpperCase()) + '">' +
+          '<div class="rcard-meta"><div class="rcard-id">' + esc(c.id.toUpperCase()) + '</div>' +
+          '<div class="rcard-type">' + esc((c.type || '').toUpperCase()) + '</div></div></div>' +
+          '<div class="rcard-text">' + esc(c.text) + '</div></div>';
+      }).join('') + '</div><p>' + esc(b.text) + '</p>';
+    } else if (b.card) {
       bodyHtml = overlayCardFace(b.card) + '<p>' + esc(b.text) + '</p>';
     } else if (b.cardId && C[b.cardId]) {
       bodyHtml = '<div class="cardface"><img src="' + esc(C[b.cardId].img) + '" alt="' + esc(b.cardId.toUpperCase()) + '"><div class="ftext">' + esc(b.text) + '</div></div>';
@@ -1094,9 +1102,22 @@
       h = renderGameOverHtml(v);
     } else if (ui.confirmCard) {
       var c = ui.confirmCard;
-      h = '<div class="kicker">PLAY A CARD · ' + c.type.toUpperCase() + '</div><h2>' + c.id.toUpperCase() + '</h2>' + overlayCardFace(c) +
-        '<p>Playing resolves its effect and the card goes to the discard pile.</p><div class="actions">' +
-        '<button type="button" class="primary" data-playconfirm>PLAY</button><button type="button" class="ghost" data-cancelconfirm>CANCEL</button></div>';
+      var canPlayNow = !c.sticky && !c.passive && c.playable !== false &&
+        v.yourSeat === v.turnIndex && v.you && v.you.alive &&
+        !v.reveal && !v.prompt && !v.banner && !v.lastElimination;
+      var kicker = c.sticky ? 'ONGOING' : (c.passive ? 'PASSIVE' : 'PLAY A CARD');
+      var msg;
+      if (c.sticky || c.passive || c.playable === false) {
+        msg = '<p>' + (c.sticky
+          ? 'Ongoing card — this stays in your hand and cannot be played to remove it.'
+          : 'Passive card — keep this in your hand for its effect to stay active.') +
+          '</p><div class="actions"><button type="button" class="primary" data-cancelconfirm>CLOSE</button></div>';
+      } else if (!canPlayNow) {
+        msg = '<p>Wait until your active turn (outside other reveals or prompts) to play this card.</p><div class="actions"><button type="button" class="primary" data-cancelconfirm>CLOSE</button></div>';
+      } else {
+        msg = '<p>Playing resolves its effect and the card goes to the discard pile.</p><div class="actions"><button type="button" class="primary" data-playconfirm>PLAY</button><button type="button" class="ghost" data-cancelconfirm>CANCEL</button></div>';
+      }
+      h = '<div class="kicker">' + kicker + ' · ' + c.type.toUpperCase() + '</div><h2>' + c.id.toUpperCase() + '</h2>' + overlayCardFace(c) + msg;
     } else if (needPrivacy) {
       ui.logModalOpen = false;
       var f = focusSeat(), nm = v.players[f] ? v.players[f].name : 'Player ' + (f + 1);
@@ -1109,7 +1130,7 @@
         '<button type="button" class="skip" data-noprivacy>TURN OFF THESE SCREENS FOR THIS DEVICE</button></div>';
       cls = 'modal privacy';
     } else if (v.banner) {
-      cls = 'modal banner';
+      cls = (v.banner.cards && v.banner.cards.length > 1) ? 'modal wide banner' : 'modal banner';
       h = renderBannerHtml(v);
     } else if (v.lastElimination) {
       var le = v.lastElimination;
@@ -1310,7 +1331,10 @@
       var v = currentView();
       if (b.dataset.privacy !== undefined) { ui.privacySeat = focusSeat(); render(); }
       else if (b.dataset.openlog !== undefined) { openLogModal(); }
-      else if (b.dataset.closelog !== undefined) { ui.logModalOpen = false; renderOverlay(v); renderCardBanner(v); }
+      else if (b.dataset.closelog !== undefined) {
+        ui.logModalOpen = false; renderOverlay(v); renderCardBanner(v);
+        if (ui.practiceBot && ui.mode === 'local' && ui.localState && ui.localState.phase === 'turn' && !ui.localState.gameover) maybeBotTurn();
+      }
       else if (b.dataset.logfilter !== undefined) {
         ui.logFilter = b.dataset.logfilter;
         $$('#overlay #logFilterSeg button').forEach(function (x) { x.classList.toggle('on', x.dataset.logfilter === ui.logFilter); });
@@ -1374,7 +1398,9 @@
     document.addEventListener('keydown', function (e) {
       if (e.target && /input|textarea|select/i.test(e.target.tagName)) return;
       if (ui.logModalOpen && e.key === 'Escape') {
-        e.preventDefault(); ui.logModalOpen = false; var vEsc = currentView(); renderOverlay(vEsc); renderCardBanner(vEsc); return;
+        e.preventDefault(); ui.logModalOpen = false; var vEsc = currentView(); renderOverlay(vEsc); renderCardBanner(vEsc);
+        if (ui.practiceBot && ui.mode === 'local' && ui.localState && ui.localState.phase === 'turn' && !ui.localState.gameover) maybeBotTurn();
+        return;
       }
       if ($('#overlay').classList.contains('privacy-screen') && (e.key === 'Enter' || e.key === ' ')) {
         e.preventDefault(); ui.privacySeat = focusSeat(); render(); return;

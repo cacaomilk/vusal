@@ -246,6 +246,15 @@
       } });
       if (pl.resolveNow) state.queue.push({ t: 'apply', card: curse, pid: toPid, fromPid: 'curse' });
     }
+    if (P(state, toPid).alive && (card.id === 'vc34' || card.id === 'vc35' || (curse && (curse.id === 'vc34' || curse.id === 'vc35')))) {
+      if (hasCard(state, toPid, 'vc34') && hasCard(state, toPid, 'vc35')) {
+        var alreadyQueued = state.queue.some(function (t) { return t.t === 'instant_win' && t.pid === toPid; });
+        if (!alreadyQueued) {
+          log(state, 'Both variants are in hand — VC34 + VC35.', 'vc34');
+          state.queue.push({ t: 'instant_win', pid: toPid, reason: 'both VC34 and VC35 variants' });
+        }
+      }
+    }
   }
   function handGood(state, pid) { return P(state, pid).hand.filter(function (c) { return typeOf(c.id) === 'Good'; }); }
   function globalBannerPids(state, actor) {
@@ -372,6 +381,11 @@
     var handCount = p.hand.length;
     p.alive = false;
     returnHandToDeck(state, pid);
+    if (state.flags.noMoveUntilTurnOf === pid) delete state.flags.noMoveUntilTurnOf;
+    if (state.flags.nextDrawGiveTo === pid) delete state.flags.nextDrawGiveTo;
+    if (state.flags.snatchNextGood === pid) delete state.flags.snatchNextGood;
+    if (state.flags.snakeMirror === pid) delete state.flags.snakeMirror;
+    if (state.flags.nextBadToLadderTop === pid) delete state.flags.nextBadToLadderTop;
     state.lastElimination = { pid: pid, name: nameOf(state, pid), reason: reason, tile: p.tile, handCount: handCount };
     var en = log(state, nameOf(state, pid) + ' is out — ' + reason + '.');
     milestone(state, 'elim', { n: en, pid: pid, reason: reason, tile: p.tile });
@@ -520,7 +534,7 @@
       return;
     }
     if (task.t === 'bc7_lose') return lose(state, task.pid, task.reason, false);
-    if (task.t === 'instant_win') return win(state, task.pid, task.reason, true);
+    if (task.t === 'instant_win') return P(state, task.pid).alive ? win(state, task.pid, task.reason, true) : null;
   }
   function doDraw(state, task) {
     var pid = task.pid, p = P(state, pid);
@@ -647,11 +661,12 @@
       var by = state.flags.negateNextCard; delete state.flags.negateNextCard;
       var nn = log(state, label(id) + ' was negated by VC32 (held by ' + nameOf(state, by) + ').', id);
       milestone(state, 'vc32_negate', { n: nn, pid: by, cardId: id });
+      var byAlive = P(state, by) && P(state, by).alive;
       deferred.push({ t: 'banner', banner: {
         kind: 'effect', cardId: 'vc32', card: cardView(card),
         title: 'VC32 — CARD NEGATED',
         text: label(id) + ' drawn by ' + nameOf(state, pid) + ' was negated by VC32 (held by ' + nameOf(state, by) + ').',
-        actor: by, pendingPids: state.cfg.practiceBot ? [0] : (by !== pid ? [pid, by] : [pid])
+        actor: by, pendingPids: state.cfg.practiceBot ? [0] : (by !== pid && byAlive ? [pid, by] : [pid])
       } });
       return { outcome: 'discard', note: 'NEGATED BY VC32' };
     }
@@ -662,7 +677,7 @@
     }
     if (state.flags.nextDrawGiveTo != null && state.flags.nextDrawGiveTo !== pid) {
       var owner = state.flags.nextDrawGiveTo; delete state.flags.nextDrawGiveTo;
-      addHand(state, owner, card);
+      card.sticky = pl.sticky; card.passive = pl.passive; card.playable = pl.hand ? pl.playable : true;
       var v12n = log(state, 'VC12: ' + nameOf(state, pid) + ' must hand their card to ' + nameOf(state, owner) + '.', id);
       milestone(state, 'steal', { n: v12n, pid: owner, target: pid, cardId: 'vc12' });
       deferred.push({ t: 'banner', banner: {
@@ -671,12 +686,13 @@
         text: nameOf(state, pid) + ' drew a card and had to hand ' + label(id) + ' to ' + nameOf(state, owner) + '.',
         actor: pid, pendingPids: [owner]
       } });
+      transferCard(state, pid, owner, card);
       return { outcome: 'transfer', note: 'GIVEN TO ' + nameOf(state, owner).toUpperCase() + ' (VC12)' };
     }
     if (p.status.nextCardGiveToNext) {
       p.status.nextCardGiveToNext = false;
       var tgt = nextAliveSeat(state, pid);
-      transferCard(state, pid, tgt, card);
+      card.sticky = pl.sticky; card.passive = pl.passive; card.playable = pl.hand ? pl.playable : true;
       log(state, 'VC14: the card goes to ' + nameOf(state, tgt) + '; ' + nameOf(state, pid) + ' draws another.', id);
       deferred.push({ t: 'banner', banner: {
         kind: 'card', cardId: 'vc14', card: cardView(card), private: true,
@@ -684,6 +700,7 @@
         text: nameOf(state, pid) + ' passed ' + label(id) + ' to ' + nameOf(state, tgt) + '.',
         actor: pid, pendingPids: [tgt]
       } });
+      transferCard(state, pid, tgt, card);
       enqueueDraw(state, pid, 1);
       return { outcome: 'transfer', note: 'PASSED TO ' + nameOf(state, tgt).toUpperCase() + ' (VC14)' };
     }
@@ -755,10 +772,11 @@
       .map(function (c) { return { label: label(c.id) + ' · ' + CARDS[c.id].text.slice(0, 46), value: c.uid, img: CARDS[c.id].img }; });
   }
   function promptPlayers(state, o) {
-    var opts = playerOptions(state, o.exclude == null ? state.turnIndex : o.exclude, o.filter);
+    var who = o.pid != null ? o.pid : (o.data && o.data.pid != null ? o.data.pid : state.turnIndex);
+    var opts = playerOptions(state, o.exclude == null ? who : o.exclude, o.filter);
     if (!opts.length) { log(state, o.emptyText || 'No valid target — nothing happens.'); return false; }
     setPrompt(state, { title: o.title, text: o.text, cardId: o.cardId, kind: 'options', multi: 0,
-      data: Object.assign({ pid: state.turnIndex }, o.data), options: opts });
+      data: Object.assign({ pid: who }, o.data), options: opts });
     return true;
   }
   function promptOutcome(state, pid, cardId, text, fail) {
@@ -832,6 +850,8 @@
         var chosen = cards.find(function (c) { return c.uid === value; }) || cards[0];
         var other = cards.find(function (c) { return c.uid !== chosen.uid; });
         if (other) { state.deck.push(other); shuffle(state.deck); }
+        p.drawnTypes.push(typeOf(chosen.id));
+        if (p.drawnTypes.length > 12) p.drawnTypes.shift();
         log(state, nameOf(state, pid) + ' keeps the objectively worse card (' + label(chosen.id) + '); the other goes back into the deck.', chosen.id);
         state.queue.push({ t: 'card', card: chosen, pid: pid, source: 'draw' });
         break;
@@ -980,8 +1000,14 @@
         milestone(state, 'steal', { n: s26, pid: pid, target: value, cardId: 'vc26' });
         pushBanner(state, { kind: 'card', cardId: 'vc26', cards: hA.map(cardView), private: true,
           title: 'VC26 — HANDS SWAPPED',
-          text: nameOf(state, pid) + ' swapped hands with ' + nameOf(state, value) + '. Received ' + hA.length + ' card(s).',
-          actor: pid, pendingPids: (state.cfg.practiceBot && pid === 0 && value > 0) ? [0, value] : [value] });
+          text: nameOf(state, pid) + ' swapped hands with ' + nameOf(state, value) + '. ' + nameOf(state, value) + ' received ' + hA.length + ' card(s).',
+          actor: pid, pendingPids: [value] });
+        if (state.cfg.practiceBot && pid === 0 && value > 0) {
+          pushBanner(state, { kind: 'card', cardId: 'vc26', cards: hB.map(cardView), private: true,
+            title: 'VC26 — HANDS SWAPPED',
+            text: 'You swapped hands with ' + nameOf(state, value) + '. You received ' + hB.length + ' card(s).',
+            actor: pid, pendingPids: [0] });
+        }
         break;
       }
       case 'vc31_target':
@@ -1044,13 +1070,20 @@
     log(state, 'GC22: every rule placed by a previous card is removed.');
   }
   function rotateTiles(state, dir) {
-    var n = N(state), tiles = state.players.map(function (p) { return p.tile; });
-    state.players.forEach(function (p, i) { setRawTile(state, p.i, tiles[(i - dir + n) % n]); });
+    var alive = state.players.filter(function (p) { return p.alive; });
+    var n = alive.length;
+    if (n < 2) return;
+    var tiles = alive.map(function (p) { return p.tile; });
+    alive.forEach(function (p, i) { setRawTile(state, p.i, tiles[(i - dir + n) % n]); });
   }
   function rotateHands(state, dir) {
-    var n = N(state), hands = state.players.map(function (p) { return p.hand.splice(0); });
-    state.players.forEach(function (p, i) {
-      hands[(i - dir + n) % n].forEach(function (c) { transferCard(state, (i - dir + n) % n, i, c); });
+    var alive = state.players.filter(function (p) { return p.alive; });
+    var n = alive.length;
+    if (n < 2) return;
+    var hands = alive.map(function (p) { return p.hand.splice(0); });
+    alive.forEach(function (p, i) {
+      var fromP = alive[(i - dir + n) % n];
+      hands[(i - dir + n) % n].forEach(function (c) { transferCard(state, fromP.i, p.i, c); });
     });
   }
   function discardEveryoneGood(state) {
@@ -1114,7 +1147,6 @@
       case 'bc8': {
         var two = takeFromDeck(state, 2);
         if (two.length < 2) { two.forEach(function (c) { state.deck.push(c); }); shuffle(state.deck); log(state, 'Not enough cards in the deck.'); break; }
-        p.drawnTypes.push(typeOf(two[0].id), typeOf(two[1].id));
         setPrompt(state, { title: 'BC8 — take the objectively worse one', text: 'Both cards were drawn. The table decides which is worse; the other goes back into the deck.',
           cardId: 'bc8', kind: 'cards', multi: 0, data: { op: 'bc8_worse', pid: pid, cards: two },
           options: two.map(function (c) { return { label: label(c.id) + ' · ' + CARDS[c.id].text, value: c.uid, img: CARDS[c.id].img }; }) });
@@ -1124,7 +1156,7 @@
         var need = id === 'bc9' ? 2 : 1;
         if (handGood(state, pid).length < need) { log(state, 'You have fewer than ' + need + ' Good card(s) — ' + label(id) + ' is discarded.'); break; }
         promptPlayers(state, { title: label(id) + ' — give Good cards', text: 'Choose who receives ' + need + ' of your Good cards.', cardId: id,
-          data: { op: id + '_target' } });
+          pid: pid, forPid: pid, data: { op: id + '_target', pid: pid } });
         break;
       }
       case 'bc11':
@@ -1390,10 +1422,10 @@
         break;
       case 'vc16': {
         var cnt = p.hand.length;
-        if (cnt <= 1) { log(state, 'This is your only card (or none) — VC16 is discarded.'); break; }
+        if (!cnt) { log(state, 'VC16 was your only card — VC16 is discarded.'); break; }
         discardHand(state, pid);
         enqueueDraw(state, pid, cnt);
-        log(state, 'Discard ' + cnt + ' cards, draw ' + cnt + '.');
+        log(state, 'Discard ' + cnt + ' card' + (cnt === 1 ? '' : 's') + ', draw ' + cnt + '.');
         break;
       }
       case 'vc17': log(state, 'Nothing happens.'); break;
@@ -1500,6 +1532,7 @@
   function doRoll(state, action) {
     var p = cur(state);
     if (state.rolledThisTurn || state.prompt || state.reveal || (state.banners && state.banners.length)) return;
+    if (!p.alive || p.status.skipTurns > 0 || (p.status.skipUntilRound && state.round <= p.status.skipUntilRound)) return;
     var raw = action && action.value != null && action.value !== '' ? clamp(Number(action.value) || 1, 1, 6) : d6();
     var die = raw;
     if (p.status.alphabeticalUntilRound >= state.round) die = ALPHA_MAP[raw] || raw;
@@ -1524,16 +1557,16 @@
       }
       log(state, 'BC4: the roll was a 6. Safe.');
     }
+    if (state.flags.noMoveUntilTurnOf != null && state.flags.noMoveUntilTurnOf !== p.i) {
+      log(state, 'VC13: no one moves until ' + nameOf(state, state.flags.noMoveUntilTurnOf) + '’s turn.');
+      return;
+    }
     // Point Nemo includes tile 0: at the start of a turn there, the drag takes
     // the player to −1 before the roll is applied.
     if (p.tile <= 0) {
       setRawTile(state, p.i, p.tile - 1);
       log(state, 'Point Nemo drags ' + nameOf(state, p.i) + ' back to tile ' + (p.tile < 0 ? '−' + Math.abs(p.tile) : p.tile) + '.');
       if (p.tile <= -9) { lose(state, p.i, 'landed on tile −9', false); return; }
-    }
-    if (state.flags.noMoveUntilTurnOf != null && state.flags.noMoveUntilTurnOf !== p.i) {
-      log(state, 'VC13: no one moves until ' + nameOf(state, state.flags.noMoveUntilTurnOf) + '’s turn.');
-      return;
     }
     if (p.tile < 0) {
       var t = p.tile + die;
@@ -1564,10 +1597,14 @@
     var leaving = state.turnIndex;
     var p = P(state, leaving);
     if (p.status.extraRolls > 0) {
-      p.status.extraRolls--;
-      state.rolledThisTurn = false; state.canEndTurn = false;
-      log(state, nameOf(state, leaving) + ' rolls again.');
-      return;
+      if (!p.alive || p.status.skipTurns > 0 || (p.status.skipUntilRound && state.round <= p.status.skipUntilRound)) {
+        p.status.extraRolls = 0;
+      } else {
+        p.status.extraRolls--;
+        state.rolledThisTurn = false; state.canEndTurn = false;
+        log(state, nameOf(state, leaving) + ' rolls again.');
+        return;
+      }
     }
 
     state.watchers.filter(function (w) { return w.target === leaving; }).forEach(function (w) {
@@ -1593,17 +1630,25 @@
     if (state.flags.cubedUntilRound && state.flags.cubedUntilRound < state.round) delete state.flags.cubedUntilRound;
 
     var guard = 0;
-    while (guard++ < 24) {
+    while (guard++ < 48) {
       state.turnIndex = (state.turnIndex + state.direction + N(state)) % N(state);
       var q = P(state, state.turnIndex);
       if (!q.alive) continue;
       if (q.status.skipTurns > 0) {
         q.status.skipTurns--;
         log(state, nameOf(state, q.i) + ' cannot roll this turn.');
+        state.turnCount++;
+        state.round = Math.floor(state.turnCount / N(state)) + 1;
+        state.players.forEach(function (r) { if (r.status.skipUntilRound && r.status.skipUntilRound < state.round) r.status.skipUntilRound = 0; });
+        if (state.flags.cubedUntilRound && state.flags.cubedUntilRound < state.round) delete state.flags.cubedUntilRound;
         continue;
       }
       if (q.status.skipUntilRound && state.round <= q.status.skipUntilRound) {
         log(state, nameOf(state, q.i) + ' cannot roll (round ' + state.round + ' of ' + q.status.skipUntilRound + ').');
+        state.turnCount++;
+        state.round = Math.floor(state.turnCount / N(state)) + 1;
+        state.players.forEach(function (r) { if (r.status.skipUntilRound && r.status.skipUntilRound < state.round) r.status.skipUntilRound = 0; });
+        if (state.flags.cubedUntilRound && state.flags.cubedUntilRound < state.round) delete state.flags.cubedUntilRound;
         continue;
       }
       break;
@@ -1613,18 +1658,22 @@
       log(state, 'VC13 ends — ' + nameOf(state, state.turnIndex) + ' can move again.');
     }
     beginTurn(state);
-    if (P(state, state.turnIndex).status.skipUntilRound) state.canEndTurn = true;
+    if (P(state, state.turnIndex).status.skipUntilRound && state.round <= P(state, state.turnIndex).status.skipUntilRound) {
+      state.rolledThisTurn = true;
+      state.canEndTurn = true;
+    }
   }
 
   /* ---------- actions ---------- */
   function snapshot(state) {
+    if (!state.history) state.history = [];
     var s = clone(state);
     delete s.history;
     state.history.push(s);
     if (state.history.length > 40) state.history.shift();
   }
   function undo(state) {
-    if (!state.history.length) return state;
+    if (!state.history || !state.history.length) return state;
     var currentVersion = state.version;
     var prev = state.history.pop(), h = state.history;
     Object.keys(state).forEach(function (k) { delete state[k]; });
@@ -1635,8 +1684,9 @@
   }
   function playCard(state, action) {
     var pid = state.turnIndex;
+    if (!P(state, pid) || !P(state, pid).alive) return;
     var card = findHandCard(state, pid, action.uid);
-    if (!card || card.sticky || state.prompt || state.reveal || (state.banners && state.banners.length)) return;
+    if (!card || card.sticky || card.passive || card.playable === false || state.prompt || state.reveal || (state.banners && state.banners.length)) return;
     if (state.flags.snatchNextGood != null && state.flags.snatchNextGood !== pid && typeOf(card.id) === 'Good') {
       var thief = state.flags.snatchNextGood; delete state.flags.snatchNextGood;
       pluckCard(state, pid, card.uid);
@@ -1654,10 +1704,11 @@
       pluckCard(state, pid, card.uid); discardCard(state, card);
       var v32n = log(state, label(card.id) + ' was negated by VC32 (held by ' + nameOf(state, by) + ').', card.id);
       milestone(state, 'vc32_negate', { n: v32n, pid: by, cardId: card.id });
+      var byAlive = P(state, by) && P(state, by).alive;
       pushBanner(state, { kind: 'effect', cardId: 'vc32', card: cardView(card),
         title: 'VC32 — CARD NEGATED',
         text: label(card.id) + ' played by ' + nameOf(state, pid) + ' was negated by VC32 (held by ' + nameOf(state, by) + ').',
-        actor: by, pendingPids: state.cfg.practiceBot ? [0] : (by !== pid ? [pid, by] : [pid]) });
+        actor: by, pendingPids: state.cfg.practiceBot ? [0] : (by !== pid && byAlive ? [pid, by] : [pid]) });
       return;
     }
     pluckCard(state, pid, card.uid);
