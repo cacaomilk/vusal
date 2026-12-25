@@ -16,12 +16,55 @@
     confirmCard: null, localPlayers: 2, onlinePlayers: 4,
     cardFilter: 'All', cardQuery: '', light: false, noPrivacy: false, toastTimer: null,
     prevState: null, practiceBot: false, botBusy: false, botTimer: null,
+    tutorMode: false, practiceMode: 'bots', tutorNote: '', tutorNoteVersion: -1, tutorLesson: 0,
+    pawnPositions: {}, overlaySignature: '', cardBannerSignature: '',
     cardBannerQueue: [], logModalOpen: false, logFilter: 'All', logQuery: '',
     logReverse: true, highlightedCite: null, lastSeenLogN: 0
   };
   var online = { code: '', seat: 0, token: '', version: 0, state: null };
   var pollGeneration = 0;
   var rendering = false;
+
+  // Tutor copy lives here so it can be rewritten without touching game logic.
+  var TUTOR_DIALOGUE = {
+    botSetup: 'Play against computer-controlled opponents. You can ask for hints only in tutor mode.',
+    tutorSetup: 'Learn with a bot opponent and contextual hints. You play seat 1; Tutor Bot takes the other seat.',
+    humanRoll: 'Your turn. You are on tile {tile}. Roll the die to move forward.',
+    humanEnd: 'Your roll was {roll}. You can play an eligible card from your hand or end your turn.',
+    botTurn: '{name} is taking their turn. Watch the pawn and the card log; I will explain the result.',
+    resolving: 'The game is resolving movement or a card. I will explain it when it finishes.',
+    reveal: 'A card was drawn. Read its text before deciding whether to keep it or resolve it.',
+    banner: 'A card or table notice is waiting. Review it before continuing.',
+    waiting: '{name} is reviewing a private card. I will guide you when it is your turn.',
+    elimination: '{name} is out: {reason}. Review the log before continuing.',
+    prompt: 'A decision is waiting. Choose an available option; I can explain what it does.',
+    win: 'You reached a winning condition. Review the log to see the exact sequence.',
+    loss: 'This round ended. Review the log, then try another tutor game.',
+    hintRoll: 'Hint: use ROLL d6. Moving forward is a good way to reach tile 100.',
+    hintEnd: 'Hint: check your hand first. If you do not want to play a card, use END TURN.',
+    hintCard: 'Hint: {card} can be played now. Its text is: {text}',
+    hintWait: 'Hint: wait for the current player or card resolution to finish.',
+    noHint: 'I do not have a specific recommendation right now. Review the current card text and the log.',
+    explainRoll: 'You can reach tile 100, or complete 3 → 7 → 13 on separate turns. Your current tile is {tile}.',
+    explainEnd: 'After rolling, you may play one eligible card or end your turn. Ongoing and passive cards stay in your hand.',
+    explainWait: 'Snakes move you backward and ladders move you forward. Cards can also move you, so read the latest log entry.',
+    lesson1: 'Lesson 1: Reach tile 100, or land on 3, then 7, then 13 on separate turns.',
+    lesson2: 'Lesson 2: Even-numbered tiles normally draw a card. Bad cards resolve immediately; Good cards usually stay in your hand.',
+    lesson3: 'Lesson 3: Snakes move you backward and ladders move you forward. They do not chain unless a card says otherwise.',
+    lesson4: 'Lesson 4: Point Nemo is below tile 1. Landing on −9 loses; rolling exactly onto 0 escapes to tile 1.',
+    lesson5: 'Lesson 5: Ongoing and passive cards remain in your hand. Other playable cards resolve when you play them.',
+    lesson6: 'Lesson 6: Use the log to review rolls, movement, cards, and the exact reason a game ended.',
+    leftLocal: 'You left the match. Your local game is saved and can be resumed from the menu.',
+    leaveError: 'Could not leave the match. Check your connection and try again.'
+  };
+  var TUTOR_LESSONS = ['lesson1', 'lesson2', 'lesson3', 'lesson4', 'lesson5', 'lesson6'];
+  function tutorSay(key, vars) {
+    var text = TUTOR_DIALOGUE[key] || TUTOR_DIALOGUE.noHint;
+    Object.keys(vars || {}).forEach(function (name) {
+      text = text.split('{' + name + '}').join(String(vars[name]));
+    });
+    return text;
+  }
 
   /* ---------------- jazz (optional) ---------------- */
   var actx = null, jazzOn = false, jazzTimer = null, jazzStep = 0;
@@ -73,6 +116,11 @@
     t.style.color = 'var(--paper)';
     t.textContent = msg;
     t.hidden = false;
+    t.classList.remove('animate');
+    void t.offsetWidth;
+    t.classList.add('animate');
+    clearTimeout(ui.toastAnimationTimer);
+    ui.toastAnimationTimer = setTimeout(function () { t.classList.remove('animate'); }, 220);
     clearTimeout(ui.toastTimer);
     ui.toastTimer = setTimeout(function () { t.hidden = true; }, 1900);
   }
@@ -108,9 +156,14 @@
     if (ui.screen !== 'game' || !ui.cardBannerQueue.length || (ov && !ov.hidden) || (v && (v.banner || v.reveal || v.prompt || v.gameover))) {
       el.hidden = true;
       el.innerHTML = '';
+      el.classList.remove('animate');
+      ui.cardBannerSignature = '';
       return;
     }
     var b = ui.cardBannerQueue[0];
+    var wasHidden = el.hidden;
+    var signature = [b.kind, b.id, b.actor, b.text, ui.cardBannerQueue.length].join('|');
+    var shouldAnimate = wasHidden || ui.cardBannerSignature !== signature;
     el.className = 'card-banner' + (b.kind === 'effect' ? ' alert' : '');
     el.hidden = false;
     var countTag = ui.cardBannerQueue.length > 1 ? '<span>1 OF ' + ui.cardBannerQueue.length + '</span>' : '';
@@ -124,6 +177,12 @@
       '<button type="button" class="primary small" data-dismiss-cb>' + (ui.cardBannerQueue.length > 1 ? 'NEXT (' + (ui.cardBannerQueue.length - 1) + ' MORE)' : 'GOT IT') + '</button>' +
       '<button type="button" class="ghost small" data-openlog>LOG</button>' +
       '</div></div>';
+    ui.cardBannerSignature = signature;
+    if (shouldAnimate) {
+      el.classList.add('animate');
+      clearTimeout(ui.cardBannerTimer);
+      ui.cardBannerTimer = setTimeout(function () { el.classList.remove('animate'); }, 240);
+    }
   }
 
   /* ---------------- navigation ---------------- */
@@ -143,14 +202,16 @@
       if (ui.screen !== 'game') {
         var ov = $('#overlay');
         ov.hidden = true; ov.innerHTML = '';
-        ov.classList.remove('passive', 'privacy-screen');
+        ov.classList.remove('passive', 'privacy-screen', 'overlay-animate');
+        ui.overlaySignature = '';
         ui.confirmCard = null;
         ui.logModalOpen = false;
         $('#mobileBar').hidden = true;
         renderCardBanner();
       }
+      $('#leaveMatch').hidden = ui.screen !== 'game' || !(ui.mode === 'local' || ui.mode === 'online');
       $('#modeBadge').textContent = ui.mode === 'local'
-        ? (ui.practiceBot ? 'PRACTICE' : 'PASS & PLAY')
+        ? (ui.tutorMode ? 'TUTOR' : (ui.practiceBot ? 'PRACTICE' : 'PASS & PLAY'))
         : (ui.mode === 'online' ? 'ROOM ' + online.code + ' · SEAT ' + (online.seat + 1) : 'NO GAME');
       if (ui.screen === 'setup') renderMenu();
       if (ui.screen === 'game') renderGame();
@@ -171,11 +232,24 @@
     var saved = null;
     try { saved = localStorage.getItem('vusal.local'); } catch (e) {}
     $('#resumeLocal').hidden = !saved;
+    renderPracticeMode();
     if (ui.mode === 'online') renderRoomCard();
   }
   function selectedPlayers(sel) {
     var b = $(sel + ' button.on');
     return b ? Number(b.dataset.n) : 2;
+  }
+  function renderPracticeMode() {
+    var tutor = ui.practiceMode === 'tutor';
+    $$('#practiceMode button').forEach(function (b) {
+      b.classList.toggle('on', b.dataset.mode === ui.practiceMode);
+    });
+    var botsLabel = $('#practiceBotsLabel');
+    if (botsLabel) botsLabel.hidden = tutor;
+    var help = $('#practiceModeHelp');
+    if (help) help.textContent = tutor ? TUTOR_DIALOGUE.tutorSetup : TUTOR_DIALOGUE.botSetup;
+    var start = $('#startPractice');
+    if (start) start.textContent = tutor ? 'START TUTOR' : 'START PRACTICE';
   }
   function stopBots() {
     clearTimeout(ui.botTimer);
@@ -195,6 +269,8 @@
         ui.localState = JSON.parse(raw);
         ui.localState.history = [];
         ui.practiceBot = !!(ui.localState.cfg && ui.localState.cfg.practiceBot);
+        ui.tutorMode = !!(ui.localState.cfg && ui.localState.cfg.tutorMode);
+        ui.practiceMode = ui.tutorMode ? 'tutor' : 'bots';
         if (ui.practiceBot) ui.noPrivacy = true;
       } catch (e) { toast('SAVED GAME UNREADABLE'); return; }
     } else {
@@ -203,10 +279,12 @@
         players: ui.localPlayers, names: names,
         manualDice: $('#optManual').checked, exactFinish: $('#optExact').checked,
         sequenceWin: $('#optSequence').checked, showMarkers: $('#optMarkers').checked,
-        practiceBot: false
+        practiceBot: false, tutorMode: false
       };
       ui.noPrivacy = $('#optPrivacy').checked;
       ui.practiceBot = false;
+      ui.tutorMode = false;
+      ui.practiceMode = 'bots';
       savePrefs();
       ui.localState = E.newGame(cfg);
       E.apply(ui.localState, { type: 'START' });
@@ -224,15 +302,18 @@
     ui.logModalOpen = false;
     ui.highlightedCite = null;
     var name = $('#practiceName').value.trim() || 'Player 1';
-    var nBots = selectedPlayers('#practiceBots');
+    var tutor = ui.practiceMode === 'tutor';
+    // Tutor games always use the learner as seat 1 and one bot opponent.
+    // Existing multi-bot practice remains unchanged.
+    var nBots = tutor ? 1 : selectedPlayers('#practiceBots');
     var totalPlayers = 1 + nBots;
     var names = [name];
-    for (var i = 1; i <= nBots; i++) names.push('Bot ' + (i + 1));
+    for (var i = 1; i <= nBots; i++) names.push(tutor ? 'Tutor Bot' : 'Bot ' + (i + 1));
     var cfg = {
       players: totalPlayers, names: names,
       manualDice: false, exactFinish: $('#optPracticeExact').checked,
       sequenceWin: $('#optPracticeSequence').checked, showMarkers: $('#optPracticeMarkers').checked,
-      practiceBot: true
+      practiceBot: true, tutorMode: tutor
     };
     ui.localState = E.newGame(cfg);
     E.apply(ui.localState, { type: 'START' });
@@ -241,6 +322,8 @@
     ui.noPrivacy = true;
     ui.confirmCard = null;
     ui.practiceBot = true;
+    ui.tutorMode = tutor;
+    ui.tutorLesson = 0;
     saveLocal();
     go('game');
   }
@@ -303,6 +386,10 @@
   }
   function saveLocal() {
     if (!ui.localState) return;
+    if (ui.localState.cfg) {
+      ui.localState.cfg.practiceBot = ui.practiceBot;
+      ui.localState.cfg.tutorMode = ui.tutorMode;
+    }
     try {
       var s = JSON.parse(JSON.stringify(ui.localState));
       delete s.history;
@@ -317,6 +404,8 @@
     ui.mode = 'menu';
     ui.screen = 'setup';
     ui.prevState = null;
+    ui.practiceBot = false;
+    ui.tutorMode = false;
     clearCardBanners();
     ui.logModalOpen = false;
     ui.highlightedCite = null;
@@ -476,10 +565,39 @@
       }
     } catch (e) { toast('CONNECTION ISSUE — RETRYING'); }
   }
+  function leaveMatch() {
+    if (ui.mode === 'online') { leaveRoom(); return; }
+    if (ui.mode !== 'local' || !ui.localState) return;
+    stopBots();
+    saveLocal();
+    pollGeneration++;
+    clearCardBanners();
+    ui.logModalOpen = false;
+    ui.highlightedCite = null;
+    ui.confirmCard = null;
+    ui.mode = 'menu';
+    ui.screen = 'setup';
+    ui.prevState = null;
+    ui.practiceBot = false;
+    ui.tutorMode = false;
+    ui.localState = null;
+    render();
+    toast(TUTOR_DIALOGUE.leftLocal);
+  }
   function leaveRoom() {
     stopBots();
-    if (online.token) api('/api/rooms/' + online.code + '/leave', { seat: online.seat, token: online.token }).catch(function () {});
-    exitOnlineToMenu('');
+    if (!online.token) { exitOnlineToMenu(''); return; }
+    var code = online.code, seat = online.seat, token = online.token;
+    api('/api/rooms/' + code + '/leave', { seat: seat, token: token }).then(function (d) {
+      if (ui.mode !== 'online' || online.code !== code || online.seat !== seat || online.token !== token) return;
+      if (d.error) {
+        if (d.error === 'Invalid seat or token.') { exitOnlineToMenu(''); toast('LEFT MATCH'); }
+        else toast(d.error);
+        return;
+      }
+      exitOnlineToMenu('');
+      toast('LEFT MATCH');
+    }).catch(function () { toast(TUTOR_DIALOGUE.leaveError); });
   }
   function kickPlayer(kickSeat) {
     if (!online.token) return;
@@ -533,6 +651,7 @@
     if (!v) {
       $('#board').innerHTML = '<div class="empty-note">Start a game from the menu.</div>';
       $('#turnPanel').innerHTML = '<h3>NO GAME</h3><p class="muted">Choose PASS &amp; PLAY or an ONLINE ROOM.</p>';
+      $('#tutorPanel').hidden = true;
       $('#mobileBar').hidden = true;
       renderOverlay(null);
       renderCardBanner(null);
@@ -542,6 +661,7 @@
     $('#boardHint').textContent = v.cfg.showMarkers ? 'S = SNAKE · L = LADDER · × = CURSED TILE' : 'NO SNAKES OR LADDERS PRINTED HERE — LOOK IN THE RULES';
     renderBoard(v);
     renderTurn(v);
+    renderTutor(v);
     renderPlayers(v);
     renderHand(v);
     renderDeck(v);
@@ -731,6 +851,8 @@
   function renderBoard(v) {
     var cursed = v.cursedTiles || [];
     var here = v.players[v.turnIndex] ? v.players[v.turnIndex].tile : -999;
+    var previousPawns = ui.pawnPositions || {};
+    var nextPawns = {};
     var html = '';
     E.BOARD_GRID.forEach(function (row) {
       row.forEach(function (t) {
@@ -740,7 +862,11 @@
         if (t === here) cls.push('here');
         if (cursed.indexOf(t) >= 0) cls.push('cursed');
         var pawns = v.players.filter(function (p) { return p.alive && p.tile === t; })
-          .map(function (p) { return '<span class="pawn' + (p.i === v.turnIndex ? ' turn' : '') + '" title="' + esc(p.name) + '">' + (p.i + 1) + '</span>'; }).join('');
+          .map(function (p) {
+            nextPawns[p.i] = t;
+            var moved = previousPawns[p.i] != null && previousPawns[p.i] !== t;
+            return '<span class="pawn' + (p.i === v.turnIndex ? ' turn' : '') + (moved ? ' moved' : '') + '" title="' + esc(p.name) + '">' + (p.i + 1) + '</span>';
+          }).join('');
         var mark = '';
         if (v.cfg.showMarkers && t > 0) {
           if (E.SNAKES[t] != null) mark = 'S ' + E.SNAKES[t];
@@ -757,6 +883,7 @@
           '<span class="pawns">' + pawns + '</span></div>';
       });
     });
+    ui.pawnPositions = nextPawns;
     $('#board').innerHTML = html;
   }
   function renderTurn(v) {
@@ -780,6 +907,64 @@
       if (ui.mode === 'local' || online.seat === 0) h += '<button class="bigbtn secondary" data-undo>UNDO LAST ACTION</button>';
     } else h += '<div class="waiting-note">Resolving…</div>';
     $('#turnPanel').innerHTML = h;
+  }
+  function tutorGuidance(v) {
+    if (!v) return { key: 'noHint', vars: {} };
+    if (v.phase === 'gameover') return { key: v.winner === 0 ? 'win' : 'loss', vars: {} };
+    if (v.reveal) return { key: 'reveal', vars: {} };
+    if (v.lastElimination) return { key: 'elimination', vars: { name: v.lastElimination.name, reason: v.lastElimination.reason } };
+    if (v.banner) return { key: 'banner', vars: {} };
+    if (v.waiting) return { key: 'waiting', vars: { name: v.waiting.name || 'Another player' } };
+    if (v.prompt) return { key: 'prompt', vars: {} };
+    if (v.turnIndex !== 0) {
+      var other = v.players[v.turnIndex];
+      return { key: 'botTurn', vars: { name: other ? other.name : 'Tutor Bot' } };
+    }
+    var me = v.players[0];
+    if (!me || !me.alive) return { key: 'loss', vars: {} };
+    if (!v.rolledThisTurn) return { key: 'humanRoll', vars: { tile: me.tile } };
+    if (v.canEndTurn) {
+      var card = v.you && v.you.hand.find(function (c) { return !c.sticky && !c.passive && c.playable !== false; });
+      if (card) return { key: 'hintCard', vars: { card: card.id.toUpperCase(), text: card.text } };
+      return { key: 'humanEnd', vars: { roll: v.lastDieRaw == null ? '—' : v.lastDieRaw } };
+    }
+    return { key: 'resolving', vars: {} };
+  }
+  function tutorHint(v) {
+    var g = tutorGuidance(v);
+    if (g.key === 'humanRoll') return tutorSay('hintRoll');
+    if (g.key === 'humanEnd') return tutorSay('hintEnd');
+    if (g.key === 'hintCard') return tutorSay('hintCard', g.vars);
+    if (g.key === 'win' || g.key === 'loss') return tutorSay('noHint');
+    return tutorSay('hintWait');
+  }
+  function tutorExplanation(v) {
+    var g = tutorGuidance(v);
+    if (g.key === 'humanRoll') return tutorSay('explainRoll', { tile: v.players[0].tile });
+    if (g.key === 'humanEnd' || g.key === 'hintCard') return tutorSay('explainEnd');
+    return tutorSay('explainWait');
+  }
+  function renderTutor(v) {
+    var panel = $('#tutorPanel');
+    if (!panel) return;
+    var active = ui.mode === 'local' && ui.tutorMode && !!v;
+    panel.hidden = !active;
+    if (!active) { panel.innerHTML = ''; ui.tutorNote = ''; return; }
+    if (ui.tutorNoteVersion !== v.version) {
+      ui.tutorNote = '';
+      ui.tutorNoteVersion = v.version;
+    }
+    var guidance = tutorGuidance(v);
+    var note = ui.tutorNote || tutorSay(guidance.key, guidance.vars);
+    var lessonKey = TUTOR_LESSONS[ui.tutorLesson % TUTOR_LESSONS.length];
+    var lessonNumber = (ui.tutorLesson % TUTOR_LESSONS.length) + 1;
+    panel.innerHTML = '<h3>TUTOR BOT</h3>' +
+      '<p class="tutor-copy">' + esc(note) + '</p>' +
+      '<div class="tutor-lesson"><b>LESSON ' + lessonNumber + ' / ' + TUTOR_LESSONS.length + '</b><p>' + esc(tutorSay(lessonKey)) + '</p></div>' +
+      '<div class="row tutor-actions">' +
+      '<button type="button" class="ghost small" data-tutor-hint>HINT</button>' +
+      '<button type="button" class="ghost small" data-tutor-explain>EXPLAIN</button>' +
+      '<button type="button" class="ghost small" data-tutor-lesson>NEXT LESSON</button></div>';
   }
   function renderPlayers(v) {
     var now = v.serverNow || Date.now();
@@ -1064,20 +1249,28 @@
       seqExtra = '<div class="seqsteps">3 → 7 → 13 (completed on separate turns)</div>';
     }
     var explainHeading = w ? ('WHY ' + w.name.toUpperCase() + ' WON') : 'WHY THE GAME ENDED';
+    var missingSeats = ui.mode === 'online' && v.takenSeats && v.takenSeats.length < v.players.length;
+    var newGameButton = missingSeats
+      ? '<button type="button" class="primary" data-menu>CREATE A NEW ROOM</button>'
+      : '<button type="button" class="primary" data-newgame>NEW GAME</button>';
+    var citeHelp = story && story.citedLogs && story.citedLogs.length
+      ? '<p class="muted">Tap any bracketed number like [1] to highlight the exact log event below, or open the full match log.</p>'
+      : '';
     return '<div class="kicker">GAME OVER</div>' +
       '<h2>' + esc(story ? story.headline : (w ? w.name + ' WINS' : 'NO ONE WINS')) + '</h2>' +
       '<div class="seqbreak win-story">' +
       '<h3><span>' + esc(explainHeading) + '</span><button type="button" class="ghost small" data-openlog>FULL MATCH LOG</button></h3>' +
       seqExtra + partsHtml + citedHtml +
-      '</div>' +
-      '<p class="muted">Tap any bracketed number like [1] to highlight the exact log event below, or open the full match log.</p>' +
-      '<div class="actions">' +
-      '<button type="button" class="primary" data-newgame>NEW GAME</button>' +
+      '</div>' + citeHelp +
+      '<div class="actions">' + newGameButton +
       '<button type="button" class="ghost" data-menu>BACK TO MENU</button></div>';
   }
   function renderOverlay(v) {
     var ov = $('#overlay');
-    if (!v) { ov.hidden = true; ov.innerHTML = ''; ov.classList.remove('passive', 'privacy-screen'); return; }
+    if (!v) {
+      ov.hidden = true; ov.innerHTML = ''; ov.classList.remove('passive', 'privacy-screen', 'overlay-animate');
+      ui.overlaySignature = ''; return;
+    }
     if (ui.mode === 'local' && (ui.noPrivacy || ui.practiceBot || v.phase === 'gameover')) ui.privacySeat = focusSeat();
     var needPrivacy = (ui.mode === 'local' && !ui.noPrivacy && !ui.practiceBot && v.phase !== 'gameover' && ui.privacySeat !== focusSeat());
 
@@ -1156,11 +1349,25 @@
       h = '<div class="kicker">WAITING</div><h2>' + esc(v.waiting.name) + '</h2><p>' + esc(v.waiting.title || 'is looking at a card. Hands stay private until they are done.') + '</p>';
       cls = 'modal banner'; passive = true;
     }
-    if (!h) { ov.hidden = true; ov.innerHTML = ''; ov.classList.remove('passive', 'privacy-screen'); return; }
+    if (!h) {
+      ov.hidden = true; ov.innerHTML = ''; ov.classList.remove('passive', 'privacy-screen', 'overlay-animate');
+      ui.overlaySignature = ''; return;
+    }
+    var wasHidden = ov.hidden;
+    var signature = cls + '|' + passive + '|' + privacy + '|' + h;
+    var shouldAnimate = wasHidden || ui.overlaySignature !== signature;
     ov.hidden = false;
     ov.classList.toggle('passive', passive);
     ov.classList.toggle('privacy-screen', privacy);
     ov.innerHTML = '<div class="' + cls + '">' + h + '</div>';
+    ui.overlaySignature = signature;
+    if (shouldAnimate) {
+      ov.classList.remove('overlay-animate');
+      void ov.offsetWidth;
+      ov.classList.add('overlay-animate');
+      clearTimeout(ui.overlayTimer);
+      ui.overlayTimer = setTimeout(function () { ov.classList.remove('overlay-animate'); }, 240);
+    }
   }
 
   /* ---------------- card index ---------------- */
@@ -1212,7 +1419,13 @@
       $$('#practiceBots button').forEach(function (x) { x.classList.remove('on'); });
       b.classList.add('on');
     });
+    $('#practiceMode').addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      ui.practiceMode = b.dataset.mode === 'tutor' ? 'tutor' : 'bots';
+      renderPracticeMode();
+    });
     $('#startPractice').addEventListener('click', function () { startPractice(); });
+    $('#leaveMatch').addEventListener('click', leaveMatch);
 
     // menu: online
     $('#createRoom').addEventListener('click', createRoom);
@@ -1251,6 +1464,19 @@
     function onTurnClick(e) { turnButton(e.target.closest('button')); }
     $('#turnPanel').addEventListener('click', onTurnClick);
     $('#mobileBar').addEventListener('click', onTurnClick);
+    $('#tutorPanel').addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b) return;
+      var v = currentView();
+      if (!v) return;
+      if (b.dataset.tutorHint !== undefined) ui.tutorNote = tutorHint(v);
+      else if (b.dataset.tutorExplain !== undefined) ui.tutorNote = tutorExplanation(v);
+      else if (b.dataset.tutorLesson !== undefined) {
+        ui.tutorLesson = (ui.tutorLesson + 1) % TUTOR_LESSONS.length;
+        ui.tutorNote = '';
+      }
+      ui.tutorNoteVersion = v.version;
+      renderTutor(v);
+    });
     var boardLogBtn = $('#boardLogBtn');
     if (boardLogBtn) boardLogBtn.addEventListener('click', function () { openLogModal(); });
 

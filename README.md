@@ -12,6 +12,9 @@ npm start          # or: node server.js
 Open `http://localhost:3000`. The server has **no dependencies** — just Node 18+.
 
 - **Pass & play** — one device. Private hands are hidden behind a pass-the-device screen. Tap anywhere, press Enter, or use the REVEAL button to dismiss it. Works offline.
+- **Bot practice and tutor practice** — the practice panel keeps the existing one-, two-, and three-bot games. TUTOR starts a two-player game with you in seat 1 and Tutor Bot in seat 2, with contextual HINT and EXPLAIN buttons plus six rules lessons in the sidebar.
+- **Leave at any time** — LEAVE is available throughout a game. Local and tutor games are saved for RESUME. In an online game, leaving an active seat eliminates it and advances the turn if necessary. If the host leaves, the room closes cleanly for the remaining players instead of becoming hostless. If a seat is missing, the game-over screen offers CREATE A NEW ROOM rather than an invalid reset.
+- **Restrained motion** — screen fades, overlay/card transitions, and a small pawn-move effect are included. The animations respect the operating system's reduced-motion preference.
 - **If everyone shares one screen** (or you are DMing over voice chat), tick **Skip pass-the-device screens** in the menu, use the link on the privacy screen, or toggle it in TABLE / DM CONTROLS. Online rooms never show these screens — each seat is already private.
 - **Online room** — create a room in the menu, share the code or the link, and each player joins on their own device. Fill every selected seat; only the host starts the game. State is shared by HTTP long-polling, so it works behind proxies that block WebSockets. Hands are personalised per seat; the deck, discard and log are shared.
 - **Standalone file** — open `VUSAL-standalone.html` directly, double-click, no server and no internet needed. CSS, JavaScript, the logo and all 108 card images are embedded as data URIs. Pass & play is fully playable there; online rooms need the server build. Rebuild it after any edit with `python3 build_standalone.py`.
@@ -19,6 +22,8 @@ Open `http://localhost:3000`. The server has **no dependencies** — just Node 1
 - **Phones & tablets** — see the Mobile section below. The layout stacks, and a sticky bar keeps ROLL / END TURN / HAND within thumb reach.
 
 Rooms are saved to `rooms.json` beside `server.js`, so a server restart does not lose a game in progress. Delete that file to clear all rooms. START builds a fresh game state and requires every selected seat to be filled; the browser ignores older long-poll responses so a stale game-over screen cannot reappear after a new start or reset.
+
+All existing and newly added user-facing dialogue is collected in **`DIALOGUE.md`**, including tutor copy, UI labels, engine log fragments, server errors, punctuation-only templates, and all 108 card texts. Edit that inventory alongside the source when rewriting copy.
 
 ## Mobile
 
@@ -65,7 +70,8 @@ Full steps, including why serverless functions will not work, are in **`DEPLOY.m
 | `index.html` | Menu, game screen, card index, rulebook, original booklet |
 | `style.css` | Minimal black-and-white layout (with an INVERT toggle) |
 | `engine.js` | The whole rules engine. Pure JSON state, no DOM — runs in the browser and on the server |
-| `app.js` | Interface for both play modes |
+| `app.js` | Interface for pass & play, online rooms, bot practice, and tutor practice |
+| `DIALOGUE.md` | Editable inventory of existing and new user-facing dialogue and card text |
 | `server.js` | Static files + online rooms (long-poll API) |
 | `cards_data.js` | All 108 card texts and types, generated from `cards_manifest.csv` |
 | `package.json` | `npm start` / `npm run tunnel` for local and hosted play |

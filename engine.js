@@ -351,10 +351,10 @@
     state.queue.length = 0; state.prompt = null; state.reveal = null;
     state.banners = (state.banners || []).filter(function (b) { return b.kind === 'out'; });
   }
-  function lose(state, pid, reason, instant) {
+  function lose(state, pid, reason, instant, force, suppressWin) {
     var p = P(state, pid);
     if (!p.alive || state.gameover) return;
-    if (hasCard(state, pid, 'gc13')) {
+    if (!force && hasCard(state, pid, 'gc13')) {
       var save = p.hand.find(function (c) { return c.id === 'gc13'; });
       if (save) { pluckCard(state, pid, save.uid); discardCard(state, save); }
       var sn = log(state, nameOf(state, pid) + ' would lose, but GC13 says: you will not, in fact, lose.', 'gc13');
@@ -367,7 +367,7 @@
       });
       return;
     }
-    if (instant && instantBlocked(state)) {
+    if (!force && instant && instantBlocked(state)) {
       var bn = log(state, 'The instant loss was blocked by VC25.', 'vc25');
       milestone(state, 'vc25_block', { n: bn, pid: pid, cardId: 'vc25' });
       pushBanner(state, {
@@ -398,7 +398,98 @@
       pendingPids: elimBannerPids(state, pid)
     });
     var alive = state.players.filter(function (q) { return q.alive; });
-    if (alive.length === 1) win(state, alive[0].i, 'last player standing', false);
+    if (alive.length === 1 && !suppressWin) win(state, alive[0].i, 'last player standing', false);
+  }
+
+  function isRawCard(card) {
+    return !!(card && card.uid != null && card.id && card.text == null && card.img == null && card.type == null);
+  }
+  function cardIsLocated(state, uid) {
+    return state.deck.some(function (c) { return c.uid === uid; }) ||
+      state.discard.some(function (c) { return c.uid === uid; }) ||
+      state.players.some(function (p) { return p.hand.some(function (c) { return c.uid === uid; }); });
+  }
+  function returnUnresolvedCards(state, tasks) {
+    var returned = [];
+    function offer(card) {
+      if (!isRawCard(card) || !CARDS[card.id] || cardIsLocated(state, card.uid)) return;
+      card.meta = {}; card.sticky = false; card.passive = false; card.playable = true;
+      state.deck.push(card); returned.push(card);
+    }
+    (tasks || []).forEach(function (task) {
+      if (!task) return;
+      offer(task.card);
+      (task.cards || []).forEach(offer);
+      if (task.data) {
+        offer(task.data.card);
+        (task.data.cards || []).forEach(offer);
+      }
+    });
+    if (returned.length) {
+      shuffle(state.deck);
+      log(state, returned.length + ' unresolved card' + (returned.length === 1 ? '' : 's') + ' returned to the deck after a player left.');
+    }
+  }
+  function leavePlayer(state, pid, closeRoom) {
+    var p = P(state, pid);
+    if (!p || !p.alive || state.gameover) return;
+    var wasCurrent = state.turnIndex === pid;
+    var leaveName = p.name || ('Player ' + (pid + 1));
+    // Leaving always takes effect, even when GC13 or VC25 would block a normal loss.
+    lose(state, pid, 'left the match', false, true, closeRoom);
+    if (closeRoom) {
+      // The host is closing the room, not awarding a last-player-standing win.
+      // Keep the departure and card cleanup, but replace any turn/blocker flow
+      // with an explicit, truthful room-closed result.
+      state.queue.length = 0; state.prompt = null; state.reveal = null;
+      state.banners = []; state.lastElimination = null;
+      state.gameover = true; state.phase = 'gameover'; state.winner = null;
+      state.endReason = 'The host left the room.'; state.roomClosed = true;
+      state.canEndTurn = false;
+      var closedLog = log(state, 'The host left the room. The room is closed.');
+      milestone(state, 'room_closed', { n: closedLog, pid: pid });
+      return;
+    }
+    if (state.gameover) return;
+
+    // Do not leave queued work or a private prompt waiting for the departed seat.
+    var removedTasks = (state.queue || []).filter(function (task) { return task.pid === pid; });
+    returnUnresolvedCards(state, removedTasks);
+    state.queue = (state.queue || []).filter(function (task) { return task.pid !== pid; });
+    if (state.prompt) {
+      var data = state.prompt.data || {};
+      var involvesDeparture = state.prompt.forPid === pid || data.pid === pid || data.target === pid || data.fromPid === pid ||
+        (Array.isArray(data.targets) && data.targets.indexOf(pid) >= 0);
+      if (involvesDeparture) {
+        returnUnresolvedCards(state, [state.prompt]);
+        state.prompt = null;
+      }
+    }
+    if (state.reveal && state.reveal.pid === pid) state.reveal = null;
+    state.watchers = (state.watchers || []).filter(function (w) { return w.owner !== pid && w.target !== pid; });
+    ['noMoveUntilTurnOf', 'nextDrawGiveTo', 'snatchNextGood', 'snakeMirror', 'nextBadToLadderTop', 'negateNextCard'].forEach(function (key) {
+      if (state.flags[key] === pid) delete state.flags[key];
+    });
+    (state.banners || []).forEach(function (b) {
+      b.pendingPids = (b.pendingPids || []).filter(function (pendingPid) { return pendingPid !== pid; });
+    });
+    state.banners = (state.banners || []).filter(function (b) { return !b.pendingPids || b.pendingPids.length; });
+
+    if (wasCurrent) {
+      // endTurn normally waits for banners and queued cards. A departure must not
+      // freeze the room, so clear those blockers and advance to the next living seat.
+      returnUnresolvedCards(state, state.queue);
+      state.banners = []; state.prompt = null; state.reveal = null;
+      state.queue.length = 0; state.lastElimination = null;
+      endTurn(state);
+      if (!state.gameover) {
+        var alive = state.players.filter(function (q) { return q.alive; }).map(function (q) { return q.i; });
+        pushBanner(state, {
+          kind: 'effect', title: 'PLAYER LEFT', text: leaveName + ' left the match.',
+          pendingPids: alive
+        });
+      }
+    }
   }
 
   function sequenceStep(state, pid, tile) {
@@ -1283,9 +1374,11 @@
         break;
       }
       case 'gc9': {
-        var base = nearestLadder(p.tile);
-        log(state, 'Nearest ladder is at ' + base + ' → ' + LADDERS[base] + '.');
-        setTile(state, pid, base, { landing: true });
+        var ladderHead = nearestLadder(p.tile);
+        var ladderTop = LADDERS[ladderHead];
+        log(state, 'GC9: nearest ladder is ' + ladderHead + ' → ' + ladderTop + '; climbing it now.');
+        // Resolve the ladder head as a landing so the normal climb and top-of-ladder effects apply.
+        setTile(state, pid, ladderHead, { landing: true });
         break;
       }
       case 'gc10':
@@ -1498,7 +1591,7 @@
       case 'vc26': promptPlayers(state, { title: 'VC26 — swap hands', text: 'Choose a player. You may not look until you have their hand.', cardId: id, pid: pid, data: { op: 'vc26_target' } }); break;
       case 'vc27': log(state, 'Table call: insult another player.'); break;
       case 'vc28': log(state, 'Table call: compliment another player.'); break;
-      case 'vc29': state.flags.cubedUntilRound = state.round + 1; log(state, 'Every rolled number is squared for a round.'); break;
+      case 'vc29': state.flags.squaredUntilRound = state.round + 1; log(state, 'Every rolled number is squared for a round.'); break;
       case 'vc30': {
         var counts = state.players.map(function (q) { return q.hand.length; });
         state.players.forEach(function (q) {
@@ -1559,7 +1652,7 @@
     var raw = action && action.value != null && action.value !== '' ? clamp(Number(action.value) || 1, 1, 6) : d6();
     var die = raw;
     if (p.status.alphabeticalUntilRound >= state.round) die = ALPHA_MAP[raw] || raw;
-    if (state.flags.cubedUntilRound >= state.round) die = Math.pow(die, 2);
+    if (state.flags.squaredUntilRound >= state.round) die = Math.pow(die, 2);
     if (hasCard(state, p.i, 'bc14')) die = Math.max(0, die - 1);
     state.lastDieRaw = raw; state.lastDie = die;
     p.lastRoll = die;
@@ -1650,7 +1743,7 @@
     state.round = Math.floor(state.turnCount / N(state)) + 1;
     // expire round-based effects
     state.players.forEach(function (q) { if (q.status.skipUntilRound && q.status.skipUntilRound < state.round) q.status.skipUntilRound = 0; });
-    if (state.flags.cubedUntilRound && state.flags.cubedUntilRound < state.round) delete state.flags.cubedUntilRound;
+    if (state.flags.squaredUntilRound && state.flags.squaredUntilRound < state.round) delete state.flags.squaredUntilRound;
 
     var guard = 0;
     while (guard++ < 48) {
@@ -1663,7 +1756,7 @@
         state.turnCount++;
         state.round = Math.floor(state.turnCount / N(state)) + 1;
         state.players.forEach(function (r) { if (r.status.skipUntilRound && r.status.skipUntilRound < state.round) r.status.skipUntilRound = 0; });
-        if (state.flags.cubedUntilRound && state.flags.cubedUntilRound < state.round) delete state.flags.cubedUntilRound;
+        if (state.flags.squaredUntilRound && state.flags.squaredUntilRound < state.round) delete state.flags.squaredUntilRound;
         continue;
       }
       if (q.status.skipUntilRound && state.round <= q.status.skipUntilRound) {
@@ -1671,7 +1764,7 @@
         state.turnCount++;
         state.round = Math.floor(state.turnCount / N(state)) + 1;
         state.players.forEach(function (r) { if (r.status.skipUntilRound && r.status.skipUntilRound < state.round) r.status.skipUntilRound = 0; });
-        if (state.flags.cubedUntilRound && state.flags.cubedUntilRound < state.round) delete state.flags.cubedUntilRound;
+        if (state.flags.squaredUntilRound && state.flags.squaredUntilRound < state.round) delete state.flags.squaredUntilRound;
         continue;
       }
       break;
@@ -1740,7 +1833,17 @@
     state.queue.push({ t: 'apply', card: card, pid: pid, fromPid: pid });
   }
 
+  function normalizeFlags(state) {
+    if (!state.flags) state.flags = {};
+    // Older saved rooms used the old VC29 flag name even though its effect squared rolls.
+    if (state.flags.cubedUntilRound != null) {
+      if (state.flags.squaredUntilRound == null) state.flags.squaredUntilRound = state.flags.cubedUntilRound;
+      delete state.flags.cubedUntilRound;
+    }
+  }
+
   function apply(state, action) {
+    normalizeFlags(state);
     if (!action || !action.type) return state;
     if (!state.banners) state.banners = [];
     if (!state.milestones) state.milestones = [];
@@ -1842,6 +1945,7 @@
       case 'DM_NEMO': if (P(state, action.pid) && P(state, action.pid).alive) toNemo(state, action.pid); break;
       case 'DM_DRAW': enqueueDraw(state, action.pid == null ? state.turnIndex : action.pid, action.count || 1); break;
       case 'DM_ELIMINATE': lose(state, action.pid, 'removed by the table', false); break;
+      case 'DM_LEAVE': leavePlayer(state, Number(action.pid), !!action.closeRoom); break;
       case 'DM_RESHUFFLE': reshuffle(state); break;
       case 'DM_CLEAR_RULES': clearRules(state); break;
       case 'DM_REVERSE': state.direction *= -1; log(state, 'Table reverses play order direction.'); break;
@@ -1908,6 +2012,13 @@
   }
   function buildWinStory(state) {
     if (!state || !state.gameover) return null;
+    if (state.roomClosed) {
+      var closedReason = String(state.endReason || 'The room was closed.');
+      return {
+        headline: 'ROOM CLOSED', summary: closedReason,
+        parts: [{ text: closedReason, cites: [] }], citedLogs: []
+      };
+    }
     var logs = state.log || [];
     var logMap = {};
     logs.forEach(function (l) { logMap[l.n] = l; });
@@ -1956,8 +2067,9 @@
       });
     }
 
-    // 1. VC20: No one wins
-    if (!w) {
+    // 1. VC20: No one wins. Other no-winner endings (such as a closed room)
+    // must not be mislabeled as VC20.
+    if (!w && /vc20|no one wins/i.test(reason)) {
       var prevVc25 = ms.filter(function (m) { return m.type === 'vc25_block' && m.cardId === 'vc20' && m.n < winN; });
       if (prevVc25.length) {
         var b0 = prevVc25[prevVc25.length - 1];
@@ -1968,6 +2080,9 @@
       } else {
         addPart('No one won because VC20 (“No one wins.”) was triggered [' + winN + '], ending the game immediately.');
       }
+    }
+    else if (!w) {
+      addPart(cleanReason(reason) + ' [' + winN + '].');
     }
     // 2. 3 -> 7 -> 13 Sequence Win
     else if (w.seq === 3 || /3 → 7 → 13/.test(reason)) {
@@ -2146,13 +2261,14 @@
     return out;
   }
   function view(state, seat) {
+    normalizeFlags(state);
     var s = clone(state);
     s.deckCount = state.deck.length;
     s.discardCount = state.discard.length;
     s.discardTop = state.discard.length ? cardView(state.discard[state.discard.length - 1]) : null;
     s.cursedTiles = Object.keys(state.curses).map(Number);
     s.globalFlags = Object.keys(state.flags).filter(function (k) {
-      return ['cubedUntilRound', 'snakeImmunityBanned', 'noMoveUntilTurnOf', 'nextDrawGiveTo', 'negateNextCard', 'snatchNextGood', 'snakeMirror', 'nextBadToLadderTop'].indexOf(k) >= 0;
+      return ['squaredUntilRound', 'snakeImmunityBanned', 'noMoveUntilTurnOf', 'nextDrawGiveTo', 'negateNextCard', 'snatchNextGood', 'snakeMirror', 'nextBadToLadderTop'].indexOf(k) >= 0;
     }).map(function (k) { return k + ': ' + state.flags[k]; });
     s.players = state.players.map(function (p) {
       return {

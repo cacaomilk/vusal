@@ -607,7 +607,7 @@
   "vc29": {
     "id": "vc29",
     "type": "Vertigo",
-    "text": "Every rolled number is cubed for a round. (e.g., 6 becomes a 36)",
+    "text": "Every rolled number is squared for a round. (e.g., 6 becomes 36)",
     "img": "assets/cards/vc29.png"
   },
   "vc30": {

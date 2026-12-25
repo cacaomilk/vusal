@@ -356,3 +356,40 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
   .share-line code{flex:1 0 100%}
   .download-row a{flex:1;text-align:center}
 }
+
+/* ---------- restrained motion and tutor controls ---------- */
+.leave-match{border-color:var(--line2);color:var(--ink);white-space:nowrap}
+.leave-match:hover{background:var(--soft)}
+.practice-mode{display:flex;width:100%;margin:8px 0 4px}
+.practice-mode button{flex:1;min-width:0}
+.practice-mode-help{min-height:38px;margin:6px 0 0;font-size:11px}
+.tutor-panel{background:var(--soft);border:1px solid var(--line2);padding:14px;margin:14px 0}
+.tutor-panel h3{margin-bottom:8px}
+.tutor-copy{font-size:12px;line-height:1.45;color:var(--ink);margin:0 0 10px}
+.tutor-lesson{border-left:2px solid var(--line2);padding:2px 0 2px 9px;margin:10px 0}
+.tutor-lesson b{font:700 9px/1.4 monospace;letter-spacing:.1em;color:var(--mute)}
+.tutor-lesson p{font-size:11px;line-height:1.4;color:var(--mute);margin:4px 0 0}
+.tutor-actions{gap:6px}
+.tutor-actions button{padding:6px 8px;font-size:9px}
+
+/* Screen and overlay movement is intentionally small; content never jumps. */
+.screen.active{animation:screen-enter .22s ease-out both}
+.overlay.overlay-animate{animation:overlay-enter .16s ease-out both}
+.overlay.overlay-animate .modal{animation:modal-enter .2s ease-out both}
+.card-banner.animate{animation:banner-enter .2s ease-out both}
+.toast.animate{animation:toast-enter .18s ease-out both}
+.pawn.moved{animation:pawn-move .24s ease-out both}
+.tile,.pawn,.hcard,.carditem,.prow,.bigbtn,.primary,.ghost,.quiet-btn,.mb-btn{
+  transition:background-color .16s ease,color .16s ease,border-color .16s ease,box-shadow .16s ease,opacity .16s ease,transform .16s ease
+}
+.hcard:hover,.carditem:hover,.opt:hover{transform:translateY(-1px)}
+.bigbtn:active,.primary:active,.ghost:active,.mb-btn:active{transform:translateY(1px)}
+@keyframes screen-enter{from{opacity:0}to{opacity:1}}
+@keyframes overlay-enter{from{opacity:0}to{opacity:1}}
+@keyframes modal-enter{from{opacity:0;transform:translateY(5px) scale(.995)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes banner-enter{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+@keyframes toast-enter{from{opacity:0;transform:translate(-50%,4px)}to{opacity:1;transform:translate(-50%,0)}}
+@keyframes pawn-move{0%{transform:translateY(-3px) scale(.9)}100%{transform:translateY(0) scale(1)}}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+}
