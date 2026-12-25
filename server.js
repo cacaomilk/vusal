@@ -234,7 +234,10 @@ async function handleApi(req, res, url) {
     if (a.type === 'START' || a.type === 'RESET') {
       if (seat !== 0) return json(res, 403, { error: 'Only the host can do that.' });
       if (!allSeatsJoined(room)) {
-        return json(res, 409, { error: 'Wait for all ' + room.state.players.length + ' selected seats to join before starting.' });
+        var missingSeat = room.state.phase !== 'lobby' && room.state.players.some(function (p, i) { return !room.tokens[i]; });
+        return json(res, 409, { error: missingSeat
+          ? 'A seat is open. Create a new room to play again.'
+          : 'Wait for all ' + room.state.players.length + ' selected seats to join before starting.' });
       }
       if (a.type === 'RESET' || room.state.phase === 'lobby' || room.state.phase === 'gameover' || room.state.gameover) {
         room.state = freshStartedState(room);
@@ -269,14 +272,40 @@ async function handleApi(req, res, url) {
   }
 
   if (parts[3] === 'leave' && req.method === 'POST') {
+    var wasLobby = room.state.phase === 'lobby';
     delete room.tokens[seat];
     if (room.seatActive) delete room.seatActive[String(seat)];
-    if (room.state.phase === 'lobby') {
+    if (wasLobby) {
       delete room.names[seat];
       engine.apply(room.state, { type: 'SET_NAME', pid: seat, name: '' });
     }
+    if (seat === 0) {
+      // There is no safe host handoff in the current seat-based protocol. End
+      // the room cleanly for the remaining players instead of stranding them
+      // without a host who can start, reset, or moderate the match.
+      if (wasLobby) {
+        room.state.gameover = true;
+        room.state.phase = 'gameover';
+        room.state.winner = null;
+        room.state.endReason = 'The host left the room.';
+        room.state.roomClosed = true;
+        room.state.prompt = null; room.state.reveal = null;
+        room.state.queue.length = 0; room.state.banners.length = 0;
+        room.state.lastElimination = null; room.state.canEndTurn = false;
+      } else if (!room.state.gameover) {
+        // Use the engine's explicit close path so a two-player host departure
+        // cannot be mistaken for a last-player-standing or VC20 result.
+        engine.apply(room.state, { type: 'DM_LEAVE', pid: 0, closeRoom: true });
+        room.state.roomClosed = true;
+      }
+      // If the match was already over, preserve its actual result when the
+      // host leaves; only the host's seat token is removed.
+    } else if (!wasLobby && !room.state.gameover) {
+      // A non-host departure removes their seat and advances the turn if needed.
+      engine.apply(room.state, { type: 'DM_LEAVE', pid: seat });
+    }
     changed(room);
-    return json(res, 200, { ok: true });
+    return json(res, 200, { ok: true, hostLeft: seat === 0 });
   }
 
   if (parts[3] === 'kick' && req.method === 'POST') {

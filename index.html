@@ -25,6 +25,7 @@
       <button data-screen="setup" class="nav-btn">MENU</button>
     </nav>
     <div class="topright">
+      <button id="leaveMatch" class="quiet-btn leave-match" hidden title="Leave this match" aria-label="Leave match">LEAVE</button>
       <span id="modeBadge" class="badge">—</span>
       <button id="jazzBtn" class="quiet-btn" title="Optional bossa nova">JAZZ</button>
       <button id="invertBtn" class="quiet-btn" title="Invert black and white">INVERT</button>
@@ -110,9 +111,13 @@
 
         <div class="panel">
           <div class="panel-head"><span>03</span><h2>PRACTICE (BOTS)</h2></div>
-          <p class="muted">Play against computer-controlled bots on one device. No privacy screens — everything is open.</p>
+          <p class="muted">Choose bot practice or guided tutor practice. No privacy screens — everything is open.</p>
+          <div class="seg practice-mode" id="practiceMode">
+            <button data-mode="bots" class="on">BOTS</button><button data-mode="tutor">TUTOR</button>
+          </div>
+          <p class="muted practice-mode-help" id="practiceModeHelp"></p>
           <label class="field">YOUR NAME <input id="practiceName" maxlength="24" placeholder="Player 1"></label>
-          <label class="field">BOTS
+          <label class="field" id="practiceBotsLabel">BOTS
             <div class="seg" id="practiceBots"><button data-n="1" class="on">1</button><button data-n="2">2</button><button data-n="3">3</button></div>
           </label>
           <div class="checks">
@@ -160,6 +165,7 @@
 
         <aside class="side">
           <div class="side-block" id="turnPanel"></div>
+          <div class="side-block tutor-panel" id="tutorPanel" hidden></div>
           <div class="side-block" id="playersPanel"></div>
           <div class="side-block" id="handPanel"></div>
           <div class="side-block" id="deckPanel"></div>
