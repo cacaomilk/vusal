@@ -57,9 +57,10 @@ These labels and templates belong to the optional game-over review, not to pass-
 - Menu: "One device. Private hands. Works offline.", "Own devices. Private hands.", "Hosting & phone setup", "Fill every seat before starting.", and "Bots or guided tutor. No privacy screens."
 - Cards: "108 cards · filter by type or search."
 - Rules: "Essential rules", "Win: tile 100, 3 → 7 → 13 on separate turns, or a winning card.", "Cards: draw on even tiles; keep your hand private.", "Point Nemo: turn-start dragback is two tiles; −9 loses.", and "FULL RULEBOOK & HOUSE INTERPRETATIONS".
-- Random scenario heading: "Technically, you could win by..." with the note "Random, not rules advice."
-- Random winning paths: reach tile 100; complete 3 → 7 → 13 on separate turns; win with GC10; win with VC34 + VC35; win by elimination; reach tile 100 with GC33.
-- Random circumstances: suspicious weather forecast; table arguing about Wordle; questionable compliment; jazz at full volume; Point Nemo dragback; hand still face down; BC25 sending everyone to tile 1; no further questions; snake at 13; Tutor Bot looking for its cards; fun fact ruled an instant result; dramatic deck reshuffle.
+- Lead-in: "Technically you can win by..." followed by a grammatical gerund phrase, such as "reaching tile 100 after rolling 2 from tile 98."
+- Before a completed game: "reaching tile 100, completing the 3 → 7 → 13 sequence on separate turns, or playing a winning card." with the note "Rules summary; completed games use their exact match log."
+- Completed wins reuse `buildWinStory()` sentence fragments and bracketed citations from the exact completed-game milestones and log. No-win and closed-room endings use "LAST COMPLETED GAME · EXPLANATION" instead of the win lead-in.
+- "EXACT LOG EVIDENCE" expands the cited log entries; "Built from the exact match log." is the supporting note. Random winning paths and random circumstances are not used.
 
 
 ## 2. New leave and room-ending copy
@@ -147,8 +148,7 @@ Visible text nodes and the useful `title`, `alt`, `placeholder`, and `aria-label
 - **index.html:135** — "DOWNLOAD"
 - **index.html:136** — "FULL GAME (.ZIP)"
 - **index.html:137** — "SINGLE FILE (.HTML)"
-- **index.html:141** — "108 CARDS · 110 TILES · 6 SNAKES · 5 LADDERS"
-- **index.html:142** — "ORIGINAL CARD ART & BOOKLET BY QUEVIN AMOH MARKIN"
+- **index.html:141** — "ORIGINAL CARD ART & BOOKLET BY QUEVIN AMOH MARKIN"
 - **index.html:151** — "BOARD / 110 TILES"
 - **index.html:152** — "LOG"
 - **index.html:156** — "BOTTOM ROW: POINT NEMO (−9 → 0)"

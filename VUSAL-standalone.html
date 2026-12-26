@@ -128,7 +128,11 @@ main{max-width:1440px;margin:0 auto;padding:26px 22px 60px}
 .menu-foot{display:flex;justify-content:space-between;gap:20px;margin-top:10px;padding-top:14px;border-top:1px solid var(--line2);font-size:11px;letter-spacing:.12em;color:var(--mute);flex-wrap:wrap}
 .win-scenario{margin:18px 0 0;padding:13px 15px;border:1px solid var(--line2);background:var(--soft)}
 .win-scenario .kicker{margin-bottom:5px}
+.win-scenario h3{margin:4px 0 8px;font-size:14px}
 .win-scenario p{margin:0;font-size:13px;line-height:1.45}
+.menu-log-evidence{margin-top:10px;border-top:1px solid var(--line2);padding-top:8px}
+.menu-log-evidence summary{cursor:pointer;font:700 9px/1.4 monospace;letter-spacing:.08em;color:var(--mute)}
+.menu-log-evidence .cite-list{max-height:180px}
 .scenario-note{display:block;margin-top:5px;font:700 9px/1.4 monospace;letter-spacing:.08em;color:var(--mute)}
 
 /* ---------- game layout ---------- */
@@ -556,7 +560,7 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
         </div>
       </div>
 
-      <section class="win-scenario" id="winScenario" aria-live="polite"></section>
+      <section class="win-scenario" id="winScenario" aria-live="polite" hidden></section>
 
       <div class="download-row">
         <span>DOWNLOAD</span>
@@ -565,7 +569,6 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
       </div>
 
       <div class="menu-foot">
-        <span>108 CARDS · 110 TILES · 6 SNAKES · 5 LADDERS</span>
         <span>ORIGINAL CARD ART &amp; BOOKLET BY QUEVIN AMOH MARKIN</span>
       </div>
     </section>
@@ -4329,7 +4332,7 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
     screen: 'setup', mode: 'menu', localState: null, privacySeat: null,
     confirmCard: null, localPlayers: 2, onlinePlayers: 4,
     cardFilter: 'All', cardQuery: '', light: false, noPrivacy: false, toastTimer: null,
-    prevState: null, practiceBot: false, botBusy: false, botTimer: null,
+    prevState: null, lastWinStory: null, practiceBot: false, botBusy: false, botTimer: null,
     tutorMode: false, practiceMode: 'bots', tutorNote: '', tutorNoteVersion: -1, tutorLesson: 0,
     tutorSession: null, tutorReview: null, tutorReviewOpen: false,
     pawnPositions: {}, overlaySignature: '', cardBannerSignature: '',
@@ -4373,26 +4376,63 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
     leaveError: 'Could not leave the match. Check your connection and try again.'
   };
   var TUTOR_LESSONS = ['lesson1', 'lesson2', 'lesson3', 'lesson4', 'lesson5', 'lesson6'];
-  var WIN_SCENARIO_PATHS = [
-    'reach tile 100', 'complete 3 → 7 → 13 on separate turns', 'win with GC10',
-    'win with VC34 + VC35', 'win by elimination', 'reach tile 100 with GC33'
-  ];
-  var WIN_SCENARIO_QUIRKS = [
-    'after a suspicious weather forecast', 'while the table argues about Wordle',
-    'after one extremely questionable compliment', 'with jazz playing at full volume',
-    'after Point Nemo drags everyone back two tiles', 'while your hand is still face down',
-    'after BC25 sends everyone to tile 1', 'with no further questions asked',
-    'after a snake at 13 tries to ruin the sequence', 'while Tutor Bot is looking for its cards',
-    'after a fun fact is ruled an instant result', 'with the deck reshuffled for dramatic effect'
-  ];
+  function winByPhrase(story) {
+    if (!story || !story.parts || !story.parts.length) return '';
+    var text = String(story.parts[story.parts.length - 1].text || ''), match;
+    // Turn the engine's final sentence into a gerund phrase after “win by”.
+    // Keep its citations and all of its log-specific detail intact.
+    if ((match = text.match(/^.*? won immediately by (.*)\.$/))) return match[1] + '.';
+    if ((match = text.match(/^.*? won by (.*)\.$/))) return match[1] + '.';
+    if ((match = text.match(/^.*? won via (.*)\.$/))) return 'using ' + match[1] + '.';
+    if ((match = text.match(/^.*? won as (.*)\.$/))) return 'being ' + match[1] + '.';
+    if ((match = text.match(/^.*? won the match (.*)\.$/))) return 'winning the match ' + match[1] + '.';
+    return '';
+  }
   function renderWinningScenario() {
     var el = $('#winScenario');
     if (!el) return;
-    var path = WIN_SCENARIO_PATHS[Math.floor(Math.random() * WIN_SCENARIO_PATHS.length)];
-    var quirk = WIN_SCENARIO_QUIRKS[Math.floor(Math.random() * WIN_SCENARIO_QUIRKS.length)];
-    el.innerHTML = '<div class="kicker">Technically, you could win by...</div>' +
-      '<p>' + esc(path + ' ' + quirk + '.') + '</p>' +
-      '<span class="scenario-note">Random, not rules advice.</span>';
+    // Use the same engine story as the end screen whenever a game is complete.
+    var story = ui.lastWinStory || null;
+    if (!story && ui.localState && ui.localState.gameover) story = E.buildWinStory(ui.localState);
+    if (!story && ui.mode === 'online' && online.state && online.state.gameover) {
+      story = online.state.winStory || E.buildWinStory(online.state);
+    }
+    if (!story && ui.mode === 'menu') {
+      try {
+        var saved = JSON.parse(localStorage.getItem('vusal.local') || 'null');
+        if (saved && saved.gameover) story = E.buildWinStory(saved);
+      } catch (e) {}
+    }
+    if (!story || !story.parts || !story.parts.length) {
+      el.hidden = false;
+      el.innerHTML = '<div class="kicker">Technically you can win by...</div>' +
+        '<p class="win-prose">reaching tile 100, completing the 3 → 7 → 13 sequence on separate turns, or playing a winning card.</p>' +
+        '<span class="scenario-note">Rules summary; completed games use their exact match log.</span>';
+      return;
+    }
+    var byPhrase = winByPhrase(story);
+    var prose;
+    if (byPhrase) {
+      prose = renderStoryProse(byPhrase);
+      var context = story.parts.slice(0, -1);
+      if (context.length) prose += ' ' + context.map(function (pt) { return renderStoryProse(pt.text); }).join(' ');
+    } else {
+      prose = story.parts.map(function (pt) { return renderStoryProse(pt.text); }).join(' ');
+    }
+    var evidence = story.citedLogs && story.citedLogs.length
+      ? '<details class="menu-log-evidence"><summary>EXACT LOG EVIDENCE</summary><div class="cite-list">' +
+        story.citedLogs.map(function (l) {
+          var thumb = l.cardId && C[l.cardId] ? '<img src="' + esc(C[l.cardId].img) + '" alt="">' : '';
+          return '<div class="cite-item" data-cite-log="' + Number(l.n) + '"><span class="ln">[' + Number(l.n) + ']</span>' + thumb +
+            '<span class="ct">' + esc(l.text) + '</span></div>';
+        }).join('') + '</div></details>'
+      : '';
+    var heading = byPhrase
+      ? '<h3>' + esc(story.headline) + '</h3><div class="kicker">Technically you can win by...</div>'
+      : '<div class="kicker">LAST COMPLETED GAME · EXPLANATION</div><h3>' + esc(story.headline) + '</h3>';
+    el.hidden = false;
+    el.innerHTML = heading + '<p class="win-prose">' + prose + '</p>' + evidence +
+      '<span class="scenario-note">Built from the exact match log.</span>';
   }
   function tutorSay(key, vars) {
     var text = TUTOR_DIALOGUE[key] || TUTOR_DIALOGUE.noHint;
@@ -5300,6 +5340,7 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
       renderCardBanner(null);
       return;
     }
+    if (v.phase === 'gameover') ui.lastWinStory = v.winStory || null;
     $('#roundInfo').textContent = 'ROUND ' + v.round + ' · TURN ' + (v.turnIndex + 1) + ' · ' + (v.direction === 1 ? 'CLOCKWISE' : 'COUNTER-CLOCKWISE');
     $('#boardHint').textContent = v.cfg.showMarkers ? 'S = SNAKE · L = LADDER · × = CURSED TILE' : 'NO SNAKES OR LADDERS PRINTED HERE — LOOK IN THE RULES';
     renderBoard(v);
@@ -6096,6 +6137,21 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
       ui.light = !ui.light; document.body.classList.toggle('light', ui.light);
       $('#invertBtn').textContent = ui.light ? 'BLACK' : 'INVERT';
       savePrefs();
+    });
+    $('#winScenario').addEventListener('click', function (e) {
+      var b = e.target.closest('button[data-cite]');
+      if (!b) return;
+      var n = Number(b.dataset.cite);
+      var details = $('#winScenario .menu-log-evidence');
+      if (details) details.open = true;
+      $$('#winScenario button[data-cite]').forEach(function (x) {
+        x.classList.toggle('on', Number(x.dataset.cite) === n);
+      });
+      $$('#winScenario [data-cite-log]').forEach(function (x) {
+        x.classList.toggle('on', Number(x.dataset.citeLog) === n);
+      });
+      var item = $('#winScenario [data-cite-log="' + n + '"]');
+      if (item && item.scrollIntoView) item.scrollIntoView({ block: 'nearest' });
     });
 
     // menu: local
