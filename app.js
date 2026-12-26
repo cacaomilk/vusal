@@ -852,6 +852,15 @@
     var actorSeat = focusSeat();
     return actorSeat > 0 && !!v.players[actorSeat];
   }
+  function promptBot() {
+    if (!manualBotPrompt()) return false;
+    ui.botBusy = true;
+    botAct();
+    return true;
+  }
+  function botPromptButtonHtml() {
+    return manualBotPrompt() ? '<button type="button" class="primary" data-bot-next>PROMPT TUTOR BOT</button>' : '';
+  }
   function maybeBotTurn() {
     if (ui.botBusy || !ui.practiceBot || ui.mode !== 'local' || ui.screen !== 'game' || !ui.localState) return;
     var v = ui.localState;
@@ -1995,7 +2004,7 @@
     return '<div class="kicker"><span>' + kickerLeft + '</span>' + (kickerRight ? '<span>' + kickerRight + '</span>' : '') + '</div>' +
       '<h2>' + esc(b.title || 'NOTICE') + '</h2>' +
       bodyHtml +
-      '<div class="actions">' + btnHtml + '<button type="button" class="ghost" data-openlog>LOG</button></div>';
+      '<div class="actions">' + (v.canAckBanner ? btnHtml : botPromptButtonHtml() + btnHtml) + '<button type="button" class="ghost" data-openlog>LOG</button></div>';
   }
   function renderRevealHtml(v) {
     var r = v.reveal, owner = v.players[r.pid] ? v.players[r.pid].name : 'the player';
@@ -2037,7 +2046,8 @@
       html: body +
         (hasJazz ? '<div style="margin-top:10px"><button type="button" class="ghost" data-jazz>PLAY JAZZ (GC25)</button></div>' : '') +
         '<div class="actions">' +
-        (v.canAck ? '<button type="button" class="primary" data-ack>CONTINUE</button>' : '<button type="button" class="ghost" disabled>WAITING FOR ' + esc(owner) + '</button>') +
+        (v.canAck ? '<button type="button" class="primary" data-ack>CONTINUE</button>' : botPromptButtonHtml() +
+          '<button type="button" class="ghost" disabled>WAITING FOR ' + esc(owner) + '</button>') +
         '<button type="button" class="ghost" data-openlog>LOG</button></div>'
     };
   }
@@ -2362,9 +2372,10 @@
         return '<button type="button" class="opt" data-opt="' + i + '"' + (o.disabled ? ' disabled' : '') + '>' +
           (o.img ? '<img src="' + o.img + '" alt="">' : '') + '<span class="ol">' + esc(o.label) + '</span></button>';
       }).join('') + '</div>' +
-      '<div class="actions"><button type="button" class="ghost" data-openlog>LOG</button></div>';
+      '<div class="actions">' + botPromptButtonHtml() + '<button type="button" class="ghost" data-openlog>LOG</button></div>';
     } else if (v.waiting) {
-      h = '<div class="kicker">WAITING</div><h2>' + esc(v.waiting.name) + '</h2><p>' + esc(v.waiting.title || 'is looking at a card. Hands stay private until they are done.') + '</p>';
+      h = '<div class="kicker">WAITING</div><h2>' + esc(v.waiting.name) + '</h2><p>' + esc(v.waiting.title || 'is looking at a card. Hands stay private until they are done.') + '</p>' +
+        '<div class="actions">' + botPromptButtonHtml() + '</div>';
       cls = 'modal banner'; passive = true;
     }
     if (!h) {
@@ -2478,9 +2489,7 @@
         return;
       }
       if (b.dataset.botNext !== undefined) {
-        if (!manualBotPrompt()) return;
-        ui.botBusy = true;
-        botAct();
+        promptBot();
       }
       else if (b.dataset.roll !== undefined) act({ type: 'ROLL' });
       else if (b.dataset.manual) act({ type: 'ROLL', value: Number(b.dataset.manual) });
@@ -2604,6 +2613,7 @@
       if (isPrivacy && b.dataset.privacy === undefined) { ui.privacySeat = focusSeat(); render(); return; }
       var v = currentView();
       if (b.dataset.privacy !== undefined) { ui.privacySeat = focusSeat(); render(); }
+      else if (b.dataset.botNext !== undefined) { promptBot(); }
       else if (b.dataset.tutorReview !== undefined) {
         if (ui.mode === 'online') ui.onlineTutorReviewOpen = !ui.onlineTutorReviewOpen;
         else ui.tutorReviewOpen = !ui.tutorReviewOpen;
@@ -2705,6 +2715,7 @@
       }
       var v = currentView();
       if (!ui.logModalOpen && v && (e.key === 'Enter' || e.key === ' ')) {
+        if (manualBotPrompt()) { e.preventDefault(); promptBot(); return; }
         if (v.banner && v.canAckBanner) { e.preventDefault(); act({ type: 'ACK_BANNER' }); return; }
         if (v.reveal && v.canAck) { e.preventDefault(); act({ type: 'ACK' }); return; }
       }
