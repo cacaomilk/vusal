@@ -17,6 +17,7 @@
     confirmCard: null, localPlayers: 2, onlinePlayers: 4,
     cardFilter: 'All', cardQuery: '', light: false, noPrivacy: false, toastTimer: null,
     prevState: null, practiceBot: false, botBusy: false, botTimer: null,
+    winScenario: null, winScenarioAttempted: false,
     tutorMode: false, practiceMode: 'bots', tutorNote: '', tutorNoteVersion: -1, tutorLesson: 0,
     tutorSession: null, tutorReview: null, tutorReviewOpen: false,
     pawnPositions: {}, overlaySignature: '', cardBannerSignature: '',
@@ -60,31 +61,147 @@
     leaveError: 'Could not leave the match. Check your connection and try again.'
   };
   var TUTOR_LESSONS = ['lesson1', 'lesson2', 'lesson3', 'lesson4', 'lesson5', 'lesson6'];
-  var WIN_SCENARIO_PATHS = [
-    'reaching tile 100',
-    'completing the 3 → 7 → 13 sequence on separate turns',
-    'playing GC10',
-    'holding both VC34 and VC35 variants at the same time',
-    'being the last player standing',
-    'reaching tile 100 with GC33'
-  ];
-  var WIN_SCENARIO_QUIRKS = [
-    'after a suspicious weather forecast', 'while the table argues about Wordle',
-    'after one extremely questionable compliment', 'with jazz playing at full volume',
-    'after Point Nemo drags everyone back two tiles', 'while your hand is still face down',
-    'after BC25 sends everyone to tile 1', 'with no further questions asked',
-    'after a snake at 13 tries to ruin the sequence', 'while Tutor Bot is looking for its cards',
-    'after a fun fact is ruled an instant result', 'with the deck reshuffled for dramatic effect'
-  ];
+
+  function winByPhrase(story) {
+    if (!story || !story.parts || !story.parts.length) return '';
+    var text = String(story.parts[story.parts.length - 1].text || ''), match;
+    // Reuse the completed-game explanation, but make its final sentence a
+    // grammatical continuation of "Technically you can win by...".
+    if ((match = text.match(/^.*? won immediately by (.*)\.$/))) return match[1] + '.';
+    if ((match = text.match(/^.*? won by (.*)\.$/))) return match[1] + '.';
+    if ((match = text.match(/^.*? won via (.*)\.$/))) return 'using ' + match[1] + '.';
+    if ((match = text.match(/^.*? won as (.*)\.$/))) return 'being ' + match[1] + '.';
+    if ((match = text.match(/^.*? won the match (.*)\.$/))) return 'winning the match ' + match[1] + '.';
+    return '';
+  }
+
+  function simulationCardUid(card) {
+    return card && (card.uid != null ? card.uid : (card.card && card.card.uid));
+  }
+
+  function simulationSignature(state) {
+    // Include the state that can block or advance a turn, but not undo snapshots
+    // or card artwork. This is only for detecting a stalled simulation.
+    return JSON.stringify({
+      phase: state.phase, over: state.gameover, winner: state.winner,
+      turn: state.turnCount, round: state.round, index: state.turnIndex, direction: state.direction,
+      rolled: state.rolledThisTurn, canEnd: state.canEndTurn,
+      prompt: state.prompt ? [state.prompt.title, state.prompt.forPid,
+        state.prompt.data && state.prompt.data.op,
+        (state.prompt.options || []).map(function (o) { return o.value; })] : null,
+      queue: (state.queue || []).map(function (q) { return [q.t, q.pid, simulationCardUid(q.card)]; }),
+      banners: (state.banners || []).map(function (b) { return [b.id, b.kind, b.pendingPids]; }),
+      reveal: state.reveal ? [state.reveal.pid, (state.reveal.cards || []).map(simulationCardUid)] : null,
+      logN: state.nextLogN, players: state.players.map(function (p) {
+        return [p.i, p.tile, p.alive, p.hand.map(function (c) { return c.uid; }), p.seq, p.status, p.history];
+      }),
+      flags: state.flags, watchers: state.watchers, lastElimination: state.lastElimination,
+      deck: state.deck.length, discard: state.discard.length
+    });
+  }
+
+  function simulationProgressSignature(state) {
+    // Turn numbers and log entries always change, so they do not count as
+    // progress. This catches a game stuck repeating the same board state.
+    return JSON.stringify({
+      direction: state.direction,
+      players: state.players.map(function (p) {
+        return [p.i, p.tile, p.alive, p.hand.map(function (c) { return c.uid; }), p.seq, p.status];
+      }),
+      deck: state.deck.map(function (c) { return c.uid; }),
+      discard: state.discard.map(function (c) { return c.uid; }),
+      curses: Object.keys(state.curses || {}).map(function (key) {
+        return [key, state.curses[key] && state.curses[key].uid];
+      }),
+      flags: state.flags, watchers: state.watchers
+    });
+  }
+
+  function nextSimulationAction(state, attempt) {
+    attempt = Number(attempt) || 0;
+    if (state.banners && state.banners.length) return { type: 'ACK_BANNER' };
+    if (state.reveal) return { type: 'ACK' };
+    if (state.prompt) {
+      var choices = (state.prompt.options || []).filter(function (o) { return !o.disabled; });
+      if (!choices.length) return null;
+      var choice = choices[(Math.floor(Math.random() * choices.length) + attempt) % choices.length];
+      return { type: 'ANSWER', value: choice.value, seat: state.prompt.forPid };
+    }
+    if (state.lastElimination) return { type: 'ACK_ELIM' };
+
+    var player = state.players[state.turnIndex];
+    if (!player || !player.alive) return { type: 'END_TURN', seat: state.turnIndex };
+    if (!state.rolledThisTurn) {
+      return { type: 'ROLL', value: 1 + ((Math.floor(Math.random() * 6) + attempt) % 6), seat: state.turnIndex };
+    }
+    if (state.canEndTurn) {
+      var playable = player.hand.filter(function (c) {
+        return !c.sticky && !c.passive && c.playable !== false;
+      });
+      if (playable.length && Math.random() < 0.35) {
+        return { type: 'PLAY_CARD', uid: playable[Math.floor(Math.random() * playable.length)].uid, seat: state.turnIndex };
+      }
+    }
+    return { type: 'END_TURN', seat: state.turnIndex };
+  }
+
+  function simulateWinningScenario() {
+    // Each attempt is isolated from the player's saved/local/online state. The
+    // action and attempt caps keep a pathological game from blocking the menu.
+    // Vary legal choices between attempts so a constrained random source cannot
+    // replay the same non-winning game on every retry.
+    for (var attempt = 0; attempt < 8; attempt++) {
+      var state = null;
+      try {
+        state = E.newGame({
+          players: 2 + ((Math.floor(Math.random() * 3) + attempt) % 3),
+          exactFinish: true, sequenceWin: true, practiceBot: true
+        });
+        E.apply(state, { type: 'START' });
+        var actions = 0, lastTurn = -1, lastProgress = '', quietTurns = 0;
+        while (!state.gameover && actions < 900) {
+          if (state.turnCount !== lastTurn) {
+            var progress = simulationProgressSignature(state);
+            if (progress === lastProgress) quietTurns++;
+            else { lastProgress = progress; quietTurns = 0; }
+            lastTurn = state.turnCount;
+            if (quietTurns >= 10) break;
+          }
+          var action = nextSimulationAction(state, attempt);
+          if (!action) break;
+          var before = simulationSignature(state);
+          E.apply(state, action);
+          state.history = [];
+          actions++;
+          if (simulationSignature(state) === before) break;
+        }
+      } catch (e) { continue; }
+      if (!state || !state.gameover || state.winner == null) continue;
+      try {
+        var phrase = winByPhrase(E.buildWinStory(state));
+        if (phrase) return phrase;
+      } catch (e) {}
+    }
+    return null;
+  }
+
   function renderWinningScenario() {
     var el = $('#winScenario');
     if (!el) return;
-    var path = WIN_SCENARIO_PATHS[Math.floor(Math.random() * WIN_SCENARIO_PATHS.length)];
-    var quirk = WIN_SCENARIO_QUIRKS[Math.floor(Math.random() * WIN_SCENARIO_QUIRKS.length)];
+    if (!ui.winScenarioAttempted) {
+      ui.winScenario = simulateWinningScenario();
+      ui.winScenarioAttempted = true;
+    }
+    // Do not invent a scenario when the bounded simulation cannot produce one.
+    if (!ui.winScenario) {
+      el.hidden = true;
+      el.innerHTML = '';
+      return;
+    }
     el.hidden = false;
     el.innerHTML = '<div class="kicker">Technically you can win by...</div>' +
-      '<p class="win-prose">' + esc(path + ' ' + quirk + '.') + '</p>' +
-      '<span class="scenario-note">Take that how you will</span>';
+      '<p class="win-prose">' + esc(ui.winScenario) + '</p>' +
+      '<span class="scenario-note">Take that how you will.</span>';
   }
   function tutorSay(key, vars) {
     var text = TUTOR_DIALOGUE[key] || TUTOR_DIALOGUE.noHint;
