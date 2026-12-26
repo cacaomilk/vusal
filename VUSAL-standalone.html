@@ -470,59 +470,58 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
 @keyframes banner-enter{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
 @keyframes toast-enter{from{opacity:0;transform:translate(-50%,4px)}to{opacity:1;transform:translate(-50%,0)}}
 @keyframes pawn-move{0%{transform:translateY(-3px) scale(.9)}100%{transform:translateY(0) scale(1)}}
-/* ---------- Tutor Bot visual-novel dialogue ---------- */
-body.tutor-dialogue-open{overflow:hidden}
-.tutor-dialogue{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.76);color:var(--ink);cursor:pointer}
-.tutor-dialogue.has-focus{background:transparent}
-.tutor-dialogue-backdrop{position:absolute;inset:0;z-index:0}
-.tutor-dialogue.has-focus .tutor-dialogue-backdrop{background:transparent}
-.tutor-dialogue-card{position:relative;z-index:2;width:min(760px,100%);max-height:92vh;overflow:auto;padding:22px;background:var(--paper);border:2px solid var(--line);box-shadow:10px 10px 0 rgba(0,0,0,.35);cursor:default;animation:tutor-dialogue-enter .22s ease-out both}
-.tutor-focus-spotlight{position:fixed;z-index:1;pointer-events:none;border:2px solid var(--ink);box-shadow:0 0 0 9999px rgba(0,0,0,.76),0 0 0 5px var(--paper);transform:scale(var(--tutor-focus-scale,1));transform-origin:center;animation:tutor-focus-spotlight .28s ease-out both}
-.tutor-dialogue-illustration{display:flex;justify-content:center;margin:0 0 16px}
-.tutor-illustration{min-height:104px;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:14px;border:1px solid var(--line2);background:var(--soft);text-align:center}
-.tutor-illustration span{font:800 clamp(18px,4vw,30px)/1.2 monospace;letter-spacing:.04em}
-.tutor-illustration b{font:700 9px/1.4 monospace;letter-spacing:.14em;color:var(--mute)}
-.tutor-illustration-snake span{color:#ff8080}
-.tutor-illustration-ladder span{color:#8fd18f}
-body.light .tutor-illustration-snake span{color:#8b1a1a}
-body.light .tutor-illustration-ladder span{color:#276b27}
-.tutor-portrait{position:relative;width:112px;height:104px;display:flex;flex-direction:column;align-items:center;justify-content:center;border:2px solid var(--line);background:var(--soft)}
-.tutor-portrait b{font:800 28px/1 monospace;letter-spacing:.08em}
-.tutor-portrait-eyes{position:absolute;top:15px;font:800 18px/1 monospace;letter-spacing:.35em}
-.tutor-portrait i{position:absolute;bottom:13px;width:42px;height:3px;background:var(--line2)}
-.tutor-dialogue-card-image{display:block;width:104px;height:104px;object-fit:cover;margin:0 auto 12px;border:1px solid var(--line2)}
-.tutor-dialogue-speaker{display:flex;align-items:center;gap:10px;margin-bottom:14px}
-.tutor-bot-mark{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border:1px solid var(--line);font:800 12px/1 monospace}
-.tutor-dialogue-speaker b{display:block;font:800 11px/1.2 monospace;letter-spacing:.14em}
-.tutor-dialogue-speaker small{display:block;margin-top:3px;font:700 8px/1.2 monospace;letter-spacing:.12em;color:var(--mute)}
-.tutor-dialogue-sound{margin-left:auto;border:1px solid var(--line2);background:none;padding:6px 8px;font:700 8px/1.2 monospace;letter-spacing:.08em}
-.tutor-dialogue-text{min-height:84px;margin:0 0 16px;font-size:20px;line-height:1.5;color:var(--ink);white-space:pre-wrap}
-.tutor-dialogue-text.typing::after{content:"▮";margin-left:3px;font-size:14px;animation:tutor-cursor .7s steps(1) infinite}
-.tutor-dialogue-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin:0 0 16px}
-.tutor-dialogue-option{min-height:48px;border:1px solid var(--line);background:var(--soft);padding:10px 12px;text-align:left;font-size:13px;font-weight:700;opacity:0;transform:translateY(14px);animation:tutor-option-float .28s ease-out forwards;animation-delay:calc(var(--option-index) * 65ms)}
+/* ---------- compact Tutor Bot introduction and match companion ---------- */
+/* Onboarding lives in the setup panel. There is deliberately no fixed overlay,
+   backdrop, spotlight, or focus trap: each line and its controls share one flow. */
+.tutor-dialogue{position:relative;display:block;margin:0 0 16px;color:var(--ink);cursor:default}
+.tutor-intro-card{position:relative;width:100%;padding:14px;background:var(--soft);border:1px solid var(--line2);animation:tutor-intro-enter .18s ease-out both}
+.tutor-dialogue-speaker{display:flex;align-items:center;gap:9px;margin-bottom:10px}
+.tutor-bot-mark{display:inline-flex;align-items:center;justify-content:center;flex:none;width:30px;height:30px;border:1px solid var(--line);font:800 11px/1 monospace}
+.tutor-dialogue-speaker b{display:block;font:800 10px/1.2 monospace;letter-spacing:.14em}
+.tutor-dialogue-speaker small{display:block;margin-top:3px;font:700 8px/1.2 monospace;letter-spacing:.1em;color:var(--mute)}
+.tutor-dialogue-sound{margin-left:auto;border:1px solid var(--line2);background:none;padding:5px 6px;font:700 8px/1.2 monospace;letter-spacing:.06em;white-space:nowrap}
+.tutor-dialogue-text{min-height:42px;margin:0 0 12px;font-size:14px;line-height:1.45;color:var(--ink);white-space:pre-wrap}
+.tutor-dialogue-text.typing::after{content:"▮";margin-left:3px;font-size:12px;animation:tutor-cursor .7s steps(1) infinite}
+.tutor-dialogue-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px;margin:0 0 12px}
+.tutor-dialogue-option{min-height:42px;border:1px solid var(--line);background:var(--paper);padding:8px 9px;text-align:left;font-size:12px;font-weight:700}
 .tutor-dialogue-option:hover,.tutor-dialogue-option:focus{border-color:var(--ink);background:var(--ink);color:var(--paper);outline:none}
-.tutor-dialogue-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--line2);padding-top:12px}
-.tutor-dialogue-hint{font:700 9px/1.4 monospace;letter-spacing:.1em;color:var(--mute)}
-.tutor-dialogue-footer .primary{flex:none}
-body.tutor-focus-active #screen-game .board-col,body.tutor-focus-active #screen-game .side{opacity:.28;transition:opacity .25s ease}
-body.tutor-focus-active #screen-game .board-col.tutor-focus-ancestor,body.tutor-focus-active #screen-game .side.tutor-focus-ancestor{opacity:1}
-body.tutor-focus-active #screen-game .side.tutor-focus-ancestor .side-block:not(.tutor-focus-target){opacity:.25;transition:opacity .25s ease}
-.tutor-focus-target{position:relative;z-index:4}
-.tile.tutor-focus-target{transform:scale(var(--tutor-zoom,1.25));box-shadow:0 0 0 3px var(--ink),0 0 0 7px var(--paper);animation:tutor-tile-focus .42s ease-out both}
-.board-col.tutor-focus-ancestor .board{box-shadow:0 0 0 3px var(--line)}
-@keyframes tutor-dialogue-enter{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
-@keyframes tutor-focus-spotlight{from{opacity:0;transform:scale(calc(var(--tutor-focus-scale,1) - .04))}to{opacity:1;transform:scale(var(--tutor-focus-scale,1))}}
-@keyframes tutor-option-float{to{opacity:1;transform:translateY(0)}}
+.tutor-dialogue-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid var(--line2);padding-top:10px}
+.tutor-dialogue-hint{font:700 8px/1.4 monospace;letter-spacing:.08em;color:var(--mute)}
+.tutor-dialogue-footer .primary{flex:none;padding:7px 9px;font-size:9px}
+
+/* The match companion is in the side column, not over the board. Its text is
+   small, in normal flow, and can be dismissed without disabling the icon. */
+.tutor-companion{display:flex;align-items:flex-start;gap:8px;margin:0 0 12px;padding:8px;border:1px solid var(--line2);background:var(--soft)}
+.tutor-companion-icon{flex:none;width:34px;height:34px;padding:0;border:1px solid var(--line);background:var(--paper);color:var(--ink);font:800 11px/1 monospace;letter-spacing:.04em}
+.tutor-companion-icon:hover,.tutor-companion-icon:focus,.tutor-companion-icon.speaking{border-color:var(--ink);box-shadow:0 0 0 2px var(--paper),0 0 0 3px var(--line);outline:none}
+.tutor-companion-copy{flex:1;min-width:0}
+.tutor-companion-meta{display:flex;align-items:center;gap:6px;min-height:16px}
+.tutor-companion-meta b{font:800 8px/1.2 monospace;letter-spacing:.1em;color:var(--mute)}
+.tutor-companion-sound,.tutor-companion-dismiss{margin-left:auto;border:0;background:none;padding:0 2px;color:var(--mute);font:700 8px/1.2 monospace;letter-spacing:.04em}
+.tutor-companion-dismiss{margin-left:0;font-size:14px;line-height:1}
+.tutor-companion-sound:hover,.tutor-companion-dismiss:hover{color:var(--ink)}
+.tutor-companion-text{margin:3px 0 0;font-size:11px;line-height:1.35;color:var(--ink);white-space:normal;overflow-wrap:anywhere}
+
+/* Explanations animate elements that already exist in the game. No bubble,
+   dimmer, zoomed board, or additional illustration is inserted. */
+.tile.tutor-tile-glow{z-index:2;animation:tutor-tile-glow .85s ease-out both}
+.pawn.tutor-pawn-glide{z-index:3;animation:tutor-pawn-glide .75s ease-in-out both}
+.tile.tutor-pawn-origin{overflow:visible;z-index:3}
+.tutor-element-glow{animation:tutor-element-glow .75s ease-out both}
+@keyframes tutor-intro-enter{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
 @keyframes tutor-cursor{50%{opacity:0}}
-@keyframes tutor-tile-focus{from{transform:scale(1)}to{transform:scale(var(--tutor-zoom,1.25))}}
+@keyframes tutor-tile-glow{0%{box-shadow:inset 0 0 0 0 var(--ink)}35%{box-shadow:inset 0 0 0 3px var(--ink),0 0 0 2px var(--paper)}100%{box-shadow:inset 0 0 0 0 transparent}}
+@keyframes tutor-pawn-glide{0%{transform:translate(var(--tutor-from-x,0),var(--tutor-from-y,0)) scale(.9)}100%{transform:translate(0,0) scale(1)}}
+@keyframes tutor-element-glow{0%,100%{box-shadow:none}45%{box-shadow:0 0 0 2px var(--ink)}}
 @media (max-width:720px){
-  .tutor-dialogue{padding:10px}
-  .tutor-dialogue-card{padding:16px;max-height:94vh}
-  .tutor-dialogue-text{min-height:72px;font-size:17px}
+  .tutor-intro-card{padding:12px}
+  .tutor-dialogue-text{font-size:13px;min-height:38px}
   .tutor-dialogue-options{grid-template-columns:1fr 1fr}
-  .tutor-dialogue-option{min-height:52px;font-size:12px}
+  .tutor-dialogue-option{min-height:46px;font-size:11px}
   .tutor-dialogue-footer{align-items:flex-start;flex-direction:column}
   .tutor-dialogue-footer .primary{width:100%}
+  .tutor-companion{padding:7px;gap:7px}
+  .tutor-companion-text{font-size:11px}
 }
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
@@ -629,6 +628,7 @@ body.tutor-focus-active #screen-game .side.tutor-focus-ancestor .side-block:not(
 
         <div class="panel">
           <div class="panel-head"><span>03</span><h2>PRACTICE (BOTS)</h2></div>
+          <div id="tutorDialogue" class="tutor-dialogue" hidden></div>
           <p class="muted">Bots or guided tutor. No privacy screens.</p>
           <div class="seg practice-mode" id="practiceMode">
             <button data-mode="bots" class="on">BOTS</button><button data-mode="tutor">TUTOR</button>
@@ -684,6 +684,7 @@ body.tutor-focus-active #screen-game .side.tutor-focus-ancestor .side-block:not(
         </div>
 
         <aside class="side">
+          <div id="tutorCompanion" class="tutor-companion" hidden></div>
           <div class="side-block" id="turnPanel"></div>
           <div class="side-block tutor-panel" id="tutorPanel" hidden></div>
           <div class="side-block" id="playersPanel"></div>
@@ -800,7 +801,6 @@ body.tutor-focus-active #screen-game .side.tutor-focus-ancestor .side-block:not(
 
   <div id="mobileBar" class="mobile-bar" hidden></div>
   <div id="overlay" class="overlay" hidden></div>
-  <div id="tutorDialogue" class="tutor-dialogue" hidden></div>
   <div id="cardBanner" class="card-banner" hidden></div>
   <div id="toast" class="toast" hidden></div>
 </div>
@@ -6429,7 +6429,7 @@ body.tutor-focus-active #screen-game .side.tutor-focus-ancestor .side-block:not(
 
 </script>
 <script>
-/* VUSAL — bleeped visual-novel dialogue for Tutor Bot.
+/* VUSAL — bleeped Tutor Bot introduction and compact match speech.
  * Presentation and sound live here; private game state stays in app.js.
  */
 (function (root, factory) {
@@ -6680,13 +6680,12 @@ body.tutor-focus-active #screen-game .side.tutor-focus-ancestor .side-block:not(
 
   Controller.prototype.renderShell = function () {
     if (!this.root || !this.current) return;
-    var line = this.current;
-    var image = line.image ? '<img class="tutor-dialogue-card-image" src="' + esc(line.image) + '" alt="">' : '';
     var sound = this.soundEnabled ? 'SOUND ON' : 'SOUND OFF';
-    this.root.innerHTML = '<div class="tutor-dialogue-backdrop"></div>' +
-      '<section class="tutor-dialogue-card" role="dialog" aria-modal="true" aria-label="Tutor Bot dialogue" tabindex="-1">' +
-      '<div class="tutor-dialogue-illustration">' + illustrationHtml(line.illustration) + image + '</div>' +
-      '<div class="tutor-dialogue-speaker"><span class="tutor-bot-mark">TB</span><div><b>TUTOR BOT</b><small>BLEEPED COACHING</small></div>' +
+    // Onboarding is a sequential panel in the setup screen, never a modal.
+    // Keeping one text node and one set of controls avoids overlapping portraits,
+    // illustrations, spotlight layers, and board-covering speech.
+    this.root.innerHTML = '<section class="tutor-intro-card" role="dialog" aria-modal="false" aria-label="Tutor Bot introduction" tabindex="-1">' +
+      '<div class="tutor-dialogue-speaker"><span class="tutor-bot-mark">TB</span><div><b>TUTOR BOT</b><small>BLEEPED INTRODUCTION</small></div>' +
       '<button type="button" class="tutor-dialogue-sound" data-dialogue-sound aria-pressed="' + (this.soundEnabled ? 'true' : 'false') + '">' + sound + '</button></div>' +
       '<p class="tutor-dialogue-text" aria-live="polite"></p>' +
       '<div class="tutor-dialogue-options" hidden></div>' +
@@ -6893,11 +6892,117 @@ body.tutor-focus-active #screen-game .side.tutor-focus-ancestor .side-block:not(
     this.tone(170, 0.035, 'triangle', 0.03);
   };
 
+  /* A small, non-modal speech companion for an active match. Unlike the
+   * onboarding Controller, this has no typing queue or focus trap: a click
+   * asks for one short line and the existing board remains fully interactive. */
+  function Companion(options) {
+    options = options || {};
+    this.document = options.document || (typeof document !== 'undefined' ? document : null);
+    this.window = options.window || (typeof window !== 'undefined' ? window : null);
+    this.root = options.root || (this.document ? this.document.getElementById('tutorCompanion') : null);
+    this.onTalk = options.onTalk || function () { return 'I am here when you want a hint.'; };
+    this.onAnimate = options.onAnimate || function () {};
+    this.audioContext = null;
+    this.audioDisabled = !!options.audioDisabled;
+    this.soundEnabled = options.soundEnabled !== false;
+    this.visible = false;
+    var self = this;
+    if (this.root && this.root.addEventListener) {
+      this.root.addEventListener('click', function (event) { self.handleClick(event); });
+    }
+    this.renderShell();
+    if (this.root) this.root.hidden = true;
+  }
+
+  // Reuse the same synthesized audio as onboarding, without sharing its
+  // modal state, timers, or focus handling.
+  Companion.prototype.prefersReducedMotion = Controller.prototype.prefersReducedMotion;
+  Companion.prototype.ensureAudio = Controller.prototype.ensureAudio;
+  Companion.prototype.tone = Controller.prototype.tone;
+  Companion.prototype.beep = Controller.prototype.beep;
+  Companion.prototype.playClick = Controller.prototype.playClick;
+
+  Companion.prototype.renderShell = function () {
+    if (!this.root) return;
+    this.root.innerHTML = '<button type="button" class="tutor-companion-icon" data-companion-talk aria-label="Ask Tutor Bot for a hint" title="Ask Tutor Bot">TB</button>' +
+      '<div class="tutor-companion-copy" hidden>' +
+      '<div class="tutor-companion-meta"><b>TUTOR BOT</b>' +
+      '<button type="button" class="tutor-companion-sound" data-companion-sound aria-pressed="' + (this.soundEnabled ? 'true' : 'false') + '">' + (this.soundEnabled ? 'SOUND ON' : 'SOUND OFF') + '</button>' +
+      '<button type="button" class="tutor-companion-dismiss" data-companion-dismiss aria-label="Dismiss Tutor Bot message" title="Dismiss message">×</button></div>' +
+      '<p class="tutor-companion-text" aria-live="polite"></p></div>';
+  };
+
+  Companion.prototype.setVisible = function (visible) {
+    this.visible = !!visible;
+    if (this.root) this.root.hidden = !this.visible;
+    if (!this.visible) this.clearMessage();
+  };
+
+  Companion.prototype.clearMessage = function () {
+    if (!this.root) return;
+    var copy = this.root.querySelector('.tutor-companion-copy');
+    var text = this.root.querySelector('.tutor-companion-text');
+    var icon = this.root.querySelector('.tutor-companion-icon');
+    if (copy) copy.hidden = true;
+    if (text) text.textContent = '';
+    if (icon) icon.classList.remove('speaking');
+  };
+
+  Companion.prototype.stop = function () {
+    this.setVisible(false);
+  };
+
+  Companion.prototype.say = function (text, options) {
+    options = options || {};
+    var value = String(text == null ? '' : text).trim();
+    if (!value || !this.root) return false;
+    this.visible = true;
+    this.root.hidden = false;
+    this.clearMessage();
+    var copy = this.root.querySelector('.tutor-companion-copy');
+    var textNode = this.root.querySelector('.tutor-companion-text');
+    var icon = this.root.querySelector('.tutor-companion-icon');
+    if (copy) copy.hidden = false;
+    if (textNode) textNode.textContent = value;
+    if (icon) icon.classList.add('speaking');
+    if (this.soundEnabled) {
+      this.playClick();
+      this.beep('t');
+    }
+    if (this.onAnimate) this.onAnimate(options.animation || options.focus || null);
+    return true;
+  };
+
+  Companion.prototype.toggleSound = function () {
+    this.soundEnabled = !this.soundEnabled;
+    if (this.soundEnabled) this.playClick();
+    var button = this.root && this.root.querySelector('[data-companion-sound]');
+    if (button) {
+      button.textContent = this.soundEnabled ? 'SOUND ON' : 'SOUND OFF';
+      button.setAttribute('aria-pressed', this.soundEnabled ? 'true' : 'false');
+    }
+  };
+
+  Companion.prototype.handleClick = function (event) {
+    var target = event.target;
+    var button = target && target.closest ? target.closest('button') : null;
+    if (!button || !this.root || !this.root.contains(button)) return;
+    if (button.hasAttribute('data-companion-dismiss')) { this.clearMessage(); return; }
+    if (button.hasAttribute('data-companion-sound')) { this.toggleSound(); return; }
+    if (!button.hasAttribute('data-companion-talk')) return;
+    var result = this.onTalk() || {};
+    if (typeof result === 'string') result = { text: result };
+    this.say(result.text || 'I am here when you want a hint.', result);
+  };
+
   function create(options) { return new Controller(options); }
+  function createCompanion(options) { return new Companion(options); }
 
   return {
     create: create,
+    createCompanion: createCompanion,
     Controller: Controller,
+    Companion: Companion,
     EXPERIENCE_OPTIONS: EXPERIENCE_OPTIONS,
     TUTORIAL_OPTIONS: TUTORIAL_OPTIONS,
     illustrationHtml: illustrationHtml
@@ -7042,6 +7147,7 @@ body.tutor-focus-active #screen-game .side.tutor-focus-ancestor .side-block:not(
   var MoveAnalysis = window.VusalMoveAnalysis || null;
   var Dialogue = window.VusalTutorDialogue || null;
   var tutorDialogue = null;
+  var tutorCompanion = null;
   function $(s) { return document.querySelector(s); }
   function $$(s) { return Array.prototype.slice.call(document.querySelectorAll(s)); }
   function esc(s) {
@@ -7060,6 +7166,7 @@ body.tutor-focus-active #screen-game .side.tutor-focus-ancestor .side-block:not(
     tutorMode: false, practiceMode: 'bots', tutorNote: '', tutorNoteVersion: -1, tutorLesson: 0, tutorLessonManual: false,
     tutorialMode: false, tutorLevel: 'beginner', tutorExperience: '', tutorIntroDone: false, tutorial: null,
     tutorSession: null, tutorReview: null, tutorReviewOpen: false, drill: null, localAnalysis: null,
+    tutorWelcomeKey: '', tutorReactionAt: null, tutorAnimationTimer: null,
     onlineTutorNote: '', onlineTutorNoteVersion: -1, onlineTutorReviewOpen: false, onlineTutorLesson: 0, onlineTutorLessonManual: false,
     pawnPositions: {}, overlaySignature: '', cardBannerSignature: '',
     cardBannerQueue: [], logModalOpen: false, logFilter: 'All', logQuery: '',
@@ -7075,11 +7182,11 @@ body.tutor-focus-active #screen-game .side.tutor-focus-ancestor .side-block:not(
     tutorSetup: 'You vs Tutor Bot · hints and lessons.',
     humanRoll: 'Your turn. You are on tile {tile}. Roll the die to move forward.',
     humanEnd: 'Your roll was {roll}. You can play an eligible card from your hand or end your turn.',
-    botTurn: '{name} is taking their turn. Watch the pawn and the card log; I will explain the result.',
-    resolving: 'The game is resolving movement or a card. I will explain it when it finishes.',
+    botTurn: '{name} is taking their turn. Watch the pawn and the public log; prompt me if you want an explanation.',
+    resolving: 'The game is resolving movement or a card. Prompt me when you want an explanation.',
     reveal: 'A card was drawn. Read its text before deciding whether to keep it or resolve it.',
     banner: 'A card or table notice is waiting. Review it before continuing.',
-    waiting: '{name} is reviewing a private card. I will guide you when it is your turn.',
+    waiting: '{name} is reviewing a private card. I will keep its contents hidden.',
     elimination: '{name} is out: {reason}. Review the log before continuing.',
     prompt: 'A decision is waiting. Choose an available option; I can explain what it does.',
     win: 'You reached a winning condition. Review the log to see the exact sequence.',
@@ -7381,86 +7488,118 @@ body.tutor-focus-active #screen-game .side.tutor-focus-ancestor .side-block:not(
     return text;
   }
 
-  /* ---------------- Tutor Bot visual-novel dialogue ---------------- */
+  /* ---------------- compact Tutor Bot introduction and speech ---------------- */
   function ensureTutorDialogue() {
     if (!Dialogue) return null;
     if (!tutorDialogue) {
       tutorDialogue = Dialogue.create({
-        onFocus: applyTutorFocus,
         onClose: function () {
-          clearTutorFocus();
           if (ui.mode === 'local' && ui.screen === 'game' && !rendering) render();
         }
       });
     }
     return tutorDialogue;
   }
+  function tutorCompanionEnabled(v) {
+    if (!v || ui.screen !== 'game' || v.phase === 'lobby') return false;
+    if (ui.mode === 'local') return !!(ui.practiceBot && ui.tutorMode);
+    if (ui.mode === 'online') return !!(online.tutor && online.tutor.enabled);
+    return false;
+  }
+  function ensureTutorCompanion() {
+    if (!Dialogue || !Dialogue.createCompanion) return null;
+    if (!tutorCompanion) {
+      tutorCompanion = Dialogue.createCompanion({
+        root: $('#tutorCompanion'),
+        onTalk: function () {
+          var v = currentView();
+          return { text: tutorHint(v), animation: currentTutorAnimation(v, { selector: '#turnPanel' }) };
+        },
+        onAnimate: animateTutorBoard
+      });
+    }
+    return tutorCompanion;
+  }
   function stopTutorDialogue() {
     if (tutorDialogue) tutorDialogue.stop();
-    clearTutorFocus();
+    if (tutorCompanion) tutorCompanion.stop();
+    clearTutorBoardAnimation();
   }
-  function openTutorDialogue(lines, options) {
-    var dialogue = ensureTutorDialogue();
-    if (!dialogue) return false;
-    dialogue.start(lines, options || {});
-    return dialogue.active;
+  function currentTutorAnimation(v, focus) {
+    var pid = ui.mode === 'online' ? online.seat : 0;
+    var player = v && v.players && v.players[pid];
+    var animation = { pid: pid, tile: player ? player.tile : 1 };
+    if (focus && focus.tile != null) animation.tile = Number(focus.tile);
+    if (focus && focus.selector && focus.selector !== '#board') animation.selector = focus.selector;
+    return animation;
+  }
+  function eventTutorAnimation(event, before, after, action) {
+    var pid = Number(event && event.pid);
+    var beforePlayer = before && before.players ? before.players.filter(function (p) { return Number(p.i) === pid; })[0] : null;
+    var afterPlayer = after && after.players ? after.players.filter(function (p) { return Number(p.i) === pid; })[0] : null;
+    var animation = { pid: pid, tile: afterPlayer ? afterPlayer.tile : (beforePlayer ? beforePlayer.tile : 1) };
+    if (beforePlayer && afterPlayer && Number(beforePlayer.tile) !== Number(afterPlayer.tile)) animation.fromTile = beforePlayer.tile;
+    if (action && action.type === 'PLAY_CARD') animation.selector = '#handPanel';
+    else if (action && action.type === 'END_TURN') animation.selector = '#turnPanel';
+    return animation;
+  }
+  function clearTutorBoardAnimation() {
+    if (ui.tutorAnimationTimer != null) clearTimeout(ui.tutorAnimationTimer);
+    ui.tutorAnimationTimer = null;
+    if (typeof document === 'undefined') return;
+    $$('.tutor-tile-glow, .tutor-pawn-glide, .tutor-pawn-origin, .tutor-element-glow').forEach(function (el) {
+      el.classList.remove('tutor-tile-glow', 'tutor-pawn-glide', 'tutor-pawn-origin', 'tutor-element-glow');
+      if (el.style && el.style.removeProperty) {
+        el.style.removeProperty('--tutor-from-x');
+        el.style.removeProperty('--tutor-from-y');
+      }
+    });
+  }
+  function animateTutorBoard(animation) {
+    clearTutorBoardAnimation();
+    if (!animation || typeof document === 'undefined') return;
+    var tile = animation.tile != null ? $('#board [data-tile="' + Number(animation.tile) + '"]') : null;
+    var target = animation.selector ? $(animation.selector) : null;
+    if (tile) tile.classList.add('tutor-tile-glow');
+    if (target && target !== tile && target.id !== 'board') target.classList.add('tutor-element-glow');
+    var pawn = animation.pid != null ? $('#board [data-pawn="' + Number(animation.pid) + '"]') : null;
+    if (pawn) {
+      if (animation.fromTile != null && animation.tile != null && Number(animation.fromTile) !== Number(animation.tile)) {
+        var from = $('#board [data-tile="' + Number(animation.fromTile) + '"]');
+        if (from && from.getBoundingClientRect && pawn.getBoundingClientRect) {
+          var a = from.getBoundingClientRect(), b = pawn.getBoundingClientRect();
+          if (a.width && b.width) {
+            pawn.style.setProperty('--tutor-from-x', (a.left + a.width / 2 - b.left - b.width / 2) + 'px');
+            pawn.style.setProperty('--tutor-from-y', (a.top + a.height / 2 - b.top - b.height / 2) + 'px');
+          }
+        }
+      }
+      pawn.classList.add('tutor-pawn-glide');
+      var pawnTile = pawn.closest ? pawn.closest('.tile') : null;
+      if (pawnTile) pawnTile.classList.add('tutor-pawn-origin');
+    }
+    ui.tutorAnimationTimer = setTimeout(clearTutorBoardAnimation, 900);
   }
   function openTutorMessage(text, focus, illustration, image) {
-    return openTutorDialogue([{ text: text, focus: focus || null, illustration: illustration || 'coach', image: image || null }]);
+    var v = currentView();
+    if (!tutorCompanionEnabled(v)) return false;
+    var companion = ensureTutorCompanion();
+    if (!companion) return false;
+    return companion.say(text, { animation: currentTutorAnimation(v, focus) });
   }
-  function clearTutorFocus() {
-    if (typeof document === 'undefined' || !document.body) return;
-    document.body.classList.remove('tutor-focus-active');
-    $$('.tutor-focus-target, .tutor-focus-ancestor').forEach(function (el) {
-      el.classList.remove('tutor-focus-target', 'tutor-focus-ancestor');
-    });
-    $$('[data-tutor-zoom]').forEach(function (el) {
-      el.removeAttribute('data-tutor-zoom');
-      if (el.style && el.style.removeProperty) el.style.removeProperty('--tutor-zoom');
-    });
-    $$('.tutor-focus-spotlight').forEach(function (el) {
-      if (el.parentNode) el.parentNode.removeChild(el);
-    });
-    if (tutorDialogue && tutorDialogue.root) tutorDialogue.root.classList.remove('has-focus');
-  }
-  function applyTutorFocus(focus) {
-    clearTutorFocus();
-    if (!focus || typeof document === 'undefined' || !document.body) return;
-    var target = focus.selector ? $(focus.selector) : null;
-    if (focus.tile != null) target = $('#board [data-tile="' + Number(focus.tile) + '"]') || target;
-    if (!target) return;
-    if (focus.center && target.scrollIntoView) {
-      try { target.scrollIntoView({ behavior: 'auto', block: 'center', inline: 'center' }); } catch (e) {}
+  // Retain the old helper for setup callers. In a match, speech always uses
+  // the compact companion rather than reopening the introduction panel.
+  function openTutorDialogue(lines, options) {
+    lines = Array.isArray(lines) ? lines : [];
+    if (!lines.length) return false;
+    if (ui.screen === 'setup') {
+      var dialogue = ensureTutorDialogue();
+      if (!dialogue) return false;
+      dialogue.start(lines, options || {});
+      return dialogue.active;
     }
-    document.body.classList.add('tutor-focus-active');
-    target.classList.add('tutor-focus-target');
-    if (focus.zoom && target.style && target.style.setProperty) {
-      target.style.setProperty('--tutor-zoom', String(focus.zoom));
-      target.setAttribute('data-tutor-zoom', '1');
-    }
-    var boardCol = target.closest ? target.closest('.board-col') : null;
-    var side = target.closest ? target.closest('.side') : null;
-    if (boardCol) boardCol.classList.add('tutor-focus-ancestor');
-    if (side) side.classList.add('tutor-focus-ancestor');
-    // The dialogue is above the game in the stacking order. A transparent
-    // spotlight in the dialogue layer keeps the focused game element visible
-    // while the rest of the table is dimmed, even after an online poll render.
-    var root = tutorDialogue && tutorDialogue.root;
-    if (root && target.getBoundingClientRect) {
-      var rect = target.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0) {
-        var spot = document.createElement('div');
-        spot.className = 'tutor-focus-spotlight';
-        spot.setAttribute('aria-hidden', 'true');
-        spot.style.left = rect.left + 'px';
-        spot.style.top = rect.top + 'px';
-        spot.style.width = rect.width + 'px';
-        spot.style.height = rect.height + 'px';
-        spot.style.setProperty('--tutor-focus-scale', String(focus.zoom || 1));
-        root.appendChild(spot);
-        root.classList.add('has-focus');
-      }
-    }
+    var line = lines[lines.length - 1] || {};
+    return openTutorMessage(line.text, line.focus, line.illustration, line.image);
   }
   function startTutorOnboarding() {
     var dialogue = ensureTutorDialogue();
@@ -7471,6 +7610,8 @@ body.tutor-focus-active #screen-game .side.tutor-focus-ancestor .side-block:not(
         ui.tutorLevel = result.level || 'beginner';
         ui.tutorExperience = result.experience || '';
         ui.tutorIntroDone = true;
+        ui.tutorWelcomeKey = '';
+        ui.tutorReactionAt = null;
         startPracticeGame(result.tutorial === 'yes', ui.tutorLevel);
       }
     });
@@ -7483,119 +7624,51 @@ body.tutor-focus-active #screen-game .side.tutor-focus-ancestor .side-block:not(
     if (ui.tutorLevel === 'intermediate') return 'lesson2';
     return 'lesson1';
   }
-
-  function tutorialSnapshot(v) {
-    var raw = ui.localState || {}, reveal = raw.reveal, prompt = raw.prompt;
-    var banner = raw.banners && raw.banners[0];
-    var revealKey = '';
-    if (reveal) {
-      var cards = reveal.cards || (reveal.card ? [reveal.card] : []);
-      revealKey = String(reveal.pid) + ':' + cards.map(function (item) { return item.card ? item.card.uid : 'secret'; }).join(',');
-    }
-    return {
-      version: Number(v.version) || 0, turnIndex: Number(v.turnIndex) || 0,
-      rolled: !!v.rolledThisTurn, canEnd: !!v.canEndTurn, gameover: !!v.gameover,
-      reveal: revealKey, prompt: prompt ? String(prompt.forPid) + ':' + String(prompt.title || '') + ':' + (prompt.options || []).length : '',
-      banner: banner ? String(banner.id) : '', tile: v.players && v.players[v.turnIndex] ? v.players[v.turnIndex].tile : 0
-    };
+  function showTutorMatchWelcome() {
+    var v = currentView();
+    if (!tutorCompanionEnabled(v) || v.phase === 'gameover') return false;
+    var key;
+    if (ui.mode === 'local') key = 'local:' + String(ui.localState.analysisGameId || ui.localState.tutorReviewGameId || 'active');
+    else key = 'online:' + online.code + ':' + String(online.analysis && online.analysis.summary && online.analysis.summary.gameId || 'active');
+    if (ui.tutorWelcomeKey === key) return false;
+    ui.tutorWelcomeKey = key;
+    var companion = ensureTutorCompanion();
+    if (!companion) return false;
+    return companion.say("Hi, I'm Tutor Bot! Call me if you need me!", { animation: currentTutorAnimation(v, null) });
   }
-  function tutorialLine(event, v) {
-    var level = ui.tutorLevel || 'beginner', me = v.players && v.players[0];
-    var tile = me ? me.tile : 0, raw = ui.localState || {};
-    var latest = (v.log || []).slice(-1)[0], latestText = latest ? String(latest.text || '') : '';
-    if (event === 'roll') {
-      var die = v.lastDieRaw == null ? 'the die' : v.lastDieRaw;
-      var actor = v.players && v.players[v.turnIndex];
-      var actorTile = actor ? actor.tile : tile;
-      var ownRoll = Number(v.turnIndex) === 0;
-      var boardArt = actorTile <= 0 ? 'nemo' : (/snake/i.test(latestText) ? 'snake' : (/ladder/i.test(latestText) ? 'ladder' : 'board'));
-      if (!ownRoll) {
-        var actorName = actor && actor.name ? actor.name : 'The bot';
-        return { text: tutorLevelText(level,
-          actorName + ' rolled ' + die + ' and moved to tile ' + actorTile + '. Watch the public board and log.',
-          actorName + ' rolled ' + die + '. Tile ' + actorTile + ' is public; check snakes, ladders, and even-tile draws.',
-          'Track ' + actorName + '’s move and the exact landing tile before the next decision.'),
-          illustration: boardArt, focus: { selector: '#board', tile: actorTile, zoom: 1.2, center: true } };
-      }
-      return { text: tutorLevelText(level,
-        'You rolled ' + die + ' and moved to tile ' + tile + '. Even-numbered tiles draw a card; odd tiles do not.',
-        'You rolled ' + die + '. You are now on tile ' + tile + '. Check whether the landing tile is even before the draw.',
-        'You moved to tile ' + tile + '. Keep the exact finish and the 3 → 7 → 13 sequence in view.'),
-        illustration: boardArt, focus: { selector: '#board', tile: tile, zoom: 1.28, center: true } };
-    }
-    if (event === 'reveal') {
-      var reveal = raw.reveal, card = reveal && reveal.card;
-      var visible = !!(card && (reveal.public || reveal.pid === 0));
-      if (!visible) return { text: 'A private card is being reviewed. Its contents stay hidden; we will continue when it is your decision.',
-        illustration: 'cards', focus: { selector: '#handPanel' } };
-      var cardId = String(card.id || 'card').toUpperCase();
-      return { text: tutorLevelText(level,
-        'You drew ' + cardId + '. ' + (card.text || 'Read the card text.') + ' Even tiles draw cards; read the effect before continuing.',
-        'You drew ' + cardId + '. ' + (card.text || 'Read the card text.'),
-        'Card resolved: ' + cardId + '. Check the new status and plan your next exact roll.'),
-        illustration: 'card', image: img(card.id), focus: { selector: '#cardActivity', zoom: 1.08 } };
-    }
-    if (event === 'prompt') {
-      var ownPrompt = raw.prompt && Number(raw.prompt.forPid) === 0;
-      return { text: ownPrompt
-        ? 'A decision is waiting. Compare the legal options; there may not be one guaranteed best move.'
-        : 'A private decision is waiting. The options stay hidden; make your own choice when it is your turn.',
-        illustration: 'cards', focus: { selector: ownPrompt ? '#handPanel' : '#turnPanel' } };
-    }
-    if (event === 'banner') {
-      return { text: 'Read the notice before continuing. It may ask you to confirm something before the game moves on.',
-        illustration: 'card', focus: { selector: '#turnPanel' } };
-    }
-    if (event === 'end') {
-      return { text: tutorLevelText(level,
-        'You can play an eligible card or end your turn. Ongoing and passive cards stay in your hand.',
-        'Choose a playable card, or end the turn. Check the card text before spending it.',
-        'Your turn action is open: compare card tempo with ending the turn.'),
-        illustration: 'hand', focus: { selector: '#handPanel' } };
-    }
-    if (event === 'gameover') {
-      return { text: 'That is the tutorial match. Review the log to see exactly how it ended, then try another lesson.',
-        illustration: 'flag', focus: { selector: '#board', tile: 100, zoom: 1.2, center: true } };
-    }
-    if (event === 'turn' && Number(v.turnIndex) !== 0) {
-      return { text: 'The bots are taking their turns. Watch their pawns and the public log; I will explain what changed.',
-        illustration: 'turn', focus: { selector: '#playersPanel' } };
-    }
-    return { text: tutorLevelText(level,
-      'Your turn. Roll the die to move forward, then decide whether to play a card or end your turn.',
-      'Your turn. Roll, then compare a card play with ending the turn.',
-      'Your turn. Look for the exact finish or sequence opportunity before you roll.'),
-      illustration: 'turn', focus: { selector: '#turnPanel' } };
+  function renderTutorCompanion(v) {
+    var companion = ensureTutorCompanion();
+    if (companion) companion.setVisible(tutorCompanionEnabled(v));
   }
-  function maybeTutorTutorial(v) {
-    if (!ui.tutorialMode || !ui.tutorial || !v || (tutorDialogue && tutorDialogue.active)) return;
-    var previous = ui.tutorial.last || tutorialSnapshot(v), snap = tutorialSnapshot(v), event = null;
-    var raw = ui.localState || {}, reveal = raw.reveal, prompt = raw.prompt;
-    if (v.gameover && !previous.gameover) event = 'gameover';
-    else if (reveal && Number(reveal.pid) === 0 && previous.reveal !== snap.reveal) event = 'reveal';
-    else if (prompt && Number(prompt.forPid) === 0 && previous.prompt !== snap.prompt) event = 'prompt';
-    else if (v.rolledThisTurn && !previous.rolled) event = 'roll';
-    else if (Number(v.turnIndex) !== Number(previous.turnIndex)) event = 'turn';
-    else if (Number(v.turnIndex) === 0 && v.canEndTurn && !previous.canEnd) event = 'end';
-    else if (v.banner && previous.banner !== snap.banner && raw.banners && raw.banners[0] && (raw.banners[0].pendingPids || []).indexOf(0) >= 0) event = 'banner';
-    ui.tutorial.last = snap;
-    if (!event) return;
-    var line = tutorialLine(event, v);
-    if (line) openTutorDialogue([line]);
+  function cleanAnalysisEvent(event) {
+    if (!MoveAnalysis || !event) return null;
+    try { return MoveAnalysis.sanitizeEvent(event); }
+    catch (e) { return null; }
   }
-  function startTutorialWelcome() {
-    if (!ui.tutorialMode || !ui.tutorial) return;
-    var level = ui.tutorLevel || 'beginner';
-    ui.tutorial.last = tutorialSnapshot(currentView());
-    openTutorDialogue([
-      { text: tutorLevelText(level,
-        'Welcome to the tutorial! We will learn the board together, one small step at a time.',
-        'Welcome to the tutorial! We will check the basics and add a few decisions.',
-        'Welcome to the tutorial! We will focus on decision points and tricky cards.'),
-        illustration: 'board', focus: { selector: '#board', tile: 1, zoom: 1.25, center: true } },
-      { text: 'First, roll the die when you are ready. I will point out what to watch as the game moves.',
-        illustration: 'turn', focus: { selector: '#turnPanel' } }
-    ]);
+  function tutorReactionText(event) {
+    var label = event.chosen && event.chosen.label ? event.chosen.label : 'that move';
+    var rating = Number(event.rating), reference = Number(event.referenceRating);
+    var tier = String(event.tier || '');
+    if (tier === 'brilliant') return 'Brilliant move: ' + label + '. ' + rating + '/100 versus reference ' + reference + '/100.';
+    if (tier === 'good') return 'Good move: ' + label + '. The reference rated it ' + rating + '/100.';
+    if (tier === 'forced') return 'Forced move: ' + label + ' had only one legal strategic alternative.';
+    return 'Review ' + label + ': ' + String(event.tierLabel || 'heuristic tier').toLowerCase() + ' (' + rating + '/100 versus ' + reference + '/100). Not a certain mistake.';
+  }
+  function maybeTutorMoveReaction(event, before, after, action, fromBot) {
+    if (fromBot || !action) return false;
+    event = cleanAnalysisEvent(event);
+    if (!event || !event.scored || event.privateOptions || event.tier === 'unscored' || event.pid == null) return false;
+    var seat = ui.mode === 'online' ? online.seat : 0;
+    if (Number(event.pid) !== Number(seat) || !tutorCompanionEnabled(currentView())) return false;
+    var now = Date.now();
+    if (ui.tutorReactionAt != null && now - Number(ui.tutorReactionAt) < 8000) return false;
+    // Reactions are deliberately rare. The existing rating/tier is the only
+    // input to the copy; private choices and unscored actions never speak.
+    if (Math.random() >= 0.14) return false;
+    ui.tutorReactionAt = now;
+    var companion = ensureTutorCompanion();
+    if (!companion) return false;
+    return companion.say(tutorReactionText(event), { animation: eventTutorAnimation(event, before, after, action) });
   }
 
   /* ---------------- jazz playlist (optional) ---------------- */
@@ -7932,11 +8005,7 @@ body.tutor-focus-active #screen-game .side.tutor-focus-ancestor .side-block:not(
       if (ui.screen === 'setup') renderMenu();
       if (ui.screen === 'game') renderGame();
       if (ui.screen === 'cards') renderCards();
-      // Online polls and local renders replace the game DOM. Reapply the
-      // current visual-novel focus so the highlight follows the new elements.
-      if (tutorDialogue && tutorDialogue.active && tutorDialogue.current) {
-        applyTutorFocus(tutorDialogue.current.focus || null);
-      }
+      if (ui.screen !== 'game' && tutorCompanion) tutorCompanion.setVisible(false);
     } finally { rendering = false; }
   }
 
@@ -7988,6 +8057,7 @@ body.tutor-focus-active #screen-game .side.tutor-focus-ancestor .side-block:not(
   function startLocal(resume) {
     stopBots();
     stopTutorDialogue();
+    ui.tutorWelcomeKey = ''; ui.tutorReactionAt = null;
     ui.tutorialMode = false;
     ui.tutorial = null;
     ui.drill = null;
@@ -8034,6 +8104,7 @@ body.tutor-focus-active #screen-game .side.tutor-focus-ancestor .side-block:not(
     ensureLocalAnalysis();
     saveLocal();
     go('game');
+    if (!resume) showTutorMatchWelcome();
   }
   function startPractice() {
     if (ui.practiceMode === 'tutor' && !ui.tutorIntroDone) {
@@ -8045,6 +8116,7 @@ body.tutor-focus-active #screen-game .side.tutor-focus-ancestor .side-block:not(
   function startPracticeGame(tutorial, level) {
     stopBots();
     stopTutorDialogue();
+    ui.tutorWelcomeKey = ''; ui.tutorReactionAt = null;
     ui.drill = null;
     ui.prevState = null;
     clearCardBanners();
@@ -8090,7 +8162,7 @@ body.tutor-focus-active #screen-game .side.tutor-focus-ancestor .side-block:not(
     ensureLocalAnalysis();
     saveLocal();
     go('game');
-    if (tutorial) startTutorialWelcome();
+    showTutorMatchWelcome();
   }
   function startDrill(id) {
     if (!Coach || !R) return;
@@ -8099,6 +8171,7 @@ body.tutor-focus-active #screen-game .side.tutor-focus-ancestor .side-block:not(
     if (!drill) { toast('DRILL NOT AVAILABLE'); return; }
     stopBots();
     stopTutorDialogue();
+    ui.tutorWelcomeKey = ''; ui.tutorReactionAt = null;
     ui.tutorialMode = false;
     ui.tutorial = null;
     clearCardBanners();
@@ -8362,6 +8435,7 @@ body.tutor-focus-active #screen-game .side.tutor-focus-ancestor .side-block:not(
   /* ---------------- online rooms ---------------- */
   function exitOnlineToMenu(errMsg) {
     stopTutorDialogue();
+    ui.tutorWelcomeKey = ''; ui.tutorReactionAt = null;
     ui.tutorialMode = false;
     ui.tutorial = null;
     stopJazz();
@@ -8461,6 +8535,7 @@ body.tutor-focus-active #screen-game .side.tutor-focus-ancestor .side-block:not(
   async function createRoom() {
     stopBots();
     stopTutorDialogue();
+    ui.tutorWelcomeKey = ''; ui.tutorReactionAt = null;
     ui.tutorialMode = false;
     ui.tutorial = null;
     stopJazz();
@@ -8489,6 +8564,7 @@ body.tutor-focus-active #screen-game .side.tutor-focus-ancestor .side-block:not(
   async function joinRoom() {
     stopBots();
     stopTutorDialogue();
+    ui.tutorWelcomeKey = ''; ui.tutorReactionAt = null;
     ui.tutorialMode = false;
     ui.tutorial = null;
     stopJazz();
@@ -8553,6 +8629,7 @@ body.tutor-focus-active #screen-game .side.tutor-focus-ancestor .side-block:not(
             break;
           }
           if (!online.state || (d.version >= requestVersion && d.version >= online.version)) {
+            var previousOnlineState = online.state;
             online.version = d.version; online.state = d.state;
             online.jazz = d.jazz || online.jazz;
             online.analysis = d.analysis || null;
@@ -8561,19 +8638,52 @@ body.tutor-focus-active #screen-game .side.tutor-focus-ancestor .side-block:not(
             applyOnlineJazz(online.jazz);
             if (ui.screen === 'setup' && d.state.phase === 'lobby') renderRoomCard();
             else render();
+            if (onlineMatchStarted(previousOnlineState, d.state)) showTutorMatchWelcome();
           }
         } catch (e) { /* transient; retry */ }
         await new Promise(function (res) { setTimeout(res, 250); });
       }
     })();
   }
+  function onlineMatchStarted(before, after) {
+    return !!(before && after &&
+      (before.phase === 'lobby' || before.phase === 'gameover' || before.gameover) &&
+      after.phase !== 'lobby' && after.phase !== 'gameover' && !after.gameover);
+  }
+  function onlineAnalysisMoves(payload) {
+    return payload && payload.summary && Array.isArray(payload.summary.moves) ? payload.summary.moves : [];
+  }
+  function onlineEventKey(event) {
+    return [event.logN == null ? '' : event.logN, event.actionType, event.pid,
+      event.chosen && event.chosen.label, event.rating, event.referenceRating].join('|');
+  }
+  function onlineReactionEvent(beforePayload, afterPayload, action) {
+    var before = onlineAnalysisMoves(beforePayload), after = onlineAnalysisMoves(afterPayload);
+    if (!after.length) return null;
+    var known = {};
+    before.forEach(function (event) { known[onlineEventKey(event)] = true; });
+    var fresh = after.filter(function (event) { return !known[onlineEventKey(event)]; });
+    if (fresh.length) return fresh[fresh.length - 1];
+    // A missing prior payload can happen after joining mid-match. In that
+    // case only the latest event matching this action is eligible; an
+    // unchanged payload never causes a repeated reaction.
+    if (beforePayload && before.length) return null;
+    var matching = after.filter(function (event) { return !action || event.actionType === action.type; });
+    var candidates = matching.length ? matching : after;
+    return candidates[candidates.length - 1] || null;
+  }
   async function postAction(action) {
     if (!online.token) return;
+    if (action && (action.type === 'START' || action.type === 'RESET')) {
+      ui.tutorWelcomeKey = ''; ui.tutorReactionAt = null;
+    }
     var gen = pollGeneration, code = online.code, seat = online.seat, token = online.token;
+    var beforeState = online.state, beforeAnalysis = online.analysis;
     try {
       var d = await api('/api/rooms/' + code + '/action', { seat: seat, token: token, action: action });
       if (d.error) { toast(d.error); return; }
       if (gen !== pollGeneration || ui.mode !== 'online' || online.code !== code || online.seat !== seat || online.token !== token) return;
+      var accepted = false;
       if (!online.state || d.version >= online.version) {
         online.version = d.version; online.state = d.state;
         online.jazz = d.jazz || online.jazz;
@@ -8582,6 +8692,12 @@ body.tutor-focus-active #screen-game .side.tutor-focus-ancestor .side-block:not(
         rememberOnlineTutorReview(online.tutor);
         applyOnlineJazz(online.jazz);
         render();
+        if (onlineMatchStarted(beforeState, d.state)) showTutorMatchWelcome();
+        accepted = true;
+      }
+      if (accepted && action) {
+        var reactionEvent = onlineReactionEvent(beforeAnalysis, d.analysis, action);
+        if (reactionEvent) maybeTutorMoveReaction(reactionEvent, beforeState, d.state, action, false);
       }
     } catch (e) { toast('CONNECTION ISSUE — RETRYING'); }
   }
@@ -8646,7 +8762,7 @@ body.tutor-focus-active #screen-game .side.tutor-focus-ancestor .side-block:not(
       if (ui.practiceBot && !fromBot && action && action.seat == null && action.type && action.type.indexOf('DM_') !== 0 && action.type !== 'UNDO') {
         action = Object.assign({ seat: 0 }, action);
       }
-      var reviewBefore = null, recognitionBefore = null, analysisBefore = null;
+      var reviewBefore = null, recognitionBefore = null, analysisBefore = null, analysisEvent = null;
       if (MoveAnalysis) {
         ensureLocalAnalysis();
         var analysisSeat = action && action.seat != null ? Number(action.seat) : focusSeat();
@@ -8659,7 +8775,7 @@ body.tutor-focus-active #screen-game .side.tutor-focus-ancestor .side-block:not(
       }
       E.apply(ui.localState, action);
       if (analysisBefore && ui.localAnalysis) {
-        try { MoveAnalysis.recordAction(ui.localAnalysis, analysisBefore, ui.localState, action || {}); }
+        try { analysisEvent = MoveAnalysis.recordAction(ui.localAnalysis, analysisBefore, ui.localState, action || {}); }
         catch (e) { /* analysis must never block the engine action */ }
         saveLocalAnalysis();
       }
@@ -8674,7 +8790,7 @@ body.tutor-focus-active #screen-game .side.tutor-focus-ancestor .side-block:not(
       }
       saveLocal();
       render();
-      if (ui.tutorialMode) maybeTutorTutorial(currentView());
+      if (analysisEvent) maybeTutorMoveReaction(analysisEvent, analysisBefore, ui.localState, action, fromBot);
     } else if (ui.mode === 'online') postAction(action);
   }
   function focusSeat() {
@@ -8705,6 +8821,7 @@ body.tutor-focus-active #screen-game .side.tutor-focus-ancestor .side-block:not(
       $('#turnPanel').innerHTML = '<h3>NO GAME</h3><p class="muted">Choose PASS &amp; PLAY or an ONLINE ROOM.</p>';
       $('#tutorPanel').hidden = true;
       $('#mobileBar').hidden = true;
+      renderTutorCompanion(null);
       renderOverlay(null);
       renderCardBanner(null);
       return;
@@ -8724,6 +8841,7 @@ body.tutor-focus-active #screen-game .side.tutor-focus-ancestor .side-block:not(
     renderOverlay(v);
     renderCardBanner(v);
     renderMobileBar(v);
+    renderTutorCompanion(v);
     if (ui.practiceBot && ui.mode === 'local' && ui.localState && ui.localState.phase === 'turn' && !ui.localState.gameover) maybeBotTurn();
   }
   function revealItems(r) {
@@ -8918,7 +9036,7 @@ body.tutor-focus-active #screen-game .side.tutor-focus-ancestor .side-block:not(
           .map(function (p) {
             nextPawns[p.i] = t;
             var moved = previousPawns[p.i] != null && previousPawns[p.i] !== t;
-            return '<span class="pawn' + (p.i === v.turnIndex ? ' turn' : '') + (moved ? ' moved' : '') + '" title="' + esc(p.name) + '">' + (p.i + 1) + '</span>';
+            return '<span class="pawn' + (p.i === v.turnIndex ? ' turn' : '') + (moved ? ' moved' : '') + '" data-pawn="' + p.i + '" title="' + esc(p.name) + '">' + (p.i + 1) + '</span>';
           }).join('');
         var mark = '';
         if (v.cfg.showMarkers && t > 0) {
@@ -9066,7 +9184,7 @@ body.tutor-focus-active #screen-game .side.tutor-focus-ancestor .side-block:not(
       }
       var onlineGuidance = coachGuidance(v);
       if (!onlineGuidance) { panel.hidden = true; panel.innerHTML = ''; return; }
-      panel.innerHTML = coachPanelHtml(onlineGuidance, ui.onlineTutorNote || onlineGuidance.note, true) +
+      panel.innerHTML = coachPanelHtml(onlineGuidance, '', true) +
         analysisPreviewPanelHtml(online.analysis && online.analysis.preview);
       return;
     }
@@ -9083,7 +9201,7 @@ body.tutor-focus-active #screen-game .side.tutor-focus-ancestor .side-block:not(
       panel.innerHTML = recognitionHtml;
       return;
     }
-    panel.innerHTML = coachPanelHtml(guidance, ui.tutorNote || guidance.note, false) + recognitionHtml;
+    panel.innerHTML = coachPanelHtml(guidance, '', false) + recognitionHtml;
   }
   function renderPlayers(v) {
     var now = v.serverNow || Date.now();
@@ -10017,6 +10135,7 @@ body.tutor-focus-active #screen-game .side.tutor-focus-ancestor .side-block:not(
     // keyboard: 1-6 manual dice, enter to continue
     document.addEventListener('keydown', function (e) {
       if (e.target && /input|textarea|select/i.test(e.target.tagName)) return;
+      if (e.target && e.target.closest && e.target.closest('#tutorCompanion')) return;
       if (tutorDialogue && tutorDialogue.active) return;
       if (ui.logModalOpen && e.key === 'Escape') {
         e.preventDefault(); ui.logModalOpen = false; var vEsc = currentView(); renderOverlay(vEsc); renderCardBanner(vEsc);

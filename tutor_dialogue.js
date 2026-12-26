@@ -1,4 +1,4 @@
-/* VUSAL — bleeped visual-novel dialogue for Tutor Bot.
+/* VUSAL — bleeped Tutor Bot introduction and compact match speech.
  * Presentation and sound live here; private game state stays in app.js.
  */
 (function (root, factory) {
@@ -249,13 +249,12 @@
 
   Controller.prototype.renderShell = function () {
     if (!this.root || !this.current) return;
-    var line = this.current;
-    var image = line.image ? '<img class="tutor-dialogue-card-image" src="' + esc(line.image) + '" alt="">' : '';
     var sound = this.soundEnabled ? 'SOUND ON' : 'SOUND OFF';
-    this.root.innerHTML = '<div class="tutor-dialogue-backdrop"></div>' +
-      '<section class="tutor-dialogue-card" role="dialog" aria-modal="true" aria-label="Tutor Bot dialogue" tabindex="-1">' +
-      '<div class="tutor-dialogue-illustration">' + illustrationHtml(line.illustration) + image + '</div>' +
-      '<div class="tutor-dialogue-speaker"><span class="tutor-bot-mark">TB</span><div><b>TUTOR BOT</b><small>BLEEPED COACHING</small></div>' +
+    // Onboarding is a sequential panel in the setup screen, never a modal.
+    // Keeping one text node and one set of controls avoids overlapping portraits,
+    // illustrations, spotlight layers, and board-covering speech.
+    this.root.innerHTML = '<section class="tutor-intro-card" role="dialog" aria-modal="false" aria-label="Tutor Bot introduction" tabindex="-1">' +
+      '<div class="tutor-dialogue-speaker"><span class="tutor-bot-mark">TB</span><div><b>TUTOR BOT</b><small>BLEEPED INTRODUCTION</small></div>' +
       '<button type="button" class="tutor-dialogue-sound" data-dialogue-sound aria-pressed="' + (this.soundEnabled ? 'true' : 'false') + '">' + sound + '</button></div>' +
       '<p class="tutor-dialogue-text" aria-live="polite"></p>' +
       '<div class="tutor-dialogue-options" hidden></div>' +
@@ -462,11 +461,117 @@
     this.tone(170, 0.035, 'triangle', 0.03);
   };
 
+  /* A small, non-modal speech companion for an active match. Unlike the
+   * onboarding Controller, this has no typing queue or focus trap: a click
+   * asks for one short line and the existing board remains fully interactive. */
+  function Companion(options) {
+    options = options || {};
+    this.document = options.document || (typeof document !== 'undefined' ? document : null);
+    this.window = options.window || (typeof window !== 'undefined' ? window : null);
+    this.root = options.root || (this.document ? this.document.getElementById('tutorCompanion') : null);
+    this.onTalk = options.onTalk || function () { return 'I am here when you want a hint.'; };
+    this.onAnimate = options.onAnimate || function () {};
+    this.audioContext = null;
+    this.audioDisabled = !!options.audioDisabled;
+    this.soundEnabled = options.soundEnabled !== false;
+    this.visible = false;
+    var self = this;
+    if (this.root && this.root.addEventListener) {
+      this.root.addEventListener('click', function (event) { self.handleClick(event); });
+    }
+    this.renderShell();
+    if (this.root) this.root.hidden = true;
+  }
+
+  // Reuse the same synthesized audio as onboarding, without sharing its
+  // modal state, timers, or focus handling.
+  Companion.prototype.prefersReducedMotion = Controller.prototype.prefersReducedMotion;
+  Companion.prototype.ensureAudio = Controller.prototype.ensureAudio;
+  Companion.prototype.tone = Controller.prototype.tone;
+  Companion.prototype.beep = Controller.prototype.beep;
+  Companion.prototype.playClick = Controller.prototype.playClick;
+
+  Companion.prototype.renderShell = function () {
+    if (!this.root) return;
+    this.root.innerHTML = '<button type="button" class="tutor-companion-icon" data-companion-talk aria-label="Ask Tutor Bot for a hint" title="Ask Tutor Bot">TB</button>' +
+      '<div class="tutor-companion-copy" hidden>' +
+      '<div class="tutor-companion-meta"><b>TUTOR BOT</b>' +
+      '<button type="button" class="tutor-companion-sound" data-companion-sound aria-pressed="' + (this.soundEnabled ? 'true' : 'false') + '">' + (this.soundEnabled ? 'SOUND ON' : 'SOUND OFF') + '</button>' +
+      '<button type="button" class="tutor-companion-dismiss" data-companion-dismiss aria-label="Dismiss Tutor Bot message" title="Dismiss message">×</button></div>' +
+      '<p class="tutor-companion-text" aria-live="polite"></p></div>';
+  };
+
+  Companion.prototype.setVisible = function (visible) {
+    this.visible = !!visible;
+    if (this.root) this.root.hidden = !this.visible;
+    if (!this.visible) this.clearMessage();
+  };
+
+  Companion.prototype.clearMessage = function () {
+    if (!this.root) return;
+    var copy = this.root.querySelector('.tutor-companion-copy');
+    var text = this.root.querySelector('.tutor-companion-text');
+    var icon = this.root.querySelector('.tutor-companion-icon');
+    if (copy) copy.hidden = true;
+    if (text) text.textContent = '';
+    if (icon) icon.classList.remove('speaking');
+  };
+
+  Companion.prototype.stop = function () {
+    this.setVisible(false);
+  };
+
+  Companion.prototype.say = function (text, options) {
+    options = options || {};
+    var value = String(text == null ? '' : text).trim();
+    if (!value || !this.root) return false;
+    this.visible = true;
+    this.root.hidden = false;
+    this.clearMessage();
+    var copy = this.root.querySelector('.tutor-companion-copy');
+    var textNode = this.root.querySelector('.tutor-companion-text');
+    var icon = this.root.querySelector('.tutor-companion-icon');
+    if (copy) copy.hidden = false;
+    if (textNode) textNode.textContent = value;
+    if (icon) icon.classList.add('speaking');
+    if (this.soundEnabled) {
+      this.playClick();
+      this.beep('t');
+    }
+    if (this.onAnimate) this.onAnimate(options.animation || options.focus || null);
+    return true;
+  };
+
+  Companion.prototype.toggleSound = function () {
+    this.soundEnabled = !this.soundEnabled;
+    if (this.soundEnabled) this.playClick();
+    var button = this.root && this.root.querySelector('[data-companion-sound]');
+    if (button) {
+      button.textContent = this.soundEnabled ? 'SOUND ON' : 'SOUND OFF';
+      button.setAttribute('aria-pressed', this.soundEnabled ? 'true' : 'false');
+    }
+  };
+
+  Companion.prototype.handleClick = function (event) {
+    var target = event.target;
+    var button = target && target.closest ? target.closest('button') : null;
+    if (!button || !this.root || !this.root.contains(button)) return;
+    if (button.hasAttribute('data-companion-dismiss')) { this.clearMessage(); return; }
+    if (button.hasAttribute('data-companion-sound')) { this.toggleSound(); return; }
+    if (!button.hasAttribute('data-companion-talk')) return;
+    var result = this.onTalk() || {};
+    if (typeof result === 'string') result = { text: result };
+    this.say(result.text || 'I am here when you want a hint.', result);
+  };
+
   function create(options) { return new Controller(options); }
+  function createCompanion(options) { return new Companion(options); }
 
   return {
     create: create,
+    createCompanion: createCompanion,
     Controller: Controller,
+    Companion: Companion,
     EXPERIENCE_OPTIONS: EXPERIENCE_OPTIONS,
     TUTORIAL_OPTIONS: TUTORIAL_OPTIONS,
     illustrationHtml: illustrationHtml

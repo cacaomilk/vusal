@@ -68,8 +68,10 @@ def main():
 
     assert "<script src=" not in html, "external script left in standalone build"
     assert 'href="style.css"' not in html, "external stylesheet left in standalone build"
-    assert 'id="tutorDialogue"' in html, "Tutor dialogue overlay missing from standalone build"
+    assert 'id="tutorDialogue"' in html, "Tutor introduction missing from standalone build"
+    assert 'id="tutorCompanion"' in html, "Tutor match companion missing from standalone build"
     assert "VusalTutorDialogue" in html, "Tutor dialogue controller missing from standalone build"
+    assert "createCompanion" in html, "Compact Tutor companion controller missing from standalone build"
     # Card artwork is embedded. Jazz is intentionally external: the 19 MP3s
     # stay in assets/jazz (packed in assets.zip), not in this HTML file.
     assert "assets/" not in html.replace("assets/cards/", "").replace("assets/jazz", ""), "unexpected external asset left in standalone build"

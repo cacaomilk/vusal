@@ -12,11 +12,11 @@ These are the editable `TUTOR_DIALOGUE` values. The tutor uses them for setup he
 - **tutorSetup** (`app.js`) — "You vs Tutor Bot · hints and lessons."
 - **humanRoll** (`app.js:32`) — "Your turn. You are on tile {tile}. Roll the die to move forward."
 - **humanEnd** (`app.js:33`) — "Your roll was {roll}. You can play an eligible card from your hand or end your turn."
-- **botTurn** (`app.js:34`) — "{name} is taking their turn. Watch the pawn and the card log; I will explain the result."
-- **resolving** (`app.js:35`) — "The game is resolving movement or a card. I will explain it when it finishes."
+- **botTurn** (`app.js:34`) — "{name} is taking their turn. Watch the pawn and the public log; prompt me if you want an explanation."
+- **resolving** (`app.js:35`) — "The game is resolving movement or a card. Prompt me when you want an explanation."
 - **reveal** (`app.js:36`) — "A card was drawn. Read its text before deciding whether to keep it or resolve it."
 - **banner** (`app.js:37`) — "A card or table notice is waiting. Review it before continuing."
-- **waiting** (`app.js:38`) — "{name} is reviewing a private card. I will guide you when it is your turn."
+- **waiting** (`app.js:38`) — "{name} is reviewing a private card. I will keep its contents hidden."
 - **elimination** (`app.js:39`) — "{name} is out: {reason}. Review the log before continuing."
 - **prompt** (`app.js:40`) — "A decision is waiting. Choose an available option; I can explain what it does."
 - **win** (`app.js:41`) — "You reached a winning condition. Review the log to see the exact sequence."
@@ -38,14 +38,20 @@ These are the editable `TUTOR_DIALOGUE` values. The tutor uses them for setup he
 - **leftLocal** (`app.js:57`) — "You left the match. Your local game is saved and can be resumed from the menu."
 - **leaveError** (`app.js:58`) — "Could not leave the match. Check your connection and try again."
 
-### Visual-novel Tutor Bot dialogue (`tutor_dialogue.js`, `app.js`)
+### Compact Tutor Bot introduction and companion (`tutor_dialogue.js`, `app.js`)
 
 - Opening sequence: "Hey, I'm Tutor Bot! Say, uh... how experienced are you?", "Ahem. Not like that.", and "How much have you played VUSAL?".
 - Experience choices: **Not at all**, **Hardly**, **A bit**, **Quite a bit**, and **A lot**. The choice selects beginner, intermediate, or advanced coaching and the corresponding default lesson.
 - Tutorial offer, asked after every experience choice: "Great! Just to check, do you want a tutorial?" Choices are **Yes, tutorial** and **No, just coach me**.
-- Dialogue controls: **SOUND ON / SOUND OFF**, **SHOW FULL TEXT**, **CONTINUE**, **FINISH**, **CLICK TO CONTINUE**, **CLICK TO FINISH THE LINE**, and **CHOOSE AN OPTION**. Text is typed with synthesized bleeps and advance/choice clicks have a synthesized click sound.
-- **BLEEPED DIALOGUE**, **HINT**, **EXPLAIN**, **NEXT LESSON**, drill introductions, and review lesson selection use the same clicked-through presentation in local tutor games, guided tutorials, drills, and opted-in online Tutor panels.
-- Tutorial illustrations include the board, cards, snakes, ladders, Point Nemo, turns, hands, and the winning flag. Focus uses a centered/zoomed spotlight and dims the surrounding game; other players’ private card contents and private prompt choices are not narrated.
+- Onboarding is a sequential, non-modal panel in the practice setup area. It has one text node and one set of controls; there is no backdrop, spotlight, dimmer, focus trap, or overlapping portrait/illustration layer.
+- Dialogue controls: **SOUND ON / SOUND OFF**, **SHOW FULL TEXT**, **CONTINUE**, **FINISH**, **CLICK TO CONTINUE**, **CLICK TO FINISH THE LINE**, and **CHOOSE AN OPTION**. Onboarding text is typed with synthesized bleeps and advance/choice clicks have a synthesized click sound.
+- At match start the introduction becomes a small **TB** icon in the side column, away from the board. Its compact welcome is: "Hi, I'm Tutor Bot! Call me if you need me!" The exact closing phrase is **Call me if you need me!**.
+- The companion uses 11px text in normal document flow, with **TB** / **Ask Tutor Bot for a hint**, **SOUND ON / SOUND OFF**, and **Dismiss Tutor Bot message** controls. It never covers the board and can be dismissed without disabling the icon. Fallback copy is "I am here when you want a hint."
+- **BLEEPED DIALOGUE**, **HINT**, **EXPLAIN**, **NEXT LESSON**, drill introductions, and review lesson selection use the compact companion in local tutor games, guided tutorials, drills, and opted-in online Tutor panels. Ordinary speech is triggered by those controls or by clicking the icon.
+- Rating-reaction templates are **Brilliant move: {move}. {rating}/100 versus reference {reference}/100.**, **Good move: {move}. The reference rated it {rating}/100.**, **Forced move: {move} had only one legal strategic alternative.**, and **Review {move}: {tier} ({rating}/100 versus {reference}/100). Not a certain mistake.** They use only sanitized public move labels and ratings.
+- Explanations animate existing tiles, pawns, and side-panel elements. There are no board-covering explanation bubbles, zoomed boards, or spotlight overlays.
+- Automatic per-action tutorial narration is removed. Tutorial and drill bots remain learner-controlled through **PROMPT TUTOR BOT**; the only automatic match-start line is the welcome above.
+- Occasional move reactions use sanitized, scored, non-private local events or the requesting online seat's sanitized analysis moves. They have a 14% chance and an eight-second cooldown. Random rolls, acknowledgements, unscored actions, and redacted private choices stay silent.
 
 ### Local tutor review copy (`app.js`, `tutor_review.js`)
 

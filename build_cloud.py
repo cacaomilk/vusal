@@ -74,8 +74,10 @@ assert '<script src=' not in html
 assert 'href="style.css"' not in html
 assert "VusalMoveRecognition" in html, "standalone must include local move recognition"
 assert "VusalMoveAnalysis" in html, "standalone must include match analysis"
-assert 'id="tutorDialogue"' in html, "rebuild standalone before cloud: Tutor dialogue overlay missing"
+assert 'id="tutorDialogue"' in html, "rebuild standalone before cloud: Tutor introduction missing"
+assert 'id="tutorCompanion"' in html, "rebuild standalone before cloud: Tutor match companion missing"
 assert "VusalTutorDialogue" in html, "rebuild standalone before cloud: Tutor dialogue controller missing"
+assert "createCompanion" in html, "rebuild standalone before cloud: Compact Tutor companion controller missing"
 
 # A small ZIP served by the cloud app's OFFLINE COPY link.
 docs = cloud_read("DEPLOY-PHONE.md")

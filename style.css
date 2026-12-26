@@ -455,59 +455,58 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
 @keyframes banner-enter{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
 @keyframes toast-enter{from{opacity:0;transform:translate(-50%,4px)}to{opacity:1;transform:translate(-50%,0)}}
 @keyframes pawn-move{0%{transform:translateY(-3px) scale(.9)}100%{transform:translateY(0) scale(1)}}
-/* ---------- Tutor Bot visual-novel dialogue ---------- */
-body.tutor-dialogue-open{overflow:hidden}
-.tutor-dialogue{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.76);color:var(--ink);cursor:pointer}
-.tutor-dialogue.has-focus{background:transparent}
-.tutor-dialogue-backdrop{position:absolute;inset:0;z-index:0}
-.tutor-dialogue.has-focus .tutor-dialogue-backdrop{background:transparent}
-.tutor-dialogue-card{position:relative;z-index:2;width:min(760px,100%);max-height:92vh;overflow:auto;padding:22px;background:var(--paper);border:2px solid var(--line);box-shadow:10px 10px 0 rgba(0,0,0,.35);cursor:default;animation:tutor-dialogue-enter .22s ease-out both}
-.tutor-focus-spotlight{position:fixed;z-index:1;pointer-events:none;border:2px solid var(--ink);box-shadow:0 0 0 9999px rgba(0,0,0,.76),0 0 0 5px var(--paper);transform:scale(var(--tutor-focus-scale,1));transform-origin:center;animation:tutor-focus-spotlight .28s ease-out both}
-.tutor-dialogue-illustration{display:flex;justify-content:center;margin:0 0 16px}
-.tutor-illustration{min-height:104px;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:14px;border:1px solid var(--line2);background:var(--soft);text-align:center}
-.tutor-illustration span{font:800 clamp(18px,4vw,30px)/1.2 monospace;letter-spacing:.04em}
-.tutor-illustration b{font:700 9px/1.4 monospace;letter-spacing:.14em;color:var(--mute)}
-.tutor-illustration-snake span{color:#ff8080}
-.tutor-illustration-ladder span{color:#8fd18f}
-body.light .tutor-illustration-snake span{color:#8b1a1a}
-body.light .tutor-illustration-ladder span{color:#276b27}
-.tutor-portrait{position:relative;width:112px;height:104px;display:flex;flex-direction:column;align-items:center;justify-content:center;border:2px solid var(--line);background:var(--soft)}
-.tutor-portrait b{font:800 28px/1 monospace;letter-spacing:.08em}
-.tutor-portrait-eyes{position:absolute;top:15px;font:800 18px/1 monospace;letter-spacing:.35em}
-.tutor-portrait i{position:absolute;bottom:13px;width:42px;height:3px;background:var(--line2)}
-.tutor-dialogue-card-image{display:block;width:104px;height:104px;object-fit:cover;margin:0 auto 12px;border:1px solid var(--line2)}
-.tutor-dialogue-speaker{display:flex;align-items:center;gap:10px;margin-bottom:14px}
-.tutor-bot-mark{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border:1px solid var(--line);font:800 12px/1 monospace}
-.tutor-dialogue-speaker b{display:block;font:800 11px/1.2 monospace;letter-spacing:.14em}
-.tutor-dialogue-speaker small{display:block;margin-top:3px;font:700 8px/1.2 monospace;letter-spacing:.12em;color:var(--mute)}
-.tutor-dialogue-sound{margin-left:auto;border:1px solid var(--line2);background:none;padding:6px 8px;font:700 8px/1.2 monospace;letter-spacing:.08em}
-.tutor-dialogue-text{min-height:84px;margin:0 0 16px;font-size:20px;line-height:1.5;color:var(--ink);white-space:pre-wrap}
-.tutor-dialogue-text.typing::after{content:"▮";margin-left:3px;font-size:14px;animation:tutor-cursor .7s steps(1) infinite}
-.tutor-dialogue-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin:0 0 16px}
-.tutor-dialogue-option{min-height:48px;border:1px solid var(--line);background:var(--soft);padding:10px 12px;text-align:left;font-size:13px;font-weight:700;opacity:0;transform:translateY(14px);animation:tutor-option-float .28s ease-out forwards;animation-delay:calc(var(--option-index) * 65ms)}
+/* ---------- compact Tutor Bot introduction and match companion ---------- */
+/* Onboarding lives in the setup panel. There is deliberately no fixed overlay,
+   backdrop, spotlight, or focus trap: each line and its controls share one flow. */
+.tutor-dialogue{position:relative;display:block;margin:0 0 16px;color:var(--ink);cursor:default}
+.tutor-intro-card{position:relative;width:100%;padding:14px;background:var(--soft);border:1px solid var(--line2);animation:tutor-intro-enter .18s ease-out both}
+.tutor-dialogue-speaker{display:flex;align-items:center;gap:9px;margin-bottom:10px}
+.tutor-bot-mark{display:inline-flex;align-items:center;justify-content:center;flex:none;width:30px;height:30px;border:1px solid var(--line);font:800 11px/1 monospace}
+.tutor-dialogue-speaker b{display:block;font:800 10px/1.2 monospace;letter-spacing:.14em}
+.tutor-dialogue-speaker small{display:block;margin-top:3px;font:700 8px/1.2 monospace;letter-spacing:.1em;color:var(--mute)}
+.tutor-dialogue-sound{margin-left:auto;border:1px solid var(--line2);background:none;padding:5px 6px;font:700 8px/1.2 monospace;letter-spacing:.06em;white-space:nowrap}
+.tutor-dialogue-text{min-height:42px;margin:0 0 12px;font-size:14px;line-height:1.45;color:var(--ink);white-space:pre-wrap}
+.tutor-dialogue-text.typing::after{content:"▮";margin-left:3px;font-size:12px;animation:tutor-cursor .7s steps(1) infinite}
+.tutor-dialogue-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px;margin:0 0 12px}
+.tutor-dialogue-option{min-height:42px;border:1px solid var(--line);background:var(--paper);padding:8px 9px;text-align:left;font-size:12px;font-weight:700}
 .tutor-dialogue-option:hover,.tutor-dialogue-option:focus{border-color:var(--ink);background:var(--ink);color:var(--paper);outline:none}
-.tutor-dialogue-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--line2);padding-top:12px}
-.tutor-dialogue-hint{font:700 9px/1.4 monospace;letter-spacing:.1em;color:var(--mute)}
-.tutor-dialogue-footer .primary{flex:none}
-body.tutor-focus-active #screen-game .board-col,body.tutor-focus-active #screen-game .side{opacity:.28;transition:opacity .25s ease}
-body.tutor-focus-active #screen-game .board-col.tutor-focus-ancestor,body.tutor-focus-active #screen-game .side.tutor-focus-ancestor{opacity:1}
-body.tutor-focus-active #screen-game .side.tutor-focus-ancestor .side-block:not(.tutor-focus-target){opacity:.25;transition:opacity .25s ease}
-.tutor-focus-target{position:relative;z-index:4}
-.tile.tutor-focus-target{transform:scale(var(--tutor-zoom,1.25));box-shadow:0 0 0 3px var(--ink),0 0 0 7px var(--paper);animation:tutor-tile-focus .42s ease-out both}
-.board-col.tutor-focus-ancestor .board{box-shadow:0 0 0 3px var(--line)}
-@keyframes tutor-dialogue-enter{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
-@keyframes tutor-focus-spotlight{from{opacity:0;transform:scale(calc(var(--tutor-focus-scale,1) - .04))}to{opacity:1;transform:scale(var(--tutor-focus-scale,1))}}
-@keyframes tutor-option-float{to{opacity:1;transform:translateY(0)}}
+.tutor-dialogue-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid var(--line2);padding-top:10px}
+.tutor-dialogue-hint{font:700 8px/1.4 monospace;letter-spacing:.08em;color:var(--mute)}
+.tutor-dialogue-footer .primary{flex:none;padding:7px 9px;font-size:9px}
+
+/* The match companion is in the side column, not over the board. Its text is
+   small, in normal flow, and can be dismissed without disabling the icon. */
+.tutor-companion{display:flex;align-items:flex-start;gap:8px;margin:0 0 12px;padding:8px;border:1px solid var(--line2);background:var(--soft)}
+.tutor-companion-icon{flex:none;width:34px;height:34px;padding:0;border:1px solid var(--line);background:var(--paper);color:var(--ink);font:800 11px/1 monospace;letter-spacing:.04em}
+.tutor-companion-icon:hover,.tutor-companion-icon:focus,.tutor-companion-icon.speaking{border-color:var(--ink);box-shadow:0 0 0 2px var(--paper),0 0 0 3px var(--line);outline:none}
+.tutor-companion-copy{flex:1;min-width:0}
+.tutor-companion-meta{display:flex;align-items:center;gap:6px;min-height:16px}
+.tutor-companion-meta b{font:800 8px/1.2 monospace;letter-spacing:.1em;color:var(--mute)}
+.tutor-companion-sound,.tutor-companion-dismiss{margin-left:auto;border:0;background:none;padding:0 2px;color:var(--mute);font:700 8px/1.2 monospace;letter-spacing:.04em}
+.tutor-companion-dismiss{margin-left:0;font-size:14px;line-height:1}
+.tutor-companion-sound:hover,.tutor-companion-dismiss:hover{color:var(--ink)}
+.tutor-companion-text{margin:3px 0 0;font-size:11px;line-height:1.35;color:var(--ink);white-space:normal;overflow-wrap:anywhere}
+
+/* Explanations animate elements that already exist in the game. No bubble,
+   dimmer, zoomed board, or additional illustration is inserted. */
+.tile.tutor-tile-glow{z-index:2;animation:tutor-tile-glow .85s ease-out both}
+.pawn.tutor-pawn-glide{z-index:3;animation:tutor-pawn-glide .75s ease-in-out both}
+.tile.tutor-pawn-origin{overflow:visible;z-index:3}
+.tutor-element-glow{animation:tutor-element-glow .75s ease-out both}
+@keyframes tutor-intro-enter{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
 @keyframes tutor-cursor{50%{opacity:0}}
-@keyframes tutor-tile-focus{from{transform:scale(1)}to{transform:scale(var(--tutor-zoom,1.25))}}
+@keyframes tutor-tile-glow{0%{box-shadow:inset 0 0 0 0 var(--ink)}35%{box-shadow:inset 0 0 0 3px var(--ink),0 0 0 2px var(--paper)}100%{box-shadow:inset 0 0 0 0 transparent}}
+@keyframes tutor-pawn-glide{0%{transform:translate(var(--tutor-from-x,0),var(--tutor-from-y,0)) scale(.9)}100%{transform:translate(0,0) scale(1)}}
+@keyframes tutor-element-glow{0%,100%{box-shadow:none}45%{box-shadow:0 0 0 2px var(--ink)}}
 @media (max-width:720px){
-  .tutor-dialogue{padding:10px}
-  .tutor-dialogue-card{padding:16px;max-height:94vh}
-  .tutor-dialogue-text{min-height:72px;font-size:17px}
+  .tutor-intro-card{padding:12px}
+  .tutor-dialogue-text{font-size:13px;min-height:38px}
   .tutor-dialogue-options{grid-template-columns:1fr 1fr}
-  .tutor-dialogue-option{min-height:52px;font-size:12px}
+  .tutor-dialogue-option{min-height:46px;font-size:11px}
   .tutor-dialogue-footer{align-items:flex-start;flex-direction:column}
   .tutor-dialogue-footer .primary{width:100%}
+  .tutor-companion{padding:7px;gap:7px}
+  .tutor-companion-text{font-size:11px}
 }
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
