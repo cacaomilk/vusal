@@ -2,6 +2,7 @@
 (function () {
   'use strict';
   var E = window.VusalEngine, C = E.CARDS;
+  var R = window.VusalTutorReview || null;
   function $(s) { return document.querySelector(s); }
   function $$(s) { return Array.prototype.slice.call(document.querySelectorAll(s)); }
   function esc(s) {
@@ -17,18 +18,19 @@
     cardFilter: 'All', cardQuery: '', light: false, noPrivacy: false, toastTimer: null,
     prevState: null, practiceBot: false, botBusy: false, botTimer: null,
     tutorMode: false, practiceMode: 'bots', tutorNote: '', tutorNoteVersion: -1, tutorLesson: 0,
+    tutorSession: null, tutorReview: null, tutorReviewOpen: false,
     pawnPositions: {}, overlaySignature: '', cardBannerSignature: '',
     cardBannerQueue: [], logModalOpen: false, logFilter: 'All', logQuery: '',
     logReverse: true, highlightedCite: null, lastSeenLogN: 0
   };
-  var online = { code: '', seat: 0, token: '', version: 0, state: null };
+  var online = { code: '', seat: 0, token: '', version: 0, state: null, jazz: null };
   var pollGeneration = 0;
   var rendering = false;
 
   // Tutor copy lives here so it can be rewritten without touching game logic.
   var TUTOR_DIALOGUE = {
-    botSetup: 'Play against computer-controlled opponents. You can ask for hints only in tutor mode.',
-    tutorSetup: 'Learn with a bot opponent and contextual hints. You play seat 1; Tutor Bot takes the other seat.',
+    botSetup: 'Computer opponents.',
+    tutorSetup: 'You vs Tutor Bot · hints and lessons.',
     humanRoll: 'Your turn. You are on tile {tile}. Roll the die to move forward.',
     humanEnd: 'Your roll was {roll}. You can play an eligible card from your hand or end your turn.',
     botTurn: '{name} is taking their turn. Watch the pawn and the card log; I will explain the result.',
@@ -51,13 +53,34 @@
     lesson1: 'Lesson 1: Reach tile 100, or land on 3, then 7, then 13 on separate turns.',
     lesson2: 'Lesson 2: Even-numbered tiles normally draw a card. Bad cards resolve immediately; Good cards usually stay in your hand.',
     lesson3: 'Lesson 3: Snakes move you backward and ladders move you forward. They do not chain unless a card says otherwise.',
-    lesson4: 'Lesson 4: Point Nemo is below tile 1. Landing on −9 loses; rolling exactly onto 0 escapes to tile 1.',
+    lesson4: 'Lesson 4: Point Nemo is below tile 1. At the start of each turn there, you are dragged back two tiles; from 0 you go to −2 and need a 2 to escape onto tile 1. Landing on −9 loses.',
     lesson5: 'Lesson 5: Ongoing and passive cards remain in your hand. Other playable cards resolve when you play them.',
     lesson6: 'Lesson 6: Use the log to review rolls, movement, cards, and the exact reason a game ended.',
     leftLocal: 'You left the match. Your local game is saved and can be resumed from the menu.',
     leaveError: 'Could not leave the match. Check your connection and try again.'
   };
   var TUTOR_LESSONS = ['lesson1', 'lesson2', 'lesson3', 'lesson4', 'lesson5', 'lesson6'];
+  var WIN_SCENARIO_PATHS = [
+    'reach tile 100', 'complete 3 → 7 → 13 on separate turns', 'win with GC10',
+    'win with VC34 + VC35', 'win by elimination', 'reach tile 100 with GC33'
+  ];
+  var WIN_SCENARIO_QUIRKS = [
+    'after a suspicious weather forecast', 'while the table argues about Wordle',
+    'after one extremely questionable compliment', 'with jazz playing at full volume',
+    'after Point Nemo drags everyone back two tiles', 'while your hand is still face down',
+    'after BC25 sends everyone to tile 1', 'with no further questions asked',
+    'after a snake at 13 tries to ruin the sequence', 'while Tutor Bot is looking for its cards',
+    'after a fun fact is ruled an instant result', 'with the deck reshuffled for dramatic effect'
+  ];
+  function renderWinningScenario() {
+    var el = $('#winScenario');
+    if (!el) return;
+    var path = WIN_SCENARIO_PATHS[Math.floor(Math.random() * WIN_SCENARIO_PATHS.length)];
+    var quirk = WIN_SCENARIO_QUIRKS[Math.floor(Math.random() * WIN_SCENARIO_QUIRKS.length)];
+    el.innerHTML = '<div class="kicker">Technically, you could win by...</div>' +
+      '<p>' + esc(path + ' ' + quirk + '.') + '</p>' +
+      '<span class="scenario-note">Random, not rules advice.</span>';
+  }
   function tutorSay(key, vars) {
     var text = TUTOR_DIALOGUE[key] || TUTOR_DIALOGUE.noHint;
     Object.keys(vars || {}).forEach(function (name) {
@@ -66,43 +89,227 @@
     return text;
   }
 
-  /* ---------------- jazz (optional) ---------------- */
-  var actx = null, jazzOn = false, jazzTimer = null, jazzStep = 0;
-  var PROG = [
-    [146.83, 174.61, 220.00, 261.63],
-    [98.00, 123.47, 146.83, 174.61],
-    [130.81, 164.81, 196.00, 246.94],
-    [110.00, 138.59, 164.81, 196.00]
-  ];
-  function note(freq, dur, type, vol, delay) {
-    var t0 = actx.currentTime + (delay || 0);
-    var o = actx.createOscillator(), g = actx.createGain();
-    o.type = type; o.frequency.value = freq;
-    g.gain.setValueAtTime(0, t0);
-    g.gain.linearRampToValueAtTime(vol, t0 + 0.06);
-    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-    o.connect(g); g.connect(actx.destination);
-    o.start(t0); o.stop(t0 + dur + 0.05);
+  /* ---------------- jazz playlist (optional) ---------------- */
+  // The recordings live in assets/jazz and are unpacked from assets.zip. Keep
+  // this list as data, rather than embedding 19 MP3s in the standalone HTML.
+  var jazzTracks = Array.isArray(window.VUSAL_JAZZ_TRACKS) ? window.VUSAL_JAZZ_TRACKS : [];
+  var jazzAudio = null, jazzOn = false, jazzTrack = null;
+  var jazzQueue = [], jazzQueueIndex = -1, jazzRequest = 0;
+  var jazzShared = null, jazzSharedKey = '', jazzBlocked = false, jazzStarting = false;
+
+  function jazzById(id) {
+    for (var i = 0; i < jazzTracks.length; i++) {
+      if (jazzTracks[i].id === String(id)) return jazzTracks[i];
+    }
+    return null;
   }
-  function chord() {
-    if (!actx) return;
-    var f = PROG[jazzStep++ % PROG.length];
-    f.forEach(function (x, i) { note(x, 2.1, i === 0 ? 'triangle' : 'sine', i === 0 ? 0.028 : 0.017, i * 0.035); });
-    note(f[0] * 4, 0.5, 'sine', 0.008, 0.9);
-    note(f[2] * 4, 0.5, 'sine', 0.006, 1.35);
+  function jazzShuffled() {
+    var list = jazzTracks.slice();
+    for (var i = list.length - 1; i > 0; i--) {
+      var j = Math.floor(Math.random() * (i + 1));
+      var tmp = list[i]; list[i] = list[j]; list[j] = tmp;
+    }
+    return list;
+  }
+  function jazzNextLocalTrack() {
+    if (!jazzTracks.length) return null;
+    if (!jazzQueue.length || jazzQueueIndex >= jazzQueue.length - 1) {
+      var previous = jazzTrack;
+      jazzQueue = jazzShuffled();
+      // Do not repeat the last recording when a fresh shuffled bag begins.
+      if (jazzQueue.length > 1 && previous && jazzQueue[0].id === previous.id) {
+        var swap = 1 + Math.floor(Math.random() * (jazzQueue.length - 1));
+        var tmp = jazzQueue[0]; jazzQueue[0] = jazzQueue[swap]; jazzQueue[swap] = tmp;
+      }
+      jazzQueueIndex = 0;
+    } else {
+      jazzQueueIndex += 1;
+    }
+    return jazzQueue[jazzQueueIndex];
+  }
+  function updateJazzButton() {
+    var button = $('#jazzBtn');
+    if (!button) return;
+    button.style.textDecoration = jazzOn ? 'underline' : 'none';
+    button.setAttribute('aria-pressed', jazzOn ? 'true' : 'false');
+    button.title = jazzTrack
+      ? jazzTrack.artist + ' — ' + jazzTrack.title + (jazzBlocked ? ' · click JAZZ to play' : '')
+      : 'Optional recording playlist';
+  }
+  function jazzPlayFailed(request) {
+    if (request !== jazzRequest) return;
+    // A different player may have started the shared track without a user
+    // gesture on this device. The next JAZZ tap retries playback directly.
+    jazzBlocked = true;
+    updateJazzButton();
+    toast('CLICK JAZZ TO START AUDIO');
+  }
+  function jazzEnsureAudio() {
+    if (jazzAudio) return jazzAudio;
+    jazzAudio = document.createElement('audio');
+    jazzAudio.preload = 'auto';
+    jazzAudio.addEventListener('play', function () {
+      if (!jazzOn) return;
+      jazzBlocked = false;
+      updateJazzButton();
+    });
+    jazzAudio.addEventListener('ended', function () {
+      if (!jazzOn || !jazzTrack) return;
+      if (ui.mode === 'online' && online.token) {
+        // Online rooms deliberately share one recording, not a playlist.
+        jazzOn = false;
+        jazzBlocked = false;
+        updateJazzButton();
+        toast('JAZZ ENDED — NO AUTOMATIC NEXT TRACK ONLINE');
+        return;
+      }
+      var next = jazzNextLocalTrack();
+      if (next) playJazzTrack(next, { restart: true });
+    });
+    jazzAudio.addEventListener('error', function () {
+      if (!jazzOn || !jazzTrack || jazzAudio.dataset.jazzId !== jazzTrack.id) return;
+      jazzBlocked = true;
+      updateJazzButton();
+      toast('JAZZ FILE COULD NOT BE LOADED — CHECK assets/jazz');
+    });
+    return jazzAudio;
+  }
+  function playJazzTrack(track, options) {
+    options = options || {};
+    if (!track) { toast('JAZZ ASSETS ARE MISSING — UNPACK assets.zip'); return; }
+    var audio = jazzEnsureAudio();
+    var request = ++jazzRequest;
+    jazzTrack = track;
+    jazzOn = true;
+    jazzBlocked = false;
+    audio.dataset.jazzId = track.id;
+    if (audio.getAttribute('src') !== track.file) {
+      audio.src = track.file;
+      audio.load();
+    }
+    if (options.restart || audio.ended) {
+      try { audio.currentTime = 0; } catch (e) {}
+    }
+    var offset = Math.max(0, Number(options.offset) || 0);
+    if (offset > 0) {
+      var seek = function () {
+        if (request !== jazzRequest) return;
+        try {
+          if (isFinite(audio.duration)) audio.currentTime = Math.min(offset, Math.max(0, audio.duration));
+          else audio.currentTime = offset;
+        } catch (e) {}
+      };
+      if (audio.readyState >= 1) seek();
+      else audio.addEventListener('loadedmetadata', seek, { once: true });
+    }
+    updateJazzButton();
+    try {
+      var playing = audio.play();
+      if (playing && playing.catch) playing.catch(function () { jazzPlayFailed(request); });
+    } catch (e) { jazzPlayFailed(request); }
+  }
+  function stopJazz() {
+    jazzRequest += 1;
+    jazzOn = false;
+    jazzBlocked = false;
+    jazzStarting = false;
+    jazzSharedKey = '';
+    if (jazzAudio) {
+      jazzAudio.pause();
+      try { jazzAudio.currentTime = 0; } catch (e) {}
+    }
+    updateJazzButton();
+  }
+  function applyOnlineJazz(shared) {
+    if (ui.mode !== 'online' || !online.token) return;
+    jazzShared = shared || null;
+    if (!shared || !shared.on) {
+      if (jazzOn || (jazzAudio && !jazzAudio.paused)) stopJazz();
+      jazzSharedKey = '';
+      updateJazzButton();
+      return;
+    }
+    var track = jazzById(shared.track);
+    if (!track) {
+      stopJazz();
+      toast('JAZZ ASSETS ARE MISSING — UNPACK assets.zip');
+      return;
+    }
+    var key = [shared.track, shared.startedAt, shared.revision].join(':');
+    if (key === jazzSharedKey) return;
+    jazzSharedKey = key;
+    var audio = jazzEnsureAudio();
+    var alreadyPlaying = jazzOn && jazzTrack && jazzTrack.id === track.id && audio && !audio.paused && !audio.ended;
+    if (alreadyPlaying) {
+      jazzBlocked = false;
+      updateJazzButton();
+      return;
+    }
+    var startedAt = Number(shared.startedAt) || Date.now();
+    var offset = Math.max(0, (Date.now() - startedAt) / 1000);
+    playJazzTrack(track, { offset: offset, restart: false });
   }
   function toggleJazz(forceOn) {
+    var onlineMode = ui.mode === 'online' && !!online.token;
     var want = forceOn === true ? true : !jazzOn;
-    if (want === jazzOn) { if (want) chord(); return; }
-    jazzOn = want;
-    if (jazzOn) {
-      if (!actx) { var AC = window.AudioContext || window.webkitAudioContext; if (!AC) { toast('NO AUDIO SUPPORT'); jazzOn = false; return; } actx = new AC(); }
-      if (actx.state === 'suspended') actx.resume();
-      chord();
-      jazzTimer = setInterval(chord, 2500);
-    } else { clearInterval(jazzTimer); jazzTimer = null; }
-    $('#jazzBtn').style.textDecoration = jazzOn ? 'underline' : 'none';
-    toast(jazzOn ? 'JAZZ ON' : 'JAZZ OFF');
+    if (!onlineMode && jazzBlocked && jazzTrack) {
+      playJazzTrack(jazzTrack, { restart: false });
+      return;
+    }
+    if (onlineMode) {
+      var shared = jazzShared || online.jazz;
+      // If autoplay was blocked, this tap is the required user gesture. Do
+      // not accidentally turn the room's shared music off instead.
+      if (jazzBlocked && shared && shared.on) {
+        var blockedTrack = jazzById(shared.track);
+        if (blockedTrack) {
+          var blockedAt = Number(shared.startedAt) || Date.now();
+          playJazzTrack(blockedTrack, { offset: Math.max(0, (Date.now() - blockedAt) / 1000), restart: false });
+          return;
+        }
+      }
+      if (jazzStarting) return;
+      if (forceOn === true && jazzOn && jazzTrack && !jazzBlocked) return;
+      if (!want) {
+        var oldTrack = jazzTrack;
+        stopJazz();
+        jazzShared = { on: false, track: oldTrack ? oldTrack.id : null, startedAt: 0, revision: 0 };
+        online.jazz = jazzShared;
+        postAction({ type: 'JAZZ', on: false, track: oldTrack ? oldTrack.id : null });
+        toast('JAZZ OFF');
+        return;
+      }
+      if (shared && shared.on) {
+        var sharedTrack = jazzById(shared.track);
+        if (sharedTrack) {
+          var sharedAt = Number(shared.startedAt) || Date.now();
+          playJazzTrack(sharedTrack, {
+            offset: Math.max(0, (Date.now() - sharedAt) / 1000),
+            restart: !!(jazzAudio && jazzAudio.ended)
+          });
+          return;
+        }
+      }
+      if (!jazzTracks.length) { toast('JAZZ ASSETS ARE MISSING — UNPACK assets.zip'); return; }
+      // The server chooses the recording and broadcasts it to every seat.
+      // Playback follows that response; no client independently picks a track.
+      jazzStarting = true;
+      postAction({ type: 'JAZZ', on: true }).then(function () { jazzStarting = false; });
+      toast('JAZZ ON');
+      return;
+    }
+    if (want === jazzOn && jazzOn) {
+      if (forceOn === true && jazzAudio && jazzAudio.paused && jazzTrack) playJazzTrack(jazzTrack, { restart: false });
+      return;
+    }
+    if (want) {
+      var localTrack = jazzNextLocalTrack();
+      if (localTrack) playJazzTrack(localTrack, { restart: true });
+      else toast('JAZZ ASSETS ARE MISSING — UNPACK assets.zip');
+    } else {
+      stopJazz();
+      toast('JAZZ OFF');
+    }
   }
   function savePrefs() {
     try {
@@ -233,6 +440,7 @@
     try { saved = localStorage.getItem('vusal.local'); } catch (e) {}
     $('#resumeLocal').hidden = !saved;
     renderPracticeMode();
+    renderWinningScenario();
     if (ui.mode === 'online') renderRoomCard();
   }
   function selectedPlayers(sel) {
@@ -262,6 +470,9 @@
     clearCardBanners();
     ui.logModalOpen = false;
     ui.highlightedCite = null;
+    ui.tutorSession = null;
+    ui.tutorReview = null;
+    ui.tutorReviewOpen = false;
     if (resume) {
       try {
         var raw = localStorage.getItem('vusal.local');
@@ -292,6 +503,7 @@
     ui.mode = 'local';
     ui.privacySeat = ui.noPrivacy ? focusSeat() : null;
     ui.confirmCard = null;
+    if (ui.practiceBot && ui.tutorMode) ensureTutorSession();
     saveLocal();
     go('game');
   }
@@ -324,6 +536,14 @@
     ui.practiceBot = true;
     ui.tutorMode = tutor;
     ui.tutorLesson = 0;
+    ui.tutorSession = null;
+    ui.tutorReview = null;
+    ui.tutorReviewOpen = false;
+    if (tutor && R) {
+      ui.localState.tutorReviewGameId = R.makeId();
+      ui.tutorSession = R.createSession(ui.localState, ui.localState.tutorReviewGameId);
+      saveTutorSession();
+    }
     saveLocal();
     go('game');
   }
@@ -384,6 +604,93 @@
     if (pick == null) return;
     act({ type: 'ANSWER', value: pick.value, seat: actorSeat }, true);
   }
+  /* Local tutor review is intentionally separate from the live game save.
+   * Only the review module's compact session/summary data is persisted here. */
+  function tutorActive() {
+    return !!(R && ui.mode === 'local' && ui.practiceBot && ui.tutorMode && ui.localState && R.eligible(ui.localState));
+  }
+  function readTutorJSON(key, fallback) {
+    try {
+      var raw = localStorage.getItem(key);
+      if (!raw) return fallback;
+      var value = JSON.parse(raw);
+      return value == null ? fallback : value;
+    } catch (e) { return fallback; }
+  }
+  function writeTutorJSON(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
+  }
+  function readTutorArchive() {
+    var value = readTutorJSON(R ? R.ARCHIVE_KEY : '', []);
+    if (!Array.isArray(value)) return [];
+    return value.filter(function (s) {
+      return s && s.gameId && s.result && Array.isArray(s.signals) && s.configKey;
+    }).slice(-(R ? R.MAX_ARCHIVE : 50));
+  }
+  function cleanTutorEvents(events) {
+    return (Array.isArray(events) ? events : []).map(function (e) { return R.sanitizeEvent(e); }).filter(function (e) { return !!e; });
+  }
+  function cleanTutorMilestones(milestones) {
+    return (Array.isArray(milestones) ? milestones : []).map(function (m) { return R.sanitizeMilestone(m); }).filter(function (m) { return !!m; });
+  }
+  function saveTutorSession() {
+    if (!tutorActive() || !ui.tutorSession) return;
+    var s = ui.tutorSession;
+    // No checkpoints, hands, deck, discard, logs, or undo snapshots are stored.
+    writeTutorJSON(R.SESSION_KEY, {
+      version: 1, gameId: s.gameId, configKey: s.configKey, createdAt: s.createdAt,
+      events: cleanTutorEvents(s.events), milestones: cleanTutorMilestones(s.milestones), archived: !!s.archived
+    });
+  }
+  function ensureTutorSession() {
+    if (!tutorActive()) return null;
+    if (!ui.tutorSession) {
+      var stored = readTutorJSON(R.SESSION_KEY, null);
+      var id = ui.localState.tutorReviewGameId || null;
+      if (stored && stored.gameId && id && stored.gameId === id && Array.isArray(stored.events)) {
+        ui.tutorSession = {
+          gameId: stored.gameId, configKey: stored.configKey || R.configKey(ui.localState),
+          events: cleanTutorEvents(stored.events), milestones: cleanTutorMilestones(stored.milestones),
+          checkpoints: [], archived: !!stored.archived, createdAt: stored.createdAt || Date.now()
+        };
+      } else {
+        ui.tutorSession = R.createSession(ui.localState, id || undefined);
+      }
+      ui.localState.tutorReviewGameId = ui.tutorSession.gameId;
+    }
+    saveTutorSession();
+    return ui.tutorSession;
+  }
+  function removeArchivedTutorGame() {
+    if (!R || !ui.tutorSession) return;
+    var id = ui.tutorSession.gameId;
+    var archive = readTutorArchive().filter(function (s) { return s.gameId !== id; });
+    writeTutorJSON(R.ARCHIVE_KEY, archive);
+    ui.tutorSession.archived = false;
+    ui.tutorReview = null;
+  }
+  function archiveTutorGame() {
+    if (!tutorActive()) return;
+    var session = ensureTutorSession();
+    if (!ui.localState.gameover) {
+      if (session && session.archived) removeArchivedTutorGame();
+      ui.tutorReview = null;
+      return;
+    }
+    if (ui.tutorReview && ui.tutorReview.gameId === session.gameId && session.archived) return;
+    var summary = R.summarize(ui.localState, session);
+    if (!summary) return;
+    var existingArchive = readTutorArchive();
+    var existingSummary = existingArchive.filter(function (s) { return s.gameId === summary.gameId; })[0];
+    if (existingSummary && existingSummary.completedAt) summary.completedAt = existingSummary.completedAt;
+    var archive = existingArchive.filter(function (s) { return s.gameId !== summary.gameId; });
+    archive.push(summary);
+    archive = archive.slice(-R.MAX_ARCHIVE);
+    writeTutorJSON(R.ARCHIVE_KEY, archive);
+    session.archived = true;
+    ui.tutorReview = summary;
+    saveTutorSession();
+  }
   function saveLocal() {
     if (!ui.localState) return;
     if (ui.localState.cfg) {
@@ -399,8 +706,10 @@
 
   /* ---------------- online rooms ---------------- */
   function exitOnlineToMenu(errMsg) {
+    stopJazz();
+    jazzShared = null;
     pollGeneration++;
-    online = { code: '', seat: 0, token: '', version: 0, state: null };
+    online = { code: '', seat: 0, token: '', version: 0, state: null, jazz: null };
     ui.mode = 'menu';
     ui.screen = 'setup';
     ui.prevState = null;
@@ -481,6 +790,7 @@
   }
   async function createRoom() {
     stopBots();
+    stopJazz();
     ui.practiceBot = false;
     ui.prevState = null;
     clearCardBanners();
@@ -494,15 +804,16 @@
         name: name, players: ui.onlinePlayers, manualDice: $('#onlineManual').checked
       });
       if (d.error) { $('#onlineError').textContent = d.error; return; }
-      online = { code: d.code, seat: d.seat, token: d.token, version: d.version, state: d.state };
+      online = { code: d.code, seat: d.seat, token: d.token, version: d.version, state: d.state, jazz: d.jazz || null };
       ui.mode = 'online';
       setRoomQuery(d.code);
-      renderRoomCard(); startPoll();
+      renderRoomCard(); applyOnlineJazz(d.jazz); startPoll();
       toast('ROOM ' + d.code + ' CREATED');
     } catch (e) { $('#onlineError').textContent = 'Could not reach the server.'; }
   }
   async function joinRoom() {
     stopBots();
+    stopJazz();
     ui.practiceBot = false;
     ui.prevState = null;
     clearCardBanners();
@@ -515,10 +826,10 @@
     try {
       var d = await api('/api/rooms/' + code + '/join', { name: name });
       if (d.error) { $('#onlineError').textContent = d.error; return; }
-      online = { code: d.code, seat: d.seat, token: d.token, version: d.version, state: d.state };
+      online = { code: d.code, seat: d.seat, token: d.token, version: d.version, state: d.state, jazz: d.jazz || null };
       ui.mode = 'online';
       setRoomQuery(d.code);
-      renderRoomCard(); startPoll();
+      renderRoomCard(); applyOnlineJazz(d.jazz); startPoll();
       toast('JOINED AS SEAT ' + (d.seat + 1));
     } catch (e) { $('#onlineError').textContent = 'Could not reach the server.'; }
   }
@@ -544,6 +855,8 @@
           }
           if (!online.state || (d.version >= requestVersion && d.version >= online.version)) {
             online.version = d.version; online.state = d.state;
+            online.jazz = d.jazz || online.jazz;
+            applyOnlineJazz(online.jazz);
             if (ui.screen === 'setup' && d.state.phase === 'lobby') renderRoomCard();
             else render();
           }
@@ -561,6 +874,8 @@
       if (gen !== pollGeneration || ui.mode !== 'online' || online.code !== code || online.seat !== seat || online.token !== token) return;
       if (!online.state || d.version >= online.version) {
         online.version = d.version; online.state = d.state;
+        online.jazz = d.jazz || online.jazz;
+        applyOnlineJazz(online.jazz);
         render();
       }
     } catch (e) { toast('CONNECTION ISSUE — RETRYING'); }
@@ -580,6 +895,9 @@
     ui.prevState = null;
     ui.practiceBot = false;
     ui.tutorMode = false;
+    ui.tutorSession = null;
+    ui.tutorReview = null;
+    ui.tutorReviewOpen = false;
     ui.localState = null;
     render();
     toast(TUTOR_DIALOGUE.leftLocal);
@@ -620,7 +938,19 @@
       if (ui.practiceBot && !fromBot && action && action.seat == null && action.type && action.type.indexOf('DM_') !== 0 && action.type !== 'UNDO') {
         action = Object.assign({ seat: 0 }, action);
       }
+      var reviewBefore = null;
+      if (tutorActive()) {
+        ensureTutorSession();
+        reviewBefore = R.capture(ui.localState);
+      }
       E.apply(ui.localState, action);
+      if (reviewBefore) {
+        var reviewAfter = R.capture(ui.localState);
+        R.recordAction(ui.tutorSession, reviewBefore, reviewAfter, action || {});
+        if (action && action.type === 'UNDO') removeArchivedTutorGame();
+        archiveTutorGame();
+        saveTutorSession();
+      }
       saveLocal();
       render();
     } else if (ui.mode === 'online') postAction(action);
@@ -947,7 +1277,7 @@
   function renderTutor(v) {
     var panel = $('#tutorPanel');
     if (!panel) return;
-    var active = ui.mode === 'local' && ui.tutorMode && !!v;
+    var active = ui.mode === 'local' && ui.practiceBot && ui.tutorMode && !!v;
     panel.hidden = !active;
     if (!active) { panel.innerHTML = ''; ui.tutorNote = ''; return; }
     if (ui.tutorNoteVersion !== v.version) {
@@ -1227,9 +1557,63 @@
         '<button type="button" class="ghost" data-openlog>LOG</button></div>'
     };
   }
+  function tutorReviewHtml(v) {
+    if (!R || !tutorActive() || !v || v.phase !== 'gameover' || !ui.tutorReviewOpen) return '';
+    archiveTutorGame();
+    var summary = ui.tutorReview;
+    if (!summary) summary = R.summarize(ui.localState, ui.tutorSession);
+    if (!summary) return '';
+    var counts = summary.learnerCounts || {};
+    var finalTiles = (summary.finalTiles || []).map(function (p) {
+      return '<span><b>' + esc(p.name) + '</b> tile ' + esc(p.tile) + ' · sequence ' + Number(p.seq) + '/3</span>';
+    }).join('');
+    var stats = '<div class="review-stats"><p><b>YOUR COUNTS</b><br>' +
+      Number(counts.rolls || 0) + ' rolls · ' + Number(counts.snakes || 0) + ' snakes · ' + Number(counts.ladders || 0) + ' ladders · ' +
+      Number(counts.nemoEntries || 0) + ' Point Nemo entries · ' + Number(counts.nemoExits || 0) + ' exits · ' +
+      Number(counts.exactMisses || 0) + ' exact-finish misses</p><p>' + finalTiles + '</p></div>';
+    var habits = R.aggregate(readTutorArchive(), summary);
+    var allSignals = summary.signals || [];
+    var displaySignals = allSignals.filter(function (s) { return s.kind === 'review'; }).slice(0, 4)
+      .concat(allSignals.filter(function (s) { return s.kind === 'strength'; })).slice(0, 8);
+    var signals = displaySignals.map(function (signal) {
+      var cites = (signal.cites || []).map(function (n) {
+        return '<button type="button" class="cite-pill" data-openlog-n="' + Number(n) + '">[' + Number(n) + ']</button>';
+      }).join('');
+      var decisions = signal.decisions && signal.decisions.length
+        ? '<div class="review-decisions">' + signal.decisions.map(function (d) {
+            return '<p><b>' + esc(d.prompt) + '</b><br>Chosen: ' + esc(d.chosen) +
+              (d.available && d.available.length ? '<br>Available: ' + esc(d.available.join(' · ')) : '') + '</p>';
+          }).join('') + '</div>'
+        : '';
+      return '<article class="review-signal review-' + esc(signal.kind) + '">' +
+        '<h4>' + esc(signal.title) + ' <span>LESSON ' + esc(String(signal.lesson || 'lesson6').replace('lesson', '')) + '</span></h4>' +
+        '<p>' + esc(signal.text) + '</p>' + decisions +
+        (cites ? '<div class="review-cites">MATCH LOG ' + cites + '</div>' : '') + '</article>';
+    }).join('');
+    var habitHtml = habits.length
+      ? '<div class="review-habits"><h4>REPEATED HABITS · LAST ' + habits[0].comparable + ' COMPARABLE GAME' + (habits[0].comparable === 1 ? '' : 'S') + '</h4>' +
+        habits.map(function (h) { return '<p>' + esc(h.text) + '</p>'; }).join('') + '</div>'
+      : '<p class="muted review-habit-note">Repeated habits appear after the same review signal occurs in two comparable completed tutor games (up to five).</p>';
+    var nextLesson = String(summary.nextLesson || 'lesson6');
+    var nextLessonNumber = nextLesson.replace('lesson', '');
+    return '<section class="tutor-review" aria-label="Local tutor review">' +
+      '<div class="kicker">LOCAL TUTOR REVIEW · THIS GAME</div>' +
+      '<h3>REVIEW &amp; HABIT SPOTTING</h3>' +
+      '<p><b>' + esc(summary.result.headline) + '</b> — ' + esc(summary.result.path) + '<br>' +
+      esc(summary.result.reason || 'The game has ended.') + '<br>' +
+      Number(summary.rounds) + ' rounds · ' + Number(summary.turns) + ' turns</p>' + stats +
+      '<div class="review-signals">' + signals + '</div>' + habitHtml +
+      '<div class="actions"><button type="button" class="ghost small" data-review-lesson="' + esc(nextLesson) + '">USE LESSON ' + esc(nextLessonNumber) + '</button></div>' +
+      '<p class="review-privacy">Saved only in this browser. No hands, deck contents, undo snapshots, or online data are included.</p>' +
+      '</section>';
+  }
   function renderGameOverHtml(v) {
     var w = v.winner == null ? null : v.players[v.winner];
     var story = v.winStory;
+    if (tutorActive() && v.phase === 'gameover') archiveTutorGame();
+    var reviewButton = tutorActive()
+      ? '<button type="button" class="ghost" data-tutor-review>' + (ui.tutorReviewOpen ? 'HIDE TUTOR REVIEW' : 'TUTOR REVIEW') + '</button>'
+      : '';
     var partsHtml = story && story.parts
       ? '<p class="win-prose">' + story.parts.map(function (pt) { return renderStoryProse(pt.text); }).join(' ') + '</p>'
       : '<p>' + esc(v.endReason || 'The game has ended.') + '</p>';
@@ -1261,8 +1645,8 @@
       '<div class="seqbreak win-story">' +
       '<h3><span>' + esc(explainHeading) + '</span><button type="button" class="ghost small" data-openlog>FULL MATCH LOG</button></h3>' +
       seqExtra + partsHtml + citedHtml +
-      '</div>' + citeHelp +
-      '<div class="actions">' + newGameButton +
+      '</div>' + citeHelp + tutorReviewHtml(v) +
+      '<div class="actions">' + newGameButton + reviewButton +
       '<button type="button" class="ghost" data-menu>BACK TO MENU</button></div>';
   }
   function renderOverlay(v) {
@@ -1556,6 +1940,20 @@
       if (isPrivacy && b.dataset.privacy === undefined) { ui.privacySeat = focusSeat(); render(); return; }
       var v = currentView();
       if (b.dataset.privacy !== undefined) { ui.privacySeat = focusSeat(); render(); }
+      else if (b.dataset.tutorReview !== undefined) {
+        ui.tutorReviewOpen = !ui.tutorReviewOpen;
+        renderOverlay(v);
+      }
+      else if (b.dataset.reviewLesson !== undefined) {
+        var reviewLesson = String(b.dataset.reviewLesson);
+        var reviewLessonIndex = TUTOR_LESSONS.indexOf(reviewLesson);
+        ui.tutorLesson = reviewLessonIndex >= 0 ? reviewLessonIndex : 0;
+        ui.tutorNote = tutorSay(TUTOR_LESSONS[ui.tutorLesson]);
+        ui.tutorNoteVersion = v.version;
+        renderTutor(v);
+        toast('LESSON ' + (ui.tutorLesson + 1) + ' SELECTED FOR THE NEXT PRACTICE GAME');
+      }
+      else if (b.dataset.openlogN !== undefined) { openLogModal(Number(b.dataset.openlogN)); }
       else if (b.dataset.openlog !== undefined) { openLogModal(); }
       else if (b.dataset.closelog !== undefined) {
         ui.logModalOpen = false; renderOverlay(v); renderCardBanner(v);
@@ -1608,6 +2006,7 @@
         clearCardBanners();
         ui.logModalOpen = false; ui.highlightedCite = null;
         ui.practiceBot = false; ui.prevState = null;
+        ui.tutorSession = null; ui.tutorReview = null; ui.tutorReviewOpen = false;
         ui.mode = 'menu'; ui.screen = 'setup';
         render();
       }
@@ -1657,7 +2056,7 @@
       var note = document.createElement('p');
       note.className = 'muted';
       note.style.cssText = 'font-size:11px;margin-top:14px;border-top:1px solid var(--line2);padding-top:10px';
-      note.textContent = 'Standalone file: PASS & PLAY works offline. ONLINE ROOMS need the server build (npm start). For different houses, tunnel or deploy it — see DEPLOY.md in the full-game ZIP.';
+      note.textContent = 'Standalone file: PASS & PLAY works offline, but JAZZ needs the assets/jazz folder beside this file. ONLINE ROOMS need the server build (npm start). For different houses, tunnel or deploy it — see DEPLOY.md in the full-game ZIP.';
       $('#onlineForms').appendChild(note);
     }
     go('setup');

@@ -8,9 +8,11 @@ var fs = require('fs');
 var path = require('path');
 var crypto = require('crypto');
 var engine = require('./engine.js');
+var JAZZ_TRACKS = require('./jazz_data.js');
 
 var ROOT = __dirname;
-if (!fs.existsSync(path.join(ROOT, 'assets', 'cards', 'bc1.png')) &&
+var JAZZ_PROBE = path.join(ROOT, 'assets', 'jazz', '026.mp3');
+if ((!fs.existsSync(path.join(ROOT, 'assets', 'cards', 'bc1.png')) || !fs.existsSync(JAZZ_PROBE)) &&
     fs.existsSync(path.join(ROOT, 'unpack-assets.js')) &&
     fs.existsSync(path.join(ROOT, 'assets.zip'))) {
   try { require('./unpack-assets.js'); } catch (e) { console.error('unpack-assets:', e.message); }
@@ -26,7 +28,7 @@ var TYPES = {
   '.css': 'text/css; charset=utf-8', '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg',
   '.csv': 'text/csv; charset=utf-8', '.md': 'text/markdown; charset=utf-8',
-  '.ico': 'image/x-icon', '.woff2': 'font/woff2',
+  '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg',
   '.zip': 'application/zip', '.txt': 'text/plain; charset=utf-8',
   '.webmanifest': 'application/manifest+json; charset=utf-8'
 };
@@ -38,6 +40,27 @@ function code() {
   return s;
 }
 function token() { return crypto.randomBytes(18).toString('hex'); }
+function blankJazz() {
+  return { on: false, track: null, startedAt: 0, revision: 0, startedBy: null };
+}
+function validJazzTrack(id) {
+  return JAZZ_TRACKS.some(function (track) { return track.id === String(id); });
+}
+function normalizeJazz(value) {
+  var result = blankJazz();
+  if (!value || typeof value !== 'object') return result;
+  if (validJazzTrack(value.track)) result.track = String(value.track);
+  result.on = !!(value.on && result.track);
+  result.startedAt = Number(value.startedAt) || 0;
+  result.revision = Math.max(0, Number(value.revision) || 0);
+  result.startedBy = Number.isInteger(value.startedBy) ? value.startedBy : null;
+  return result;
+}
+function roomJazz(room) { return room.jazz || blankJazz(); }
+function chooseJazzTrack(requested) {
+  if (validJazzTrack(requested)) return String(requested);
+  return JAZZ_TRACKS[crypto.randomInt(JAZZ_TRACKS.length)].id;
+}
 function send(res, status, obj, type) {
   res.writeHead(status, {
     'Content-Type': type || 'application/json; charset=utf-8',
@@ -61,7 +84,7 @@ function publicRoom(room, seat) {
   v.takenSeats = Object.keys(room.tokens).map(Number);
   v.seatActive = room.seatActive || {};
   v.serverNow = Date.now();
-  return { state: v, version: room.version };
+  return { state: v, version: room.version, jazz: roomJazz(room) };
 }
 
 var saveTimer = null;
@@ -74,7 +97,7 @@ function persist() {
         var r = rooms[k];
         var s = JSON.parse(JSON.stringify(r.state));
         delete s.history;
-        out[k] = { state: s, tokens: r.tokens, version: r.version, names: r.names, cfg: r.cfg };
+        out[k] = { state: s, tokens: r.tokens, version: r.version, names: r.names, cfg: r.cfg, jazz: roomJazz(r) };
       });
       fs.writeFileSync(STORE, JSON.stringify(out));
     } catch (e) { console.error('persist:', e.message); }
@@ -94,6 +117,7 @@ function load() {
           version: r.version || 1,
           names: r.names || {},
           cfg: r.cfg || {},
+          jazz: normalizeJazz(r.jazz),
           seatActive: r.seatActive || {}
         };
       }
@@ -167,7 +191,7 @@ async function handleApi(req, res, url) {
     };
     var state = engine.newGame(cfg);
     var t = token();
-    var room = { code: c, state: state, tokens: { 0: t }, version: 1, names: { 0: data.name || 'Player 1' }, cfg: cfg, seatActive: { '0': Date.now() } };
+    var room = { code: c, state: state, tokens: { 0: t }, version: 1, names: { 0: data.name || 'Player 1' }, cfg: cfg, jazz: blankJazz(), seatActive: { '0': Date.now() } };
     engine.apply(state, { type: 'SET_NAME', pid: 0, name: data.name || 'Player 1' });
     rooms[c] = room;
     persist();
@@ -231,6 +255,20 @@ async function handleApi(req, res, url) {
   if (parts[3] === 'action' && req.method === 'POST') {
     if (Number(data.seat) !== seat) return json(res, 401, { error: 'Seat mismatch.' });
     var a = Object.assign({}, data.action || {});
+    if (a.type === 'JAZZ') {
+      var previousJazz = normalizeJazz(room.jazz);
+      var jazzOn = a.on !== false;
+      var jazzTrack = jazzOn ? chooseJazzTrack(a.track) : previousJazz.track;
+      room.jazz = {
+        on: jazzOn && !!jazzTrack,
+        track: jazzTrack,
+        startedAt: jazzOn ? Date.now() : previousJazz.startedAt,
+        revision: previousJazz.revision + 1,
+        startedBy: jazzOn ? seat : previousJazz.startedBy
+      };
+      changed(room);
+      return json(res, 200, publicRoom(room, seat));
+    }
     if (a.type === 'START' || a.type === 'RESET') {
       if (seat !== 0) return json(res, 403, { error: 'Only the host can do that.' });
       if (!allSeatsJoined(room)) {

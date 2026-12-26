@@ -28,7 +28,7 @@ def data_uri_raw(data, mime):
 def main():
     html = read("index.html")
     css = read("style.css")
-    js = {n: read(n) for n in ("cards_data.js", "engine.js", "app.js")}
+    js = {n: read(n) for n in ("cards_data.js", "engine.js", "tutor_review.js", "jazz_data.js", "app.js")}
 
     cards = {}
     folder = os.path.join(HERE, "assets", "cards")
@@ -58,11 +58,15 @@ def main():
                 .replace("assets/logo.png", logo))
     html = html.replace('<script src="cards_data.js"></script>', "<script>\n" + js["cards_data.js"] + "\n</script>")
     html = html.replace('<script src="engine.js"></script>', "<script>\n" + js["engine.js"] + "\n</script>\n" + patch)
+    html = html.replace('<script src="tutor_review.js"></script>', "<script>\n" + js["tutor_review.js"] + "\n</script>")
+    html = html.replace('<script src="jazz_data.js"></script>', "<script>\n" + js["jazz_data.js"] + "\n</script>")
     html = html.replace('<script src="app.js"></script>', "<script>\n" + js["app.js"] + "\n</script>")
 
     assert "<script src=" not in html, "external script left in standalone build"
     assert 'href="style.css"' not in html, "external stylesheet left in standalone build"
-    assert "assets/" not in html.replace("assets/cards/", ""), "external asset left in standalone build"
+    # Card artwork is embedded. Jazz is intentionally external: the 19 MP3s
+    # stay in assets/jazz (packed in assets.zip), not in this HTML file.
+    assert "assets/" not in html.replace("assets/cards/", "").replace("assets/jazz", ""), "unexpected external asset left in standalone build"
 
     with open(OUT, "w", encoding="utf-8") as f:
         f.write(html)

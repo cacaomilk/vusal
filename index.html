@@ -27,7 +27,7 @@
     <div class="topright">
       <button id="leaveMatch" class="quiet-btn leave-match" hidden title="Leave this match" aria-label="Leave match">LEAVE</button>
       <span id="modeBadge" class="badge">—</span>
-      <button id="jazzBtn" class="quiet-btn" title="Optional bossa nova">JAZZ</button>
+      <button id="jazzBtn" class="quiet-btn" title="Optional recording playlist" aria-pressed="false">JAZZ</button>
       <button id="invertBtn" class="quiet-btn" title="Invert black and white">INVERT</button>
     </div>
   </header>
@@ -37,13 +37,12 @@
     <section class="screen" id="screen-setup">
       <div class="menu-head">
         <h1 class="hero"><img class="hero-logo" src="assets/logo.png" alt="VUSAL"></h1>
-        <p class="sub">Very unfair snakes and ladders. A standalone game for 1–4 pawns.</p>
       </div>
 
       <div class="menu-grid">
         <div class="panel">
           <div class="panel-head"><span>01</span><h2>PASS &amp; PLAY</h2></div>
-          <p class="muted">One screen, one device. Private hands are hidden behind a pass-the-device screen. Works offline.</p>
+          <p class="muted">One device. Private hands. Works offline.</p>
           <label class="field">PLAYERS
             <div class="seg" id="localPlayers">
               <button data-n="2" class="on">2</button><button data-n="3">3</button><button data-n="4">4</button>
@@ -65,9 +64,8 @@
 
         <div class="panel">
           <div class="panel-head"><span>02</span><h2>ONLINE ROOM</h2></div>
-          <p class="muted">Each player on their own device. A room code and link keep the table together; hands are private per seat.</p>
-          <p class="muted lan-hint">On phones, same Wi‑Fi: run <b>npm start</b> on a computer, then open <b>http://&lt;computer-IP&gt;:3000</b> on each phone. No internet needed.</p>
-          <p class="muted lan-hint">Not in the same house? Put this server on the internet with a tunnel or a free Node host — see <b>DEPLOY.md</b> in the full-game ZIP. The Arena preview link is token-protected, so friends cannot open it directly.</p>
+          <p class="muted">Own devices. Private hands.</p>
+          <p class="muted lan-hint"><a href="DEPLOY.md">Hosting &amp; phone setup</a></p>
 
           <div id="onlineForms">
             <div class="subpanel">
@@ -76,7 +74,7 @@
               <label class="field">PLAYERS
                 <div class="seg" id="onlinePlayers"><button data-n="2">2</button><button data-n="3">3</button><button data-n="4" class="on">4</button></div>
               </label>
-              <p class="muted" style="font-size:10px;margin:-4px 0 10px">All selected seats must be filled before START GAME.</p>
+              <p class="muted" style="font-size:10px;margin:-4px 0 10px">Fill every seat before starting.</p>
               <label class="checkline"><input type="checkbox" id="onlineManual"> Manual dice</label>
               <button class="primary" id="createRoom">CREATE ROOM</button>
             </div>
@@ -111,7 +109,7 @@
 
         <div class="panel">
           <div class="panel-head"><span>03</span><h2>PRACTICE (BOTS)</h2></div>
-          <p class="muted">Choose bot practice or guided tutor practice. No privacy screens — everything is open.</p>
+          <p class="muted">Bots or guided tutor. No privacy screens.</p>
           <div class="seg practice-mode" id="practiceMode">
             <button data-mode="bots" class="on">BOTS</button><button data-mode="tutor">TUTOR</button>
           </div>
@@ -130,6 +128,8 @@
           </div>
         </div>
       </div>
+
+      <section class="win-scenario" id="winScenario" aria-live="polite"></section>
 
       <div class="download-row">
         <span>DOWNLOAD</span>
@@ -182,7 +182,7 @@
     <section class="screen" id="screen-cards">
       <div class="page-head">
         <h1>CARDS</h1>
-        <p class="sub">108 cards. 36 Good, 36 Bad, 36 Vertigo. Good uses light and cold colours, Bad dark and warm, Vertigo neutral.</p>
+        <p class="sub">108 cards · filter by type or search.</p>
       </div>
       <div class="filterbar">
         <div class="seg" id="cardFilter">
@@ -196,8 +196,15 @@
 
     <!-- ================= RULES ================= -->
     <section class="screen" id="screen-rules">
-      <div class="page-head"><h1>RULES</h1><p class="sub">The rulebook. No taglines.</p></div>
-      <div class="prose two-col">
+      <div class="page-head"><h1>RULES</h1><p class="sub">Essential rules</p></div>
+      <div class="rules-quick">
+        <p><strong>Win:</strong> tile 100, 3 → 7 → 13 on separate turns, or a winning card.</p>
+        <p><strong>Cards:</strong> draw on even tiles; keep your hand private.</p>
+        <p><strong>Point Nemo:</strong> turn-start dragback is two tiles; −9 loses.</p>
+      </div>
+      <details class="rules-details">
+        <summary>FULL RULEBOOK &amp; HOUSE INTERPRETATIONS</summary>
+        <div class="prose two-col">
         <div>
           <h2>The game</h2>
           <p>It is snakes and ladders, except worse. Or better, if you are a masochist. The game is called <strong>very unfair snakes and ladders</strong>, or <strong>vusal</strong>.</p>
@@ -242,17 +249,17 @@
           <p class="muted">They are not printed on the board. That was deliberate.</p>
 
           <h2>Point Nemo</h2>
-          <p>Tiles 0 down to −9 sit underneath tile 1. You cannot draw any cards there, but every roll moves you away from −9. Land on −9 and you lose. Roll an exact number back onto zero and you escape onto tile 1. Every time it is your turn in there — including on tile 0 — it drags you back one tile before you roll, so from 0 you go to −1 and a roll of 1 escapes through zero.</p>
+          <p>Tiles 0 down to −9 sit underneath tile 1. You cannot draw any cards there. At the start of every turn in Point Nemo — including on tile 0 — you are dragged back two tiles before rolling. Rolling itself moves you toward zero; landing on −9 loses. Roll an exact number back onto zero and you escape onto tile 1. From 0, the drag takes you to −2, so a roll of 2 escapes through zero.</p>
 
           <h2>Atmosphere</h2>
-          <p>Play some jazz. Or don't. Some bossa nova would be nice, though. There is a JAZZ button in the header; it is off by default.</p>
+          <p>Play some jazz. Or don't. The header JAZZ button is off by default and plays the supplied recordings. Pass &amp; play uses a shuffled 19-track playlist; online rooms share one track and do not advance automatically.</p>
 
           <h2>House interpretations in this build</h2>
           <ul class="tight">
             <li>Snakes and ladders apply once per landing — they do not chain (17 → 14 does not then climb 14 → 40).</li>
             <li>Reaching 100 normally needs an exact roll; an overshoot leaves you where you are. GC33 removes that requirement.</li>
             <li>The 3 → 7 → 13 sequence advances at most once per player turn: each tile must be landed on in a different turn. The final 13 is checked before its snake.</li>
-            <li>Overshooting zero in Point Nemo leaves you on 0. At the start of your next turn the drag takes you to −1, so a 1 escapes through zero.</li>
+            <li>Overshooting zero in Point Nemo leaves you on 0. At the start of your next turn the drag takes you back two tiles to −2, so a 2 escapes through zero.</li>
             <li>Bad cards play immediately on draw. Good cards stay in hand until played. Vertigo cards resolve immediately unless they are ongoing.</li>
             <li>A round advances each time the turn passes player 1, including when VC18 reverses direction.</li>
             <li>VC25's “no instant result” is treated as a global effect while the card is in hand.</li>
@@ -267,6 +274,7 @@
           <p>On phones, same Wi‑Fi: run <b>npm start</b> on a computer and open <b>http://&lt;computer-IP&gt;:3000</b> on each phone. No internet needed. If players are in different houses, use a tunnel or deploy the server to a public HTTPS URL, then share the game link; <b>DEPLOY.md</b> in the full-game ZIP has the steps. One phone on its own can play pass &amp; play from the standalone HTML file, but online rooms need the server.</p>
         </div>
       </div>
+      </details>
     </section>
   </main>
 
@@ -277,6 +285,8 @@
 </div>
 <script src="cards_data.js"></script>
 <script src="engine.js"></script>
+<script src="tutor_review.js"></script>
+<script src="jazz_data.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

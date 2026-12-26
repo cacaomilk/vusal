@@ -134,7 +134,7 @@
       version: 1,
       cfg: { players: n, exactFinish: cfg.exactFinish !== false, sequenceWin: cfg.sequenceWin !== false,
              manualDice: !!cfg.manualDice, showMarkers: !!cfg.showMarkers, online: !!cfg.online,
-             practiceBot: !!cfg.practiceBot },
+             practiceBot: !!cfg.practiceBot, tutorMode: !!cfg.tutorMode },
       phase: 'lobby', gameover: false, winner: null, endReason: '',
       players: players,
       turnIndex: 0, direction: 1, turnCount: 0, round: 1,
@@ -1678,9 +1678,9 @@
       return;
     }
     // Point Nemo includes tile 0: at the start of a turn there, the drag takes
-    // the player to −1 before the roll is applied.
+    // the player back two tiles before the roll is applied.
     if (p.tile <= 0) {
-      setRawTile(state, p.i, p.tile - 1);
+      setRawTile(state, p.i, p.tile - 2);
       log(state, 'Point Nemo drags ' + nameOf(state, p.i) + ' back to tile ' + (p.tile < 0 ? '−' + Math.abs(p.tile) : p.tile) + '.');
       if (p.tile <= -9) { lose(state, p.i, 'landed on tile −9', false); return; }
     }
@@ -1691,7 +1691,7 @@
         milestone(state, 'nemo_out', { n: eo, pid: p.i });
         setTile(state, p.i, 1, { landing: true });
       }
-      else if (t > 0) { setRawTile(state, p.i, 0); log(state, 'Overshot zero — you land on 0 and need a 1 to escape.'); }
+      else if (t > 0) { setRawTile(state, p.i, 0); log(state, 'Overshot zero — you land on 0; the next turn-start drag takes you to −2, so roll 2 to escape.'); }
       else setRawTile(state, p.i, t);
       return;
     }
@@ -2335,6 +2335,7 @@
 
     delete s.deck; delete s.discard; delete s.history; delete s.queue; delete s.curses; delete s.flags; delete s.watchers;
     delete s.nextUid; delete s.lastCard0; delete s.banners; delete s.milestones; delete s.nextLogN; delete s.lastTurnLogN;
+    delete s.tutorReviewGameId;
     return s;
   }
 

@@ -1,7 +1,9 @@
 # Permanent host, phone only — no laptop
 
 This pack has **four files** and no dependencies. The game, all 108 card images,
-the rules engine and the online-room server are embedded in `server.js`.
+the rules engine and the online-room server are embedded in `server.js`. The 19
+JAZZ recordings are intentionally external: to enable JAZZ, also place the
+unpacked `assets/jazz/` folder beside `server.js` on the hosting service.
 
 You do need two free accounts, both created in a phone browser:
 
@@ -34,7 +36,9 @@ upload button is missing, turn on **Request Desktop Site** / **Desktop site**.
 1. Sign in at `github.com` and create a **New repository** named `vusal`.
    Public or private is fine. Leave the branch as `main`.
 2. Open the repository, tap **Add file → Upload files**.
-3. Choose the four files from the unzipped `VUSAL-cloud` folder.
+3. Choose the four files from the unzipped `VUSAL-cloud` folder. If you want
+   JAZZ, upload the `assets/jazz/` folder as well (each MP3 is below GitHub's
+   25 MiB per-file limit).
 4. Tap **Commit changes**.
 
 Nothing is installed on your phone and no terminal is needed.
