@@ -72,7 +72,8 @@ These labels and templates belong to the optional game-over review, not to pass-
 - The bounded three-player simulation uses normal engine actions, favors elimination-driven choices, and drains prompts, reveals, and banners. Only completed last-player-standing games are used; incomplete, no-winner, and ordinary-win games are retried. If no bounded attempt succeeds, the scenario is omitted rather than invented.
 - Zero-turn winners are described as "never taking your turn"; other headlines use actual roll and elimination details.
 - "How?" is an openable details tab containing natural, conditional explanations derived from the confirmed simulated eliminations and card reasons, with numeric log footnotes removed. Menu scenarios do not include log citations. End-screen story citations remain intact.
-- The BC11-only three-player template is: "BC11 eliminates two players at once when drawn. Assuming you're in a three-player game, you would win if whoever drew the card chooses not to eliminate you." Other scenarios use the same natural style, followed by the actual simulated outcome where useful. Zero-turn or zero-roll details are retained when applicable.
+- Apart from the BC11 example below, the disclosure uses “If [the other players’ conditions and any applicable turn/roll detail], you’d be the last player standing, so you’d win!” The simulation supplies background evidence only; no simulation label appears in the disclosure, and the explanation does not repeat the headline.
+- The BC11-only three-player template is: "BC11 eliminates two players at once when drawn. Assuming you're in a three-player game, you would win if whoever drew the card chooses not to eliminate you." Zero-turn or zero-roll details are retained inside the conditional when applicable.
 
 
 ## 2. New leave and room-ending copy

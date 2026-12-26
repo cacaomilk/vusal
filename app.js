@@ -98,51 +98,52 @@
     var name = player ? player.name : 'A player';
     var reason = stripLogCitations(milestone.reason || 'was eliminated');
     if (/^chosen by /i.test(reason)) {
-      return name + ' was chosen by ' + reason.replace(/^chosen by /i, '') + ' to lose with them';
+      return name + ' is chosen by ' + reason.replace(/^chosen by /i, '') + ' to lose with them';
     }
     if (/^(bc|gc|vc)[0-9]+$/i.test(reason)) {
-      return name + ' was eliminated by ' + reason.toUpperCase();
+      return name + ' is eliminated by ' + reason.toUpperCase();
     }
-    return name + ' ' + reason;
+    if (/^was eliminated$/i.test(reason)) return name + ' is eliminated';
+    return name + ' is out — ' + reason;
   }
 
-  function simulatedOutcome(state, elims, stats) {
-    var winner = state.players[state.winner];
-    if (!winner || !elims.length) return '';
-    var lead = 'In this simulated game, ';
-    if ((stats.turns[state.winner] || 0) === 0) lead += winner.name + ' never took a turn; ';
-    else if ((stats.rolls[state.winner] || 0) === 0) lead += winner.name + ' never rolled a die; ';
-    return lead + naturalList(elims.map(function (m) { return describeElimination(state, m); })) +
-      ', leaving ' + winner.name + ' as the last remaining player.';
+  function eliminationCondition(state, milestone) {
+    var player = state.players[milestone.pid];
+    var name = player ? player.name : 'A player';
+    var reason = stripLogCitations(milestone.reason || 'was eliminated');
+    if (/^failed a card-type prediction$/i.test(reason)) return name + ' fails a card-type prediction';
+    if (/^failed a table call$/i.test(reason)) return name + ' fails a table call';
+    if (/^drew the same card type twice in a row while holding bc7$/i.test(reason)) {
+      return name + ' draws the same card type twice in a row while holding BC7';
+    }
+    if (/^could not discard good cards \(bc22\)$/i.test(reason)) return name + ' could not discard Good cards (BC22)';
+    if (/^landed on tile −9$/i.test(reason)) return name + ' lands on tile −9';
+    if (/^bc11$/i.test(reason)) return name + ' is eliminated by BC11';
+    if (/^bc30 — you lose\.?$/i.test(reason)) return name + ' loses to BC30';
+    if (/^removed by the table$/i.test(reason)) return name + ' is removed by the table';
+    if (/^left the match$/i.test(reason)) return name + ' leaves the match';
+    return describeElimination(state, milestone);
+  }
+
+  function eliminationConditions(state, elims) {
+    return elims.map(function (m) { return eliminationCondition(state, m); });
   }
 
   function naturalScenarioExplanation(state, elims, stats, phrase, prefix, bc11Only) {
     var winner = state.players[state.winner];
     var turns = stats.turns[state.winner] || 0;
     var rolls = stats.rolls[state.winner] || 0;
-    if (bc11Only && elims.length === 2 && state.players.length === 3) {
+    if (bc11Only && elims.length === 2 && state.players.length === 3 && turns > 0 && rolls > 0) {
       return (prefix || '') + "BC11 eliminates two players at once when drawn. Assuming you're in a three-player game, you would win if whoever drew the card chooses not to eliminate you.";
     }
-    var outcome = simulatedOutcome(state, elims, stats);
-    if (!outcome || !winner) return '';
-    var opening;
-    if (turns === 0) {
-      opening = 'You could win without taking a turn if the other players were eliminated before you acted. ';
-    } else if (rolls === 0) {
-      opening = 'You could win without rolling a die if the other players were eliminated before you rolled. ';
-    } else if (phrase === 'outlasting everyone else’s bad luck.') {
-      opening = 'You could win by outlasting the other players’ bad luck. ';
-    } else if (phrase.indexOf('winning after just ') === 0) {
-      opening = 'You could win after only ' + rolls + ' roll' + (rolls === 1 ? '' : 's') +
-        ' if the other players were eliminated first. ';
-    } else if (phrase.indexOf('letting ') === 0) {
-      var card = phrase.match(/^letting ((?:bc|gc|vc)[0-9]+) clear the table\.$/i);
-      opening = 'You could win if ' + (card ? card[1].toUpperCase() : 'the cards') +
-        ' cleared the table for you. ';
-    } else {
-      opening = 'You could win if the other players were eliminated first. ';
+    var conditions = eliminationConditions(state, elims);
+    if (!winner || !conditions.length) return '';
+    if (turns === 0) conditions.unshift('you never take a turn');
+    else if (rolls === 0) conditions.unshift('you never roll a die');
+    else if (phrase.indexOf('winning after just ') === 0) {
+      conditions.unshift('you only roll ' + (rolls === 1 ? 'once' : rolls === 2 ? 'twice' : rolls + ' times'));
     }
-    return opening + outcome;
+    return 'If ' + naturalList(conditions) + ', you’d be the last player standing, so you’d win!';
   }
 
   function scenarioFromSimulation(state, stats) {
@@ -154,20 +155,17 @@
     try { story = E.buildWinStory(state); } catch (e) { return null; }
     if (!story || !story.parts || !story.parts.length) return null;
 
-    var winner = state.players[state.winner];
     var rolls = stats.rolls[state.winner] || 0;
     var turns = stats.turns[state.winner] || 0;
     var elims = (state.milestones || []).filter(function (m) { return m.type === 'elim'; });
     var bc11Only = elims.length > 0 && elims.every(function (m) {
       return /bc11|chosen by bc11/i.test(m.reason || '');
     });
-    var phrase, prefix = '';
+    var phrase;
     if (turns === 0) {
       phrase = 'never taking your turn';
-      prefix = winner.name + ' never took a turn. ';
     } else if (rolls === 0) {
       phrase = 'never rolling a die';
-      prefix = winner.name + ' never rolled a die. ';
     } else if (bc11Only) {
       phrase = 'letting BC11 clear the table';
     } else {
@@ -183,17 +181,12 @@
         phrase = 'letting the cards clear the table';
       } else if (rolls <= 2 && elims.length) {
         phrase = 'winning after just ' + rolls + ' roll' + (rolls === 1 ? '' : 's');
-        prefix = winner.name + ' rolled ' + rolls + ' time' + (rolls === 1 ? '' : 's') + '. ';
       } else {
         return null;
       }
     }
-    var explanation = naturalScenarioExplanation(state, elims, stats, phrase + '.', prefix, bc11Only);
-    if (!explanation) {
-      var summary = stripLogCitations(story.summary || story.parts.map(function (p) { return p.text; }).join(' '));
-      if (!summary) return null;
-      explanation = 'Simulated game: ' + prefix + summary;
-    }
+    var explanation = naturalScenarioExplanation(state, elims, stats, phrase + '.', '', bc11Only);
+    if (!explanation) return null;
     return { phrase: phrase + '.', explanation: explanation };
   }
 
