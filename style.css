@@ -111,6 +111,10 @@ main{max-width:1440px;margin:0 auto;padding:26px 22px 60px}
 .download-row span{font-size:10px;font-weight:800;letter-spacing:.16em;color:var(--mute);margin-right:6px}
 .download-row a{text-decoration:none;display:inline-block}
 .menu-foot{display:flex;justify-content:space-between;gap:20px;margin-top:10px;padding-top:14px;border-top:1px solid var(--line2);font-size:11px;letter-spacing:.12em;color:var(--mute);flex-wrap:wrap}
+.win-scenario{margin:18px 0 0;padding:13px 15px;border:1px solid var(--line2);background:var(--soft)}
+.win-scenario .kicker{margin-bottom:5px}
+.win-scenario p{margin:0;font-size:13px;line-height:1.45}
+.scenario-note{display:block;margin-top:5px;font:700 9px/1.4 monospace;letter-spacing:.08em;color:var(--mute)}
 
 /* ---------- game layout ---------- */
 .game-layout{display:grid;grid-template-columns:minmax(0,1fr) 356px;gap:24px;align-items:start}
@@ -198,6 +202,11 @@ body.light .prow.IDLE .pname::after{color:#9a6b00}
 .narrow{max-width:720px}
 .prose h2:first-child{margin-top:0}
 .prose p{font-size:13.5px}
+.rules-quick{display:grid;gap:7px;margin:0 0 16px;padding:13px 15px;border:1px solid var(--line2);background:var(--soft);max-width:1100px}
+.rules-quick p{margin:0;font-size:13px;line-height:1.45}
+.rules-details{margin-top:10px}
+.rules-details summary{cursor:pointer;padding:10px 0;font:800 11px/1.4 monospace;letter-spacing:.1em}
+.rules-details[open] summary{margin-bottom:14px}
 .rules-table{border-collapse:collapse;margin:0 0 14px;font:700 13px/1 monospace}
 .rules-table td{border:1px solid var(--line2);padding:6px 16px;text-align:center}
 .filterbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:20px}

@@ -29,8 +29,8 @@
 
   // Tutor copy lives here so it can be rewritten without touching game logic.
   var TUTOR_DIALOGUE = {
-    botSetup: 'Play against computer-controlled opponents. You can ask for hints only in tutor mode.',
-    tutorSetup: 'Learn with a bot opponent and contextual hints. You play seat 1; Tutor Bot takes the other seat.',
+    botSetup: 'Computer opponents.',
+    tutorSetup: 'You vs Tutor Bot · hints and lessons.',
     humanRoll: 'Your turn. You are on tile {tile}. Roll the die to move forward.',
     humanEnd: 'Your roll was {roll}. You can play an eligible card from your hand or end your turn.',
     botTurn: '{name} is taking their turn. Watch the pawn and the card log; I will explain the result.',
@@ -60,6 +60,27 @@
     leaveError: 'Could not leave the match. Check your connection and try again.'
   };
   var TUTOR_LESSONS = ['lesson1', 'lesson2', 'lesson3', 'lesson4', 'lesson5', 'lesson6'];
+  var WIN_SCENARIO_PATHS = [
+    'reach tile 100', 'complete 3 → 7 → 13 on separate turns', 'win with GC10',
+    'win with VC34 + VC35', 'win by elimination', 'reach tile 100 with GC33'
+  ];
+  var WIN_SCENARIO_QUIRKS = [
+    'after a suspicious weather forecast', 'while the table argues about Wordle',
+    'after one extremely questionable compliment', 'with jazz playing at full volume',
+    'after Point Nemo drags everyone back two tiles', 'while your hand is still face down',
+    'after BC25 sends everyone to tile 1', 'with no further questions asked',
+    'after a snake at 13 tries to ruin the sequence', 'while Tutor Bot is looking for its cards',
+    'after a fun fact is ruled an instant result', 'with the deck reshuffled for dramatic effect'
+  ];
+  function renderWinningScenario() {
+    var el = $('#winScenario');
+    if (!el) return;
+    var path = WIN_SCENARIO_PATHS[Math.floor(Math.random() * WIN_SCENARIO_PATHS.length)];
+    var quirk = WIN_SCENARIO_QUIRKS[Math.floor(Math.random() * WIN_SCENARIO_QUIRKS.length)];
+    el.innerHTML = '<div class="kicker">Technically, you could win by...</div>' +
+      '<p>' + esc(path + ' ' + quirk + '.') + '</p>' +
+      '<span class="scenario-note">Random, not rules advice.</span>';
+  }
   function tutorSay(key, vars) {
     var text = TUTOR_DIALOGUE[key] || TUTOR_DIALOGUE.noHint;
     Object.keys(vars || {}).forEach(function (name) {
@@ -419,6 +440,7 @@
     try { saved = localStorage.getItem('vusal.local'); } catch (e) {}
     $('#resumeLocal').hidden = !saved;
     renderPracticeMode();
+    renderWinningScenario();
     if (ui.mode === 'online') renderRoomCard();
   }
   function selectedPlayers(sel) {

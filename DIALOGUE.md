@@ -8,8 +8,8 @@ This file is an editing inventory for the runtime interface, rules engine, onlin
 
 These are the editable `TUTOR_DIALOGUE` values. The tutor uses them for setup help, contextual hints, explanations, lessons, and leave feedback.
 
-- **botSetup** (`app.js:30`) — "Play against computer-controlled opponents. You can ask for hints only in tutor mode."
-- **tutorSetup** (`app.js:31`) — "Learn with a bot opponent and contextual hints. You play seat 1; Tutor Bot takes the other seat."
+- **botSetup** (`app.js`) — "Computer opponents."
+- **tutorSetup** (`app.js`) — "You vs Tutor Bot · hints and lessons."
 - **humanRoll** (`app.js:32`) — "Your turn. You are on tile {tile}. Roll the die to move forward."
 - **humanEnd** (`app.js:33`) — "Your roll was {roll}. You can play an eligible card from your hand or end your turn."
 - **botTurn** (`app.js:34`) — "{name} is taking their turn. Watch the pawn and the card log; I will explain the result."
@@ -51,6 +51,15 @@ These labels and templates belong to the optional game-over review, not to pass-
 - Privacy note: "Saved only in this browser. No hands, deck contents, undo snapshots, or online data are included."
 - Review titles: **Exact-finish awareness**, **Board-risk review**, **Point Nemo recovery**, **Sequence planning**, **Card-decision review**, **Decision review**, and **Strength to reinforce**.
 - Review templates use neutral language: exact-finish and board events are “review situations,” not certain mistakes; prompt alternatives are not guaranteed to win. Habit templates report the number of comparable games and recommend the existing rule/lesson focus.
+
+### Menu and rules copy
+
+- Menu: "One device. Private hands. Works offline.", "Own devices. Private hands.", "Hosting & phone setup", "Fill every seat before starting.", and "Bots or guided tutor. No privacy screens."
+- Cards: "108 cards · filter by type or search."
+- Rules: "Essential rules", "Win: tile 100, 3 → 7 → 13 on separate turns, or a winning card.", "Cards: draw on even tiles; keep your hand private.", "Point Nemo: turn-start dragback is two tiles; −9 loses.", and "FULL RULEBOOK & HOUSE INTERPRETATIONS".
+- Random scenario heading: "Technically, you could win by..." with the note "Random, not rules advice."
+- Random winning paths: reach tile 100; complete 3 → 7 → 13 on separate turns; win with GC10; win with VC34 + VC35; win by elimination; reach tile 100 with GC33.
+- Random circumstances: suspicious weather forecast; table arguing about Wordle; questionable compliment; jazz at full volume; Point Nemo dragback; hand still face down; BC25 sending everyone to tile 1; no further questions; snake at 13; Tutor Bot looking for its cards; fun fact ruled an instant result; dramatic deck reshuffle.
 
 
 ## 2. New leave and room-ending copy

@@ -126,6 +126,10 @@ main{max-width:1440px;margin:0 auto;padding:26px 22px 60px}
 .download-row span{font-size:10px;font-weight:800;letter-spacing:.16em;color:var(--mute);margin-right:6px}
 .download-row a{text-decoration:none;display:inline-block}
 .menu-foot{display:flex;justify-content:space-between;gap:20px;margin-top:10px;padding-top:14px;border-top:1px solid var(--line2);font-size:11px;letter-spacing:.12em;color:var(--mute);flex-wrap:wrap}
+.win-scenario{margin:18px 0 0;padding:13px 15px;border:1px solid var(--line2);background:var(--soft)}
+.win-scenario .kicker{margin-bottom:5px}
+.win-scenario p{margin:0;font-size:13px;line-height:1.45}
+.scenario-note{display:block;margin-top:5px;font:700 9px/1.4 monospace;letter-spacing:.08em;color:var(--mute)}
 
 /* ---------- game layout ---------- */
 .game-layout{display:grid;grid-template-columns:minmax(0,1fr) 356px;gap:24px;align-items:start}
@@ -213,6 +217,11 @@ body.light .prow.IDLE .pname::after{color:#9a6b00}
 .narrow{max-width:720px}
 .prose h2:first-child{margin-top:0}
 .prose p{font-size:13.5px}
+.rules-quick{display:grid;gap:7px;margin:0 0 16px;padding:13px 15px;border:1px solid var(--line2);background:var(--soft);max-width:1100px}
+.rules-quick p{margin:0;font-size:13px;line-height:1.45}
+.rules-details{margin-top:10px}
+.rules-details summary{cursor:pointer;padding:10px 0;font:800 11px/1.4 monospace;letter-spacing:.1em}
+.rules-details[open] summary{margin-bottom:14px}
 .rules-table{border-collapse:collapse;margin:0 0 14px;font:700 13px/1 monospace}
 .rules-table td{border:1px solid var(--line2);padding:6px 16px;text-align:center}
 .filterbar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:20px}
@@ -455,13 +464,12 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
     <section class="screen" id="screen-setup">
       <div class="menu-head">
         <h1 class="hero"><img class="hero-logo" src="data:image/png;base64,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" alt="VUSAL"></h1>
-        <p class="sub">Very unfair snakes and ladders. A standalone game for 1–4 pawns.</p>
       </div>
 
       <div class="menu-grid">
         <div class="panel">
           <div class="panel-head"><span>01</span><h2>PASS &amp; PLAY</h2></div>
-          <p class="muted">One screen, one device. Private hands are hidden behind a pass-the-device screen. Works offline.</p>
+          <p class="muted">One device. Private hands. Works offline.</p>
           <label class="field">PLAYERS
             <div class="seg" id="localPlayers">
               <button data-n="2" class="on">2</button><button data-n="3">3</button><button data-n="4">4</button>
@@ -483,9 +491,8 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
 
         <div class="panel">
           <div class="panel-head"><span>02</span><h2>ONLINE ROOM</h2></div>
-          <p class="muted">Each player on their own device. A room code and link keep the table together; hands are private per seat.</p>
-          <p class="muted lan-hint">On phones, same Wi‑Fi: run <b>npm start</b> on a computer, then open <b>http://&lt;computer-IP&gt;:3000</b> on each phone. No internet needed.</p>
-          <p class="muted lan-hint">Not in the same house? Put this server on the internet with a tunnel or a free Node host — see <b>DEPLOY.md</b> in the full-game ZIP. The Arena preview link is token-protected, so friends cannot open it directly.</p>
+          <p class="muted">Own devices. Private hands.</p>
+          <p class="muted lan-hint"><a href="DEPLOY.md">Hosting &amp; phone setup</a></p>
 
           <div id="onlineForms">
             <div class="subpanel">
@@ -494,7 +501,7 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
               <label class="field">PLAYERS
                 <div class="seg" id="onlinePlayers"><button data-n="2">2</button><button data-n="3">3</button><button data-n="4" class="on">4</button></div>
               </label>
-              <p class="muted" style="font-size:10px;margin:-4px 0 10px">All selected seats must be filled before START GAME.</p>
+              <p class="muted" style="font-size:10px;margin:-4px 0 10px">Fill every seat before starting.</p>
               <label class="checkline"><input type="checkbox" id="onlineManual"> Manual dice</label>
               <button class="primary" id="createRoom">CREATE ROOM</button>
             </div>
@@ -529,7 +536,7 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
 
         <div class="panel">
           <div class="panel-head"><span>03</span><h2>PRACTICE (BOTS)</h2></div>
-          <p class="muted">Choose bot practice or guided tutor practice. No privacy screens — everything is open.</p>
+          <p class="muted">Bots or guided tutor. No privacy screens.</p>
           <div class="seg practice-mode" id="practiceMode">
             <button data-mode="bots" class="on">BOTS</button><button data-mode="tutor">TUTOR</button>
           </div>
@@ -548,6 +555,8 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
           </div>
         </div>
       </div>
+
+      <section class="win-scenario" id="winScenario" aria-live="polite"></section>
 
       <div class="download-row">
         <span>DOWNLOAD</span>
@@ -600,7 +609,7 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
     <section class="screen" id="screen-cards">
       <div class="page-head">
         <h1>CARDS</h1>
-        <p class="sub">108 cards. 36 Good, 36 Bad, 36 Vertigo. Good uses light and cold colours, Bad dark and warm, Vertigo neutral.</p>
+        <p class="sub">108 cards · filter by type or search.</p>
       </div>
       <div class="filterbar">
         <div class="seg" id="cardFilter">
@@ -614,8 +623,15 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
 
     <!-- ================= RULES ================= -->
     <section class="screen" id="screen-rules">
-      <div class="page-head"><h1>RULES</h1><p class="sub">The rulebook. No taglines.</p></div>
-      <div class="prose two-col">
+      <div class="page-head"><h1>RULES</h1><p class="sub">Essential rules</p></div>
+      <div class="rules-quick">
+        <p><strong>Win:</strong> tile 100, 3 → 7 → 13 on separate turns, or a winning card.</p>
+        <p><strong>Cards:</strong> draw on even tiles; keep your hand private.</p>
+        <p><strong>Point Nemo:</strong> turn-start dragback is two tiles; −9 loses.</p>
+      </div>
+      <details class="rules-details">
+        <summary>FULL RULEBOOK &amp; HOUSE INTERPRETATIONS</summary>
+        <div class="prose two-col">
         <div>
           <h2>The game</h2>
           <p>It is snakes and ladders, except worse. Or better, if you are a masochist. The game is called <strong>very unfair snakes and ladders</strong>, or <strong>vusal</strong>.</p>
@@ -685,6 +701,7 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
           <p>On phones, same Wi‑Fi: run <b>npm start</b> on a computer and open <b>http://&lt;computer-IP&gt;:3000</b> on each phone. No internet needed. If players are in different houses, use a tunnel or deploy the server to a public HTTPS URL, then share the game link; <b>DEPLOY.md</b> in the full-game ZIP has the steps. One phone on its own can play pass &amp; play from the standalone HTML file, but online rooms need the server.</p>
         </div>
       </div>
+      </details>
     </section>
   </main>
 
@@ -4320,8 +4337,8 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
 
   // Tutor copy lives here so it can be rewritten without touching game logic.
   var TUTOR_DIALOGUE = {
-    botSetup: 'Play against computer-controlled opponents. You can ask for hints only in tutor mode.',
-    tutorSetup: 'Learn with a bot opponent and contextual hints. You play seat 1; Tutor Bot takes the other seat.',
+    botSetup: 'Computer opponents.',
+    tutorSetup: 'You vs Tutor Bot · hints and lessons.',
     humanRoll: 'Your turn. You are on tile {tile}. Roll the die to move forward.',
     humanEnd: 'Your roll was {roll}. You can play an eligible card from your hand or end your turn.',
     botTurn: '{name} is taking their turn. Watch the pawn and the card log; I will explain the result.',
@@ -4351,6 +4368,27 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
     leaveError: 'Could not leave the match. Check your connection and try again.'
   };
   var TUTOR_LESSONS = ['lesson1', 'lesson2', 'lesson3', 'lesson4', 'lesson5', 'lesson6'];
+  var WIN_SCENARIO_PATHS = [
+    'reach tile 100', 'complete 3 → 7 → 13 on separate turns', 'win with GC10',
+    'win with VC34 + VC35', 'win by elimination', 'reach tile 100 with GC33'
+  ];
+  var WIN_SCENARIO_QUIRKS = [
+    'after a suspicious weather forecast', 'while the table argues about Wordle',
+    'after one extremely questionable compliment', 'with jazz playing at full volume',
+    'after Point Nemo drags everyone back two tiles', 'while your hand is still face down',
+    'after BC25 sends everyone to tile 1', 'with no further questions asked',
+    'after a snake at 13 tries to ruin the sequence', 'while Tutor Bot is looking for its cards',
+    'after a fun fact is ruled an instant result', 'with the deck reshuffled for dramatic effect'
+  ];
+  function renderWinningScenario() {
+    var el = $('#winScenario');
+    if (!el) return;
+    var path = WIN_SCENARIO_PATHS[Math.floor(Math.random() * WIN_SCENARIO_PATHS.length)];
+    var quirk = WIN_SCENARIO_QUIRKS[Math.floor(Math.random() * WIN_SCENARIO_QUIRKS.length)];
+    el.innerHTML = '<div class="kicker">Technically, you could win by...</div>' +
+      '<p>' + esc(path + ' ' + quirk + '.') + '</p>' +
+      '<span class="scenario-note">Random, not rules advice.</span>';
+  }
   function tutorSay(key, vars) {
     var text = TUTOR_DIALOGUE[key] || TUTOR_DIALOGUE.noHint;
     Object.keys(vars || {}).forEach(function (name) {
@@ -4710,6 +4748,7 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
     try { saved = localStorage.getItem('vusal.local'); } catch (e) {}
     $('#resumeLocal').hidden = !saved;
     renderPracticeMode();
+    renderWinningScenario();
     if (ui.mode === 'online') renderRoomCard();
   }
   function selectedPlayers(sel) {

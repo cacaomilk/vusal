@@ -89,7 +89,7 @@ Example review language (illustrative only):
 
 ## Privacy and online scope
 
-Start with local, non-pass-and-play tutor practice only. Pass-and-play games do not receive tutor analysis or review archives. Online rooms contain private hands and server-side state; a review API must not expose another seat's hand, deck, or unresolved private prompt. Online review and cross-player archives should be a later, separately approved phase.
+Start with local, non-pass-and-play tutor practice only. Pass-and-play games do not receive tutor analysis or review archives. Online review is a separate later phase restricted to **tutor-enabled games with explicit user opt-in**; that opt-in is the consent boundary for this phase. Online rooms still contain private hands and server-side state; a review API must not expose another seat's hand, deck, or unresolved private prompt. Individual online review should come before any cross-player archive or habit aggregation, which needs a separate privacy and retention design.
 
 ## Prototype acceptance checks
 
