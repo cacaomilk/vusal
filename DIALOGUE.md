@@ -57,10 +57,10 @@ These labels and templates belong to the optional game-over review, not to pass-
 - Menu: "One device. Private hands. Works offline.", "Own devices. Private hands.", "Hosting & phone setup", "Fill every seat before starting.", and "Bots or guided tutor. No privacy screens."
 - Cards: "108 cards · filter by type or search."
 - Rules: "Essential rules", "Win: tile 100, 3 → 7 → 13 on separate turns, or a winning card.", "Cards: draw on even tiles; keep your hand private.", "Point Nemo: turn-start dragback is two tiles; −9 loses.", and "FULL RULEBOOK & HOUSE INTERPRETATIONS".
-- Simulated scenario heading: "Technically you can win by..." followed by a grammatical phrase derived from an isolated, bounded simulated game.
-- The simulation uses the engine's normal actions and drains prompts, reveals, and banners. Only a completed game with a winner is used; incomplete and no-winner games are retried rather than presented as wins. If no bounded attempt succeeds, the scenario is omitted rather than invented.
-- The win phrase comes from the same `buildWinStory()` explanation used by the end screen, converted to a grammatical continuation after the lead-in. No arbitrary winning-path/random-circumstance pairing is used.
-- Closing note: "Take that how you will."
+- Bizarre simulated scenario heading: "Technically, you could win by..." followed by a succinct phrase derived from an elimination-driven simulated game. Ordinary tile-100, sequence, and instant-card wins are excluded.
+- The bounded three-player simulation uses normal engine actions, favors elimination-driven choices, and drains prompts, reveals, and banners. Only completed last-player-standing games are used; incomplete, no-winner, and ordinary-win games are retried. If no bounded attempt succeeds, the scenario is omitted rather than invented.
+- Zero-turn winners are described as "never taking your turn"; other headlines use actual roll and elimination details.
+- "How?" is an openable details tab containing the simulated `buildWinStory()` explanation with numeric log footnotes removed. Menu scenarios do not include log citations.
 
 
 ## 2. New leave and room-ending copy

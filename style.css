@@ -114,7 +114,9 @@ main{max-width:1440px;margin:0 auto;padding:26px 22px 60px}
 .win-scenario{margin:18px 0 0;padding:13px 15px;border:1px solid var(--line2);background:var(--soft)}
 .win-scenario .kicker{margin-bottom:5px}
 .win-scenario p{margin:0;font-size:13px;line-height:1.45}
-.scenario-note{display:block;margin-top:5px;font:700 9px/1.4 monospace;letter-spacing:.08em;color:var(--mute)}
+.scenario-how{margin-top:10px;padding-top:8px;border-top:1px solid var(--line2)}
+.scenario-how summary{cursor:pointer;font:800 10px/1.4 monospace;letter-spacing:.08em}
+.scenario-how p{margin-top:8px;font-size:12px;color:var(--mute)}
 
 /* ---------- game layout ---------- */
 .game-layout{display:grid;grid-template-columns:minmax(0,1fr) 356px;gap:24px;align-items:start}
