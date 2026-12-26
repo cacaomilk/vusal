@@ -151,7 +151,6 @@
       this.root.innerHTML = '';
       this.root.classList.remove('active');
     }
-    if (this.document && this.document.body && this.document.body.classList) this.document.body.classList.remove('tutor-dialogue-open');
     this.onFocus(null);
   };
 
@@ -183,7 +182,6 @@
       return this;
     }
     this.ensureAudio();
-    if (this.document && this.document.body && this.document.body.classList) this.document.body.classList.add('tutor-dialogue-open');
     this.root.hidden = false;
     this.root.classList.add('active');
     this.showCurrent();
@@ -253,8 +251,8 @@
     // Onboarding is a sequential panel in the setup screen, never a modal.
     // Keeping one text node and one set of controls avoids overlapping portraits,
     // illustrations, spotlight layers, and board-covering speech.
-    this.root.innerHTML = '<section class="tutor-intro-card" role="dialog" aria-modal="false" aria-label="Tutor Bot introduction" tabindex="-1">' +
-      '<div class="tutor-dialogue-speaker"><span class="tutor-bot-mark">TB</span><div><b>TUTOR BOT</b><small>BLEEPED INTRODUCTION</small></div>' +
+    this.root.innerHTML = '<section class="tutor-intro-card" role="region" aria-label="Tutor Bot introduction">' +
+      '<div class="tutor-dialogue-speaker"><span class="tutor-bot-mark">TB</span><div class="tutor-dialogue-identity"><b>TUTOR BOT</b><small>BLEEPED INTRODUCTION</small></div>' +
       '<button type="button" class="tutor-dialogue-sound" data-dialogue-sound aria-pressed="' + (this.soundEnabled ? 'true' : 'false') + '">' + sound + '</button></div>' +
       '<p class="tutor-dialogue-text" aria-live="polite"></p>' +
       '<div class="tutor-dialogue-options" hidden></div>' +
@@ -302,7 +300,10 @@
   };
 
   Controller.prototype.focusControl = function () {
-    if (!this.root || !this.current) return;
+    if (!this.root || !this.current || !this.document) return;
+    // Do not steal focus from the setup controls or scroll the page when a
+    // new line appears. Keyboard users can Tab into the non-modal panel.
+    if (!this.root.contains(this.document.activeElement)) return;
     var target = null;
     if (!this.typing && this.current.options && this.current.options.length) {
       var options = this.root.querySelector('.tutor-dialogue-options');
@@ -396,6 +397,9 @@
   Controller.prototype.handleKey = function (event) {
     if (!this.active) return;
     var target = event.target;
+    // Onboarding is not a modal: keys outside its panel must remain with the
+    // game, menu, or other focused control.
+    if (!target || !this.root || !this.root.contains(target)) return;
     var interactive = target && target.closest ? target.closest('button, input, textarea, select, a') : null;
     if ((event.key === 'Enter' || event.key === ' ') && interactive) return;
     if (event.key === 'Enter' || event.key === ' ') {
@@ -471,10 +475,14 @@
     this.root = options.root || (this.document ? this.document.getElementById('tutorCompanion') : null);
     this.onTalk = options.onTalk || function () { return 'I am here when you want a hint.'; };
     this.onAnimate = options.onAnimate || function () {};
+    this.setTimeout = options.setTimeout || (this.window && typeof this.window.setTimeout === 'function' ? this.window.setTimeout.bind(this.window) : (typeof setTimeout !== 'undefined' ? setTimeout : null));
+    this.clearTimeout = options.clearTimeout || (this.window && typeof this.window.clearTimeout === 'function' ? this.window.clearTimeout.bind(this.window) : (typeof clearTimeout !== 'undefined' ? clearTimeout : null));
     this.audioContext = null;
     this.audioDisabled = !!options.audioDisabled;
     this.soundEnabled = options.soundEnabled !== false;
     this.visible = false;
+    this.messageTimer = null;
+    this.speakingTimer = null;
     var self = this;
     if (this.root && this.root.addEventListener) {
       this.root.addEventListener('click', function (event) { self.handleClick(event); });
@@ -493,12 +501,20 @@
 
   Companion.prototype.renderShell = function () {
     if (!this.root) return;
-    this.root.innerHTML = '<button type="button" class="tutor-companion-icon" data-companion-talk aria-label="Ask Tutor Bot for a hint" title="Ask Tutor Bot">TB</button>' +
-      '<div class="tutor-companion-copy" hidden>' +
+    this.root.classList.remove('has-message');
+    this.root.innerHTML = '<button type="button" class="tutor-companion-icon" data-companion-talk aria-label="Ask Tutor Bot for a hint" aria-expanded="false" aria-controls="tutorCompanionCopy" title="Ask Tutor Bot">TB</button>' +
+      '<div class="tutor-companion-copy" id="tutorCompanionCopy" hidden>' +
       '<div class="tutor-companion-meta"><b>TUTOR BOT</b>' +
       '<button type="button" class="tutor-companion-sound" data-companion-sound aria-pressed="' + (this.soundEnabled ? 'true' : 'false') + '">' + (this.soundEnabled ? 'SOUND ON' : 'SOUND OFF') + '</button>' +
       '<button type="button" class="tutor-companion-dismiss" data-companion-dismiss aria-label="Dismiss Tutor Bot message" title="Dismiss message">×</button></div>' +
       '<p class="tutor-companion-text" aria-live="polite"></p></div>';
+  };
+
+  Companion.prototype.cancelTimers = function () {
+    if (this.messageTimer != null && this.clearTimeout) this.clearTimeout(this.messageTimer);
+    if (this.speakingTimer != null && this.clearTimeout) this.clearTimeout(this.speakingTimer);
+    this.messageTimer = null;
+    this.speakingTimer = null;
   };
 
   Companion.prototype.setVisible = function (visible) {
@@ -508,13 +524,18 @@
   };
 
   Companion.prototype.clearMessage = function () {
+    this.cancelTimers();
     if (!this.root) return;
     var copy = this.root.querySelector('.tutor-companion-copy');
     var text = this.root.querySelector('.tutor-companion-text');
     var icon = this.root.querySelector('.tutor-companion-icon');
     if (copy) copy.hidden = true;
     if (text) text.textContent = '';
-    if (icon) icon.classList.remove('speaking');
+    if (icon) {
+      icon.classList.remove('speaking');
+      icon.setAttribute('aria-expanded', 'false');
+    }
+    this.root.classList.remove('has-message');
   };
 
   Companion.prototype.stop = function () {
@@ -525,20 +546,43 @@
     options = options || {};
     var value = String(text == null ? '' : text).trim();
     if (!value || !this.root) return false;
+    this.clearMessage();
     this.visible = true;
     this.root.hidden = false;
-    this.clearMessage();
+    this.root.classList.add('has-message');
     var copy = this.root.querySelector('.tutor-companion-copy');
     var textNode = this.root.querySelector('.tutor-companion-text');
     var icon = this.root.querySelector('.tutor-companion-icon');
     if (copy) copy.hidden = false;
     if (textNode) textNode.textContent = value;
-    if (icon) icon.classList.add('speaking');
+    if (icon) {
+      icon.classList.add('speaking');
+      icon.setAttribute('aria-expanded', 'true');
+    }
     if (this.soundEnabled) {
       this.playClick();
       this.beep('t');
     }
     if (this.onAnimate) this.onAnimate(options.animation || options.focus || null);
+
+    // A message is temporary, not a persistent interruption. Clicked hints
+    // get a little longer than the one-time welcome and rated reactions;
+    // autoHide: 0 can be used by a caller that explicitly wants it to persist.
+    var autoHide = options.autoHide == null ? 8000 : Number(options.autoHide);
+    var self = this;
+    if (this.setTimeout) {
+      this.speakingTimer = this.setTimeout(function () {
+        self.speakingTimer = null;
+        var currentIcon = self.root && self.root.querySelector('.tutor-companion-icon');
+        if (currentIcon) currentIcon.classList.remove('speaking');
+      }, 900);
+      if (autoHide > 0) {
+        this.messageTimer = this.setTimeout(function () {
+          self.messageTimer = null;
+          self.clearMessage();
+        }, autoHide);
+      }
+    }
     return true;
   };
 

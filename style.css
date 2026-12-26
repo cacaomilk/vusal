@@ -458,31 +458,33 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
 /* ---------- compact Tutor Bot introduction and match companion ---------- */
 /* Onboarding lives in the setup panel. There is deliberately no fixed overlay,
    backdrop, spotlight, or focus trap: each line and its controls share one flow. */
-.tutor-dialogue{position:relative;display:block;margin:0 0 16px;color:var(--ink);cursor:default}
-.tutor-intro-card{position:relative;width:100%;padding:14px;background:var(--soft);border:1px solid var(--line2);animation:tutor-intro-enter .18s ease-out both}
-.tutor-dialogue-speaker{display:flex;align-items:center;gap:9px;margin-bottom:10px}
+.tutor-dialogue{position:relative;display:block;min-width:0;margin:0 0 16px;color:var(--ink);cursor:default}
+.tutor-intro-card{position:relative;width:100%;min-width:0;padding:14px;background:var(--soft);border:1px solid var(--line2);overflow-wrap:anywhere;animation:tutor-intro-enter .18s ease-out both}
+.tutor-dialogue-speaker{display:flex;align-items:center;flex-wrap:wrap;gap:9px;margin-bottom:10px}
 .tutor-bot-mark{display:inline-flex;align-items:center;justify-content:center;flex:none;width:30px;height:30px;border:1px solid var(--line);font:800 11px/1 monospace}
-.tutor-dialogue-speaker b{display:block;font:800 10px/1.2 monospace;letter-spacing:.14em}
-.tutor-dialogue-speaker small{display:block;margin-top:3px;font:700 8px/1.2 monospace;letter-spacing:.1em;color:var(--mute)}
-.tutor-dialogue-sound{margin-left:auto;border:1px solid var(--line2);background:none;padding:5px 6px;font:700 8px/1.2 monospace;letter-spacing:.06em;white-space:nowrap}
+.tutor-dialogue-identity{flex:1;min-width:0}
+.tutor-dialogue-speaker b{display:block;font:800 10px/1.2 monospace;letter-spacing:.14em;overflow-wrap:anywhere}
+.tutor-dialogue-speaker small{display:block;margin-top:3px;font:700 8px/1.2 monospace;letter-spacing:.1em;color:var(--mute);overflow-wrap:anywhere}
+.tutor-dialogue-sound{flex:none;margin-left:auto;border:1px solid var(--line2);background:none;padding:5px 6px;font:700 8px/1.2 monospace;letter-spacing:.06em;white-space:nowrap}
 .tutor-dialogue-text{min-height:42px;margin:0 0 12px;font-size:14px;line-height:1.45;color:var(--ink);white-space:pre-wrap}
 .tutor-dialogue-text.typing::after{content:"▮";margin-left:3px;font-size:12px;animation:tutor-cursor .7s steps(1) infinite}
-.tutor-dialogue-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px;margin:0 0 12px}
-.tutor-dialogue-option{min-height:42px;border:1px solid var(--line);background:var(--paper);padding:8px 9px;text-align:left;font-size:12px;font-weight:700}
+.tutor-dialogue-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr));gap:6px;margin:0 0 12px}
+.tutor-dialogue-option{min-height:42px;border:1px solid var(--line);background:var(--paper);padding:8px 9px;text-align:left;font-size:12px;font-weight:700;overflow-wrap:anywhere}
 .tutor-dialogue-option:hover,.tutor-dialogue-option:focus{border-color:var(--ink);background:var(--ink);color:var(--paper);outline:none}
-.tutor-dialogue-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid var(--line2);padding-top:10px}
-.tutor-dialogue-hint{font:700 8px/1.4 monospace;letter-spacing:.08em;color:var(--mute)}
+.tutor-dialogue-footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;border-top:1px solid var(--line2);padding-top:10px}
+.tutor-dialogue-hint{min-width:0;font:700 8px/1.4 monospace;letter-spacing:.08em;color:var(--mute);overflow-wrap:anywhere}
 .tutor-dialogue-footer .primary{flex:none;padding:7px 9px;font-size:9px}
 
 /* The match companion is in the side column, not over the board. Its text is
    small, in normal flow, and can be dismissed without disabling the icon. */
-.tutor-companion{display:flex;align-items:flex-start;gap:8px;margin:0 0 12px;padding:8px;border:1px solid var(--line2);background:var(--soft)}
+.tutor-companion{display:inline-flex;align-items:flex-start;flex-wrap:wrap;gap:8px;max-width:100%;min-width:0;margin:0 0 12px;padding:0;border:0;background:none}
+.tutor-companion.has-message{display:flex;width:100%;padding:8px;border:1px solid var(--line2);background:var(--soft)}
 .tutor-companion-icon{flex:none;width:34px;height:34px;padding:0;border:1px solid var(--line);background:var(--paper);color:var(--ink);font:800 11px/1 monospace;letter-spacing:.04em}
 .tutor-companion-icon:hover,.tutor-companion-icon:focus,.tutor-companion-icon.speaking{border-color:var(--ink);box-shadow:0 0 0 2px var(--paper),0 0 0 3px var(--line);outline:none}
 .tutor-companion-copy{flex:1;min-width:0}
-.tutor-companion-meta{display:flex;align-items:center;gap:6px;min-height:16px}
+.tutor-companion-meta{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-height:16px}
 .tutor-companion-meta b{font:800 8px/1.2 monospace;letter-spacing:.1em;color:var(--mute)}
-.tutor-companion-sound,.tutor-companion-dismiss{margin-left:auto;border:0;background:none;padding:0 2px;color:var(--mute);font:700 8px/1.2 monospace;letter-spacing:.04em}
+.tutor-companion-sound,.tutor-companion-dismiss{flex:none;margin-left:auto;border:0;background:none;padding:0 2px;color:var(--mute);font:700 8px/1.2 monospace;letter-spacing:.04em}
 .tutor-companion-dismiss{margin-left:0;font-size:14px;line-height:1}
 .tutor-companion-sound:hover,.tutor-companion-dismiss:hover{color:var(--ink)}
 .tutor-companion-text{margin:3px 0 0;font-size:11px;line-height:1.35;color:var(--ink);white-space:normal;overflow-wrap:anywhere}

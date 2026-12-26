@@ -473,31 +473,33 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
 /* ---------- compact Tutor Bot introduction and match companion ---------- */
 /* Onboarding lives in the setup panel. There is deliberately no fixed overlay,
    backdrop, spotlight, or focus trap: each line and its controls share one flow. */
-.tutor-dialogue{position:relative;display:block;margin:0 0 16px;color:var(--ink);cursor:default}
-.tutor-intro-card{position:relative;width:100%;padding:14px;background:var(--soft);border:1px solid var(--line2);animation:tutor-intro-enter .18s ease-out both}
-.tutor-dialogue-speaker{display:flex;align-items:center;gap:9px;margin-bottom:10px}
+.tutor-dialogue{position:relative;display:block;min-width:0;margin:0 0 16px;color:var(--ink);cursor:default}
+.tutor-intro-card{position:relative;width:100%;min-width:0;padding:14px;background:var(--soft);border:1px solid var(--line2);overflow-wrap:anywhere;animation:tutor-intro-enter .18s ease-out both}
+.tutor-dialogue-speaker{display:flex;align-items:center;flex-wrap:wrap;gap:9px;margin-bottom:10px}
 .tutor-bot-mark{display:inline-flex;align-items:center;justify-content:center;flex:none;width:30px;height:30px;border:1px solid var(--line);font:800 11px/1 monospace}
-.tutor-dialogue-speaker b{display:block;font:800 10px/1.2 monospace;letter-spacing:.14em}
-.tutor-dialogue-speaker small{display:block;margin-top:3px;font:700 8px/1.2 monospace;letter-spacing:.1em;color:var(--mute)}
-.tutor-dialogue-sound{margin-left:auto;border:1px solid var(--line2);background:none;padding:5px 6px;font:700 8px/1.2 monospace;letter-spacing:.06em;white-space:nowrap}
+.tutor-dialogue-identity{flex:1;min-width:0}
+.tutor-dialogue-speaker b{display:block;font:800 10px/1.2 monospace;letter-spacing:.14em;overflow-wrap:anywhere}
+.tutor-dialogue-speaker small{display:block;margin-top:3px;font:700 8px/1.2 monospace;letter-spacing:.1em;color:var(--mute);overflow-wrap:anywhere}
+.tutor-dialogue-sound{flex:none;margin-left:auto;border:1px solid var(--line2);background:none;padding:5px 6px;font:700 8px/1.2 monospace;letter-spacing:.06em;white-space:nowrap}
 .tutor-dialogue-text{min-height:42px;margin:0 0 12px;font-size:14px;line-height:1.45;color:var(--ink);white-space:pre-wrap}
 .tutor-dialogue-text.typing::after{content:"▮";margin-left:3px;font-size:12px;animation:tutor-cursor .7s steps(1) infinite}
-.tutor-dialogue-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px;margin:0 0 12px}
-.tutor-dialogue-option{min-height:42px;border:1px solid var(--line);background:var(--paper);padding:8px 9px;text-align:left;font-size:12px;font-weight:700}
+.tutor-dialogue-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr));gap:6px;margin:0 0 12px}
+.tutor-dialogue-option{min-height:42px;border:1px solid var(--line);background:var(--paper);padding:8px 9px;text-align:left;font-size:12px;font-weight:700;overflow-wrap:anywhere}
 .tutor-dialogue-option:hover,.tutor-dialogue-option:focus{border-color:var(--ink);background:var(--ink);color:var(--paper);outline:none}
-.tutor-dialogue-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid var(--line2);padding-top:10px}
-.tutor-dialogue-hint{font:700 8px/1.4 monospace;letter-spacing:.08em;color:var(--mute)}
+.tutor-dialogue-footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;border-top:1px solid var(--line2);padding-top:10px}
+.tutor-dialogue-hint{min-width:0;font:700 8px/1.4 monospace;letter-spacing:.08em;color:var(--mute);overflow-wrap:anywhere}
 .tutor-dialogue-footer .primary{flex:none;padding:7px 9px;font-size:9px}
 
 /* The match companion is in the side column, not over the board. Its text is
    small, in normal flow, and can be dismissed without disabling the icon. */
-.tutor-companion{display:flex;align-items:flex-start;gap:8px;margin:0 0 12px;padding:8px;border:1px solid var(--line2);background:var(--soft)}
+.tutor-companion{display:inline-flex;align-items:flex-start;flex-wrap:wrap;gap:8px;max-width:100%;min-width:0;margin:0 0 12px;padding:0;border:0;background:none}
+.tutor-companion.has-message{display:flex;width:100%;padding:8px;border:1px solid var(--line2);background:var(--soft)}
 .tutor-companion-icon{flex:none;width:34px;height:34px;padding:0;border:1px solid var(--line);background:var(--paper);color:var(--ink);font:800 11px/1 monospace;letter-spacing:.04em}
 .tutor-companion-icon:hover,.tutor-companion-icon:focus,.tutor-companion-icon.speaking{border-color:var(--ink);box-shadow:0 0 0 2px var(--paper),0 0 0 3px var(--line);outline:none}
 .tutor-companion-copy{flex:1;min-width:0}
-.tutor-companion-meta{display:flex;align-items:center;gap:6px;min-height:16px}
+.tutor-companion-meta{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-height:16px}
 .tutor-companion-meta b{font:800 8px/1.2 monospace;letter-spacing:.1em;color:var(--mute)}
-.tutor-companion-sound,.tutor-companion-dismiss{margin-left:auto;border:0;background:none;padding:0 2px;color:var(--mute);font:700 8px/1.2 monospace;letter-spacing:.04em}
+.tutor-companion-sound,.tutor-companion-dismiss{flex:none;margin-left:auto;border:0;background:none;padding:0 2px;color:var(--mute);font:700 8px/1.2 monospace;letter-spacing:.04em}
 .tutor-companion-dismiss{margin-left:0;font-size:14px;line-height:1}
 .tutor-companion-sound:hover,.tutor-companion-dismiss:hover{color:var(--ink)}
 .tutor-companion-text{margin:3px 0 0;font-size:11px;line-height:1.35;color:var(--ink);white-space:normal;overflow-wrap:anywhere}
@@ -6582,7 +6584,6 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
       this.root.innerHTML = '';
       this.root.classList.remove('active');
     }
-    if (this.document && this.document.body && this.document.body.classList) this.document.body.classList.remove('tutor-dialogue-open');
     this.onFocus(null);
   };
 
@@ -6614,7 +6615,6 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
       return this;
     }
     this.ensureAudio();
-    if (this.document && this.document.body && this.document.body.classList) this.document.body.classList.add('tutor-dialogue-open');
     this.root.hidden = false;
     this.root.classList.add('active');
     this.showCurrent();
@@ -6684,8 +6684,8 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
     // Onboarding is a sequential panel in the setup screen, never a modal.
     // Keeping one text node and one set of controls avoids overlapping portraits,
     // illustrations, spotlight layers, and board-covering speech.
-    this.root.innerHTML = '<section class="tutor-intro-card" role="dialog" aria-modal="false" aria-label="Tutor Bot introduction" tabindex="-1">' +
-      '<div class="tutor-dialogue-speaker"><span class="tutor-bot-mark">TB</span><div><b>TUTOR BOT</b><small>BLEEPED INTRODUCTION</small></div>' +
+    this.root.innerHTML = '<section class="tutor-intro-card" role="region" aria-label="Tutor Bot introduction">' +
+      '<div class="tutor-dialogue-speaker"><span class="tutor-bot-mark">TB</span><div class="tutor-dialogue-identity"><b>TUTOR BOT</b><small>BLEEPED INTRODUCTION</small></div>' +
       '<button type="button" class="tutor-dialogue-sound" data-dialogue-sound aria-pressed="' + (this.soundEnabled ? 'true' : 'false') + '">' + sound + '</button></div>' +
       '<p class="tutor-dialogue-text" aria-live="polite"></p>' +
       '<div class="tutor-dialogue-options" hidden></div>' +
@@ -6733,7 +6733,10 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
   };
 
   Controller.prototype.focusControl = function () {
-    if (!this.root || !this.current) return;
+    if (!this.root || !this.current || !this.document) return;
+    // Do not steal focus from the setup controls or scroll the page when a
+    // new line appears. Keyboard users can Tab into the non-modal panel.
+    if (!this.root.contains(this.document.activeElement)) return;
     var target = null;
     if (!this.typing && this.current.options && this.current.options.length) {
       var options = this.root.querySelector('.tutor-dialogue-options');
@@ -6827,6 +6830,9 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
   Controller.prototype.handleKey = function (event) {
     if (!this.active) return;
     var target = event.target;
+    // Onboarding is not a modal: keys outside its panel must remain with the
+    // game, menu, or other focused control.
+    if (!target || !this.root || !this.root.contains(target)) return;
     var interactive = target && target.closest ? target.closest('button, input, textarea, select, a') : null;
     if ((event.key === 'Enter' || event.key === ' ') && interactive) return;
     if (event.key === 'Enter' || event.key === ' ') {
@@ -6902,10 +6908,14 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
     this.root = options.root || (this.document ? this.document.getElementById('tutorCompanion') : null);
     this.onTalk = options.onTalk || function () { return 'I am here when you want a hint.'; };
     this.onAnimate = options.onAnimate || function () {};
+    this.setTimeout = options.setTimeout || (this.window && typeof this.window.setTimeout === 'function' ? this.window.setTimeout.bind(this.window) : (typeof setTimeout !== 'undefined' ? setTimeout : null));
+    this.clearTimeout = options.clearTimeout || (this.window && typeof this.window.clearTimeout === 'function' ? this.window.clearTimeout.bind(this.window) : (typeof clearTimeout !== 'undefined' ? clearTimeout : null));
     this.audioContext = null;
     this.audioDisabled = !!options.audioDisabled;
     this.soundEnabled = options.soundEnabled !== false;
     this.visible = false;
+    this.messageTimer = null;
+    this.speakingTimer = null;
     var self = this;
     if (this.root && this.root.addEventListener) {
       this.root.addEventListener('click', function (event) { self.handleClick(event); });
@@ -6924,12 +6934,20 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
 
   Companion.prototype.renderShell = function () {
     if (!this.root) return;
-    this.root.innerHTML = '<button type="button" class="tutor-companion-icon" data-companion-talk aria-label="Ask Tutor Bot for a hint" title="Ask Tutor Bot">TB</button>' +
-      '<div class="tutor-companion-copy" hidden>' +
+    this.root.classList.remove('has-message');
+    this.root.innerHTML = '<button type="button" class="tutor-companion-icon" data-companion-talk aria-label="Ask Tutor Bot for a hint" aria-expanded="false" aria-controls="tutorCompanionCopy" title="Ask Tutor Bot">TB</button>' +
+      '<div class="tutor-companion-copy" id="tutorCompanionCopy" hidden>' +
       '<div class="tutor-companion-meta"><b>TUTOR BOT</b>' +
       '<button type="button" class="tutor-companion-sound" data-companion-sound aria-pressed="' + (this.soundEnabled ? 'true' : 'false') + '">' + (this.soundEnabled ? 'SOUND ON' : 'SOUND OFF') + '</button>' +
       '<button type="button" class="tutor-companion-dismiss" data-companion-dismiss aria-label="Dismiss Tutor Bot message" title="Dismiss message">×</button></div>' +
       '<p class="tutor-companion-text" aria-live="polite"></p></div>';
+  };
+
+  Companion.prototype.cancelTimers = function () {
+    if (this.messageTimer != null && this.clearTimeout) this.clearTimeout(this.messageTimer);
+    if (this.speakingTimer != null && this.clearTimeout) this.clearTimeout(this.speakingTimer);
+    this.messageTimer = null;
+    this.speakingTimer = null;
   };
 
   Companion.prototype.setVisible = function (visible) {
@@ -6939,13 +6957,18 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
   };
 
   Companion.prototype.clearMessage = function () {
+    this.cancelTimers();
     if (!this.root) return;
     var copy = this.root.querySelector('.tutor-companion-copy');
     var text = this.root.querySelector('.tutor-companion-text');
     var icon = this.root.querySelector('.tutor-companion-icon');
     if (copy) copy.hidden = true;
     if (text) text.textContent = '';
-    if (icon) icon.classList.remove('speaking');
+    if (icon) {
+      icon.classList.remove('speaking');
+      icon.setAttribute('aria-expanded', 'false');
+    }
+    this.root.classList.remove('has-message');
   };
 
   Companion.prototype.stop = function () {
@@ -6956,20 +6979,43 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
     options = options || {};
     var value = String(text == null ? '' : text).trim();
     if (!value || !this.root) return false;
+    this.clearMessage();
     this.visible = true;
     this.root.hidden = false;
-    this.clearMessage();
+    this.root.classList.add('has-message');
     var copy = this.root.querySelector('.tutor-companion-copy');
     var textNode = this.root.querySelector('.tutor-companion-text');
     var icon = this.root.querySelector('.tutor-companion-icon');
     if (copy) copy.hidden = false;
     if (textNode) textNode.textContent = value;
-    if (icon) icon.classList.add('speaking');
+    if (icon) {
+      icon.classList.add('speaking');
+      icon.setAttribute('aria-expanded', 'true');
+    }
     if (this.soundEnabled) {
       this.playClick();
       this.beep('t');
     }
     if (this.onAnimate) this.onAnimate(options.animation || options.focus || null);
+
+    // A message is temporary, not a persistent interruption. Clicked hints
+    // get a little longer than the one-time welcome and rated reactions;
+    // autoHide: 0 can be used by a caller that explicitly wants it to persist.
+    var autoHide = options.autoHide == null ? 8000 : Number(options.autoHide);
+    var self = this;
+    if (this.setTimeout) {
+      this.speakingTimer = this.setTimeout(function () {
+        self.speakingTimer = null;
+        var currentIcon = self.root && self.root.querySelector('.tutor-companion-icon');
+        if (currentIcon) currentIcon.classList.remove('speaking');
+      }, 900);
+      if (autoHide > 0) {
+        this.messageTimer = this.setTimeout(function () {
+          self.messageTimer = null;
+          self.clearMessage();
+        }, autoHide);
+      }
+    }
     return true;
   };
 
@@ -7166,7 +7212,7 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
     tutorMode: false, practiceMode: 'bots', tutorNote: '', tutorNoteVersion: -1, tutorLesson: 0, tutorLessonManual: false,
     tutorialMode: false, tutorLevel: 'beginner', tutorExperience: '', tutorIntroDone: false, tutorial: null,
     tutorSession: null, tutorReview: null, tutorReviewOpen: false, drill: null, localAnalysis: null,
-    tutorWelcomeKey: '', tutorReactionAt: null, tutorAnimationTimer: null,
+    tutorWelcomeKey: '', tutorWelcomePending: false, tutorReactionAt: null, tutorAnimationTimer: null,
     onlineTutorNote: '', onlineTutorNoteVersion: -1, onlineTutorReviewOpen: false, onlineTutorLesson: 0, onlineTutorLessonManual: false,
     pawnPositions: {}, overlaySignature: '', cardBannerSignature: '',
     cardBannerQueue: [], logModalOpen: false, logFilter: 'All', logQuery: '',
@@ -7513,7 +7559,13 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
         root: $('#tutorCompanion'),
         onTalk: function () {
           var v = currentView();
-          return { text: tutorHint(v), animation: currentTutorAnimation(v, { selector: '#turnPanel' }) };
+          var welcome = !!ui.tutorWelcomePending;
+          if (welcome) ui.tutorWelcomePending = false;
+          return {
+            text: welcome ? "Hi, I'm Tutor Bot! Call me if you need me!" : tutorHint(v),
+            animation: currentTutorAnimation(v, { selector: '#turnPanel' }),
+            autoHide: welcome ? 3500 : undefined
+          };
         },
         onAnimate: animateTutorBoard
       });
@@ -7611,6 +7663,7 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
         ui.tutorExperience = result.experience || '';
         ui.tutorIntroDone = true;
         ui.tutorWelcomeKey = '';
+        ui.tutorWelcomePending = false;
         ui.tutorReactionAt = null;
         startPracticeGame(result.tutorial === 'yes', ui.tutorLevel);
       }
@@ -7632,9 +7685,14 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
     else key = 'online:' + online.code + ':' + String(online.analysis && online.analysis.summary && online.analysis.summary.gameId || 'active');
     if (ui.tutorWelcomeKey === key) return false;
     ui.tutorWelcomeKey = key;
+    // Arm the welcome without speaking. The match starts with only the TB
+    // icon; the first icon click emits the exact compact welcome line.
+    ui.tutorWelcomePending = true;
     var companion = ensureTutorCompanion();
     if (!companion) return false;
-    return companion.say("Hi, I'm Tutor Bot! Call me if you need me!", { animation: currentTutorAnimation(v, null) });
+    companion.clearMessage();
+    companion.setVisible(true);
+    return true;
   }
   function renderTutorCompanion(v) {
     var companion = ensureTutorCompanion();
@@ -7668,7 +7726,7 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
     ui.tutorReactionAt = now;
     var companion = ensureTutorCompanion();
     if (!companion) return false;
-    return companion.say(tutorReactionText(event), { animation: eventTutorAnimation(event, before, after, action) });
+    return companion.say(tutorReactionText(event), { animation: eventTutorAnimation(event, before, after, action), autoHide: 4500 });
   }
 
   /* ---------------- jazz playlist (optional) ---------------- */
@@ -8057,7 +8115,7 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
   function startLocal(resume) {
     stopBots();
     stopTutorDialogue();
-    ui.tutorWelcomeKey = ''; ui.tutorReactionAt = null;
+    ui.tutorWelcomeKey = ''; ui.tutorWelcomePending = false; ui.tutorReactionAt = null;
     ui.tutorialMode = false;
     ui.tutorial = null;
     ui.drill = null;
@@ -8116,7 +8174,7 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
   function startPracticeGame(tutorial, level) {
     stopBots();
     stopTutorDialogue();
-    ui.tutorWelcomeKey = ''; ui.tutorReactionAt = null;
+    ui.tutorWelcomeKey = ''; ui.tutorWelcomePending = false; ui.tutorReactionAt = null;
     ui.drill = null;
     ui.prevState = null;
     clearCardBanners();
@@ -8171,7 +8229,7 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
     if (!drill) { toast('DRILL NOT AVAILABLE'); return; }
     stopBots();
     stopTutorDialogue();
-    ui.tutorWelcomeKey = ''; ui.tutorReactionAt = null;
+    ui.tutorWelcomeKey = ''; ui.tutorWelcomePending = false; ui.tutorReactionAt = null;
     ui.tutorialMode = false;
     ui.tutorial = null;
     clearCardBanners();
@@ -8189,8 +8247,7 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
     ensureLocalAnalysis();
     saveTutorSession(); saveLocal(); go('game');
     toast('DRILL: ' + drill.definition.title.toUpperCase());
-    var drillLesson = Coach.lessonByKey(drill.definition.lessonKey);
-    openTutorMessage(drill.definition.instruction + (drillLesson ? ' ' + drillLesson.text : ''), { selector: '#turnPanel' }, 'coach');
+    showTutorMatchWelcome();
   }
   function hasBlockingBanner(s) {
     if (!s || !s.banners || !s.banners.length) return false;
@@ -8435,7 +8492,7 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
   /* ---------------- online rooms ---------------- */
   function exitOnlineToMenu(errMsg) {
     stopTutorDialogue();
-    ui.tutorWelcomeKey = ''; ui.tutorReactionAt = null;
+    ui.tutorWelcomeKey = ''; ui.tutorWelcomePending = false; ui.tutorReactionAt = null;
     ui.tutorialMode = false;
     ui.tutorial = null;
     stopJazz();
@@ -8535,7 +8592,7 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
   async function createRoom() {
     stopBots();
     stopTutorDialogue();
-    ui.tutorWelcomeKey = ''; ui.tutorReactionAt = null;
+    ui.tutorWelcomeKey = ''; ui.tutorWelcomePending = false; ui.tutorReactionAt = null;
     ui.tutorialMode = false;
     ui.tutorial = null;
     stopJazz();
@@ -8564,7 +8621,7 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
   async function joinRoom() {
     stopBots();
     stopTutorDialogue();
-    ui.tutorWelcomeKey = ''; ui.tutorReactionAt = null;
+    ui.tutorWelcomeKey = ''; ui.tutorWelcomePending = false; ui.tutorReactionAt = null;
     ui.tutorialMode = false;
     ui.tutorial = null;
     stopJazz();
@@ -8675,7 +8732,7 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
   async function postAction(action) {
     if (!online.token) return;
     if (action && (action.type === 'START' || action.type === 'RESET')) {
-      ui.tutorWelcomeKey = ''; ui.tutorReactionAt = null;
+      ui.tutorWelcomeKey = ''; ui.tutorWelcomePending = false; ui.tutorReactionAt = null;
     }
     var gen = pollGeneration, code = online.code, seat = online.seat, token = online.token;
     var beforeState = online.state, beforeAnalysis = online.analysis;
