@@ -62,17 +62,71 @@
   };
   var TUTOR_LESSONS = ['lesson1', 'lesson2', 'lesson3', 'lesson4', 'lesson5', 'lesson6'];
 
-  function winByPhrase(story) {
-    if (!story || !story.parts || !story.parts.length) return '';
-    var text = String(story.parts[story.parts.length - 1].text || ''), match;
-    // Reuse the completed-game explanation, but make its final sentence a
-    // grammatical continuation of "Technically you can win by...".
-    if ((match = text.match(/^.*? won immediately by (.*)\.$/))) return match[1] + '.';
-    if ((match = text.match(/^.*? won by (.*)\.$/))) return match[1] + '.';
-    if ((match = text.match(/^.*? won via (.*)\.$/))) return 'using ' + match[1] + '.';
-    if ((match = text.match(/^.*? won as (.*)\.$/))) return 'being ' + match[1] + '.';
-    if ((match = text.match(/^.*? won the match (.*)\.$/))) return 'winning the match ' + match[1] + '.';
-    return '';
+  function stripLogCitations(text) {
+    return String(text || '').replace(/\s*\[[0-9]+\]/g, '');
+  }
+
+  function observeSimulation(state, stats) {
+    (state.log || []).forEach(function (entry) {
+      if (entry.n <= stats.lastLogN) return;
+      var text = String(entry.text || '');
+      if (text.indexOf('— Round') === 0) {
+        state.players.forEach(function (p, i) {
+          if (text.indexOf(p.name + '’s turn') >= 0) stats.turns[i] = (stats.turns[i] || 0) + 1;
+        });
+      }
+      stats.lastLogN = Math.max(stats.lastLogN, entry.n);
+    });
+  }
+
+  function eliminationCard(reason) {
+    var match = String(reason || '').match(/(bc|gc|vc)[0-9]+/i);
+    return match ? match[0].toUpperCase() : '';
+  }
+
+  function scenarioFromSimulation(state, stats) {
+    // Ordinary board and instant-card wins are intentionally excluded. The
+    // bizarre category is an elimination-driven last-player-standing game.
+    if (!state || !state.gameover || state.winner == null ||
+        !/last player standing/i.test(state.endReason || '')) return null;
+    var story;
+    try { story = E.buildWinStory(state); } catch (e) { return null; }
+    if (!story || !story.parts || !story.parts.length) return null;
+
+    var winner = state.players[state.winner];
+    var rolls = stats.rolls[state.winner] || 0;
+    var turns = stats.turns[state.winner] || 0;
+    var elims = (state.milestones || []).filter(function (m) { return m.type === 'elim'; });
+    var phrase, prefix = '';
+    if (turns === 0) {
+      phrase = 'never taking your turn';
+      prefix = winner.name + ' never took a turn. ';
+    } else if (rolls === 0) {
+      phrase = 'never rolling a die';
+      prefix = winner.name + ' never rolled a die. ';
+    } else if (elims.length && elims.every(function (m) { return /bc11|chosen by bc11/i.test(m.reason || ''); })) {
+      phrase = 'letting BC11 clear the table';
+    } else {
+      var cards = elims.map(function (m) { return eliminationCard(m.reason); });
+      var uniqueCards = cards.filter(function (card, i) { return card && cards.indexOf(card) === i; });
+      if (cards.every(Boolean) && uniqueCards.length === 1) {
+        phrase = 'letting ' + uniqueCards[0] + ' clear the table';
+      } else if (elims.length && elims.every(function (m) {
+        return /failed|could not|landed on tile|point nemo|card-type|bc[0-9]+|gc[0-9]+|vc[0-9]+/i.test(m.reason || '');
+      })) {
+        phrase = 'outlasting everyone else’s bad luck';
+      } else if (cards.some(Boolean)) {
+        phrase = 'letting the cards clear the table';
+      } else if (rolls <= 2 && elims.length) {
+        phrase = 'winning after just ' + rolls + ' roll' + (rolls === 1 ? '' : 's');
+        prefix = winner.name + ' rolled ' + rolls + ' time' + (rolls === 1 ? '' : 's') + '. ';
+      } else {
+        return null;
+      }
+    }
+    var summary = stripLogCitations(story.summary || story.parts.map(function (p) { return p.text; }).join(' '));
+    if (!summary) return null;
+    return { phrase: phrase + '.', explanation: 'Simulated game: ' + prefix + summary };
   }
 
   function simulationCardUid(card) {
@@ -124,8 +178,15 @@
     if (state.prompt) {
       var choices = (state.prompt.options || []).filter(function (o) { return !o.disabled; });
       if (!choices.length) return null;
+      var prompt = state.prompt, op = prompt.data && prompt.data.op;
       var choice = choices[(Math.floor(Math.random() * choices.length) + attempt) % choices.length];
-      return { type: 'ANSWER', value: choice.value, seat: state.prompt.forPid };
+      if (op === 'outcome') {
+        choice = choices.filter(function (o) { return o.value === 'fail'; })[0] || choice;
+      } else if (op === 'bc11_target' && prompt.data && typeof prompt.data.pid === 'number') {
+        var target = (prompt.data.pid + 1) % state.players.length;
+        choice = choices.filter(function (o) { return o.value === target; })[0] || choice;
+      }
+      return { type: 'ANSWER', value: choice.value, seat: prompt.forPid };
     }
     if (state.lastElimination) return { type: 'ACK_ELIM' };
 
@@ -136,10 +197,12 @@
     }
     if (state.canEndTurn) {
       var playable = player.hand.filter(function (c) {
-        return !c.sticky && !c.passive && c.playable !== false;
+        return !c.sticky && !c.passive && c.playable !== false && c.id !== 'gc10' && c.id !== 'vc20';
       });
-      if (playable.length && Math.random() < 0.35) {
-        return { type: 'PLAY_CARD', uid: playable[Math.floor(Math.random() * playable.length)].uid, seat: state.turnIndex };
+      var bad = playable.filter(function (c) { return C[c.id] && C[c.id].type === 'Bad'; });
+      var pool = bad.length ? bad : playable;
+      if (pool.length && Math.random() < 0.65) {
+        return { type: 'PLAY_CARD', uid: pool[Math.floor(Math.random() * pool.length)].uid, seat: state.turnIndex };
       }
     }
     return { type: 'END_TURN', seat: state.turnIndex };
@@ -150,14 +213,15 @@
     // action and attempt caps keep a pathological game from blocking the menu.
     // Vary legal choices between attempts so a constrained random source cannot
     // replay the same non-winning game on every retry.
-    for (var attempt = 0; attempt < 8; attempt++) {
+    for (var attempt = 0; attempt < 12; attempt++) {
       var state = null;
+      var stats = { turns: {}, rolls: {}, lastLogN: 0 };
       try {
         state = E.newGame({
-          players: 2 + ((Math.floor(Math.random() * 3) + attempt) % 3),
-          exactFinish: true, sequenceWin: true, practiceBot: true
+          players: 3, exactFinish: true, sequenceWin: true, practiceBot: true
         });
         E.apply(state, { type: 'START' });
+        observeSimulation(state, stats);
         var actions = 0, lastTurn = -1, lastProgress = '', quietTurns = 0;
         while (!state.gameover && actions < 900) {
           if (state.turnCount !== lastTurn) {
@@ -170,16 +234,21 @@
           var action = nextSimulationAction(state, attempt);
           if (!action) break;
           var before = simulationSignature(state);
+          var rollingSeat = action.type === 'ROLL' ? state.turnIndex : null;
+          var wasRolled = state.rolledThisTurn;
           E.apply(state, action);
+          if (rollingSeat != null && !wasRolled && state.rolledThisTurn) {
+            stats.rolls[rollingSeat] = (stats.rolls[rollingSeat] || 0) + 1;
+          }
+          observeSimulation(state, stats);
           state.history = [];
           actions++;
           if (simulationSignature(state) === before) break;
         }
       } catch (e) { continue; }
-      if (!state || !state.gameover || state.winner == null) continue;
       try {
-        var phrase = winByPhrase(E.buildWinStory(state));
-        if (phrase) return phrase;
+        var scenario = scenarioFromSimulation(state, stats);
+        if (scenario) return scenario;
       } catch (e) {}
     }
     return null;
@@ -199,9 +268,10 @@
       return;
     }
     el.hidden = false;
-    el.innerHTML = '<div class="kicker">Technically you can win by...</div>' +
-      '<p class="win-prose">' + esc(ui.winScenario) + '</p>' +
-      '<span class="scenario-note">Take that how you will.</span>';
+    el.innerHTML = '<div class="kicker">Technically, you could win by...</div>' +
+      '<p class="win-prose">' + esc(ui.winScenario.phrase) + '</p>' +
+      '<details class="scenario-how"><summary>How?</summary><p>' +
+      esc(ui.winScenario.explanation) + '</p></details>';
   }
   function tutorSay(key, vars) {
     var text = TUTOR_DIALOGUE[key] || TUTOR_DIALOGUE.noHint;
