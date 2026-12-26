@@ -57,10 +57,10 @@ These labels and templates belong to the optional game-over review, not to pass-
 - Menu: "One device. Private hands. Works offline.", "Own devices. Private hands.", "Hosting & phone setup", "Fill every seat before starting.", and "Bots or guided tutor. No privacy screens."
 - Cards: "108 cards · filter by type or search."
 - Rules: "Essential rules", "Win: tile 100, 3 → 7 → 13 on separate turns, or a winning card.", "Cards: draw on even tiles; keep your hand private.", "Point Nemo: turn-start dragback is two tiles; −9 loses.", and "FULL RULEBOOK & HOUSE INTERPRETATIONS".
-- Lead-in: "Technically you can win by..." followed by a grammatical gerund phrase, such as "reaching tile 100 after rolling 2 from tile 98."
-- Before a completed game: "reaching tile 100, completing the 3 → 7 → 13 sequence on separate turns, or playing a winning card." with the note "Rules summary; completed games use their exact match log."
-- Completed wins reuse `buildWinStory()` sentence fragments and bracketed citations from the exact completed-game milestones and log. No-win and closed-room endings use "LAST COMPLETED GAME · EXPLANATION" instead of the win lead-in.
-- "EXACT LOG EVIDENCE" expands the cited log entries; "Built from the exact match log." is the supporting note. Random winning paths and random circumstances are not used.
+- Random scenario heading: "Technically you can win by..." followed by a grammatically correct gerund phrase and one random circumstance.
+- Random winning paths: reaching tile 100; completing the 3 → 7 → 13 sequence on separate turns; playing GC10; holding both VC34 and VC35 variants at the same time; being the last player standing; reaching tile 100 with GC33.
+- Random circumstances: suspicious weather forecast; table arguing about Wordle; questionable compliment; jazz at full volume; Point Nemo dragback; hand still face down; BC25 sending everyone to tile 1; no further questions; snake at 13; Tutor Bot looking for its cards; fun fact ruled an instant result; dramatic deck reshuffle.
+- Closing note: "Take that how you will".
 
 
 ## 2. New leave and room-ending copy
