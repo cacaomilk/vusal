@@ -1,0 +1,474 @@
+/* VUSAL — bleeped visual-novel dialogue for Tutor Bot.
+ * Presentation and sound live here; private game state stays in app.js.
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.VusalTutorDialogue = factory();
+})(typeof self !== 'undefined' ? self : globalThis, function () {
+  'use strict';
+
+  var EXPERIENCE_OPTIONS = [
+    { label: 'Not at all', value: 'not-at-all', level: 'beginner', response: 'Then we will start with the board, one small step at a time.' },
+    { label: 'Hardly', value: 'hardly', level: 'beginner', response: 'A little practice will go a long way. I will keep the basics close.' },
+    { label: 'A bit', value: 'a-bit', level: 'intermediate', response: 'Good. We will add a few decisions to the basics.' },
+    { label: 'Quite a bit', value: 'quite-a-bit', level: 'advanced', response: 'Then we will spend more time on strategy and tricky cards.' },
+    { label: 'A lot', value: 'a-lot', level: 'advanced', response: 'Impressive. I will keep the explanations short and the decisions interesting.' }
+  ];
+  var TUTORIAL_OPTIONS = [
+    { label: 'Yes, tutorial', value: 'yes' },
+    { label: 'No, just coach me', value: 'no' }
+  ];
+
+  function esc(value) {
+    return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function illustrationHtml(type) {
+    type = String(type || 'coach');
+    var labels = {
+      board: 'Board path from tile 1 to tile 100', card: 'A game card', cards: 'Private decision cards',
+      snake: 'Snake moving a pawn backward', ladder: 'Ladder moving a pawn forward',
+      nemo: 'Point Nemo below tile 1', turn: 'Roll the die and move', hand: 'Choose a card or end the turn',
+      flag: 'Winning path', coach: 'Tutor Bot robot', portrait: 'Tutor Bot robot portrait'
+    };
+    if (!labels[type]) type = 'coach';
+    var body = '';
+    if (type === 'portrait' || type === 'coach') {
+      body = '<rect x="91" y="17" width="138" height="88" rx="8" fill="none" stroke="currentColor" stroke-width="3"/>' +
+        '<path d="M160 17V7M150 7h20" stroke="currentColor" stroke-width="3"/>' +
+        '<circle cx="130" cy="48" r="7" fill="currentColor"/><circle cx="190" cy="48" r="7" fill="currentColor"/>' +
+        '<path d="M130 82h60" stroke="currentColor" stroke-width="3"/>' +
+        '<text x="160" y="108" text-anchor="middle" font-family="monospace" font-size="12" font-weight="700" fill="currentColor">TUTOR BOT</text>';
+    } else if (type === 'board') {
+      body = '<rect x="12" y="18" width="296" height="70" fill="none" stroke="currentColor" stroke-width="2"/>' +
+        '<path d="M25 75L82 42L145 72L211 32L292 61" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="5 4"/>' +
+        '<circle cx="25" cy="75" r="5" fill="currentColor"/><circle cx="82" cy="42" r="5" fill="currentColor"/>' +
+        '<circle cx="145" cy="72" r="5" fill="currentColor"/><circle cx="211" cy="32" r="5" fill="currentColor"/>' +
+        '<circle cx="292" cy="61" r="5" fill="currentColor"/>' +
+        '<text x="160" y="108" text-anchor="middle" font-family="monospace" font-size="12" fill="currentColor">1 → 3 → 7 → 13 → 100</text>';
+    } else if (type === 'card' || type === 'cards') {
+      var count = type === 'cards' ? 3 : 2;
+      for (var i = 0; i < count; i++) {
+        var x = 160 - (count * 42) / 2 + i * 46;
+        body += '<rect x="' + x + '" y="19" width="38" height="60" rx="3" fill="none" stroke="currentColor" stroke-width="2"/>' +
+          '<text x="' + (x + 19) + '" y="57" text-anchor="middle" font-family="monospace" font-size="25" fill="currentColor">?</text>';
+      }
+      body += '<text x="160" y="103" text-anchor="middle" font-family="monospace" font-size="11" fill="currentColor">' + (type === 'cards' ? 'PRIVATE DECISIONS' : 'READ THE CARD') + '</text>';
+    } else if (type === 'snake' || type === 'ladder') {
+      if (type === 'snake') {
+        body = '<path d="M65 22C250 22 55 92 245 92" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>' +
+          '<path d="M235 78l18 14-20 7" fill="none" stroke="currentColor" stroke-width="4"/>' +
+          '<circle cx="65" cy="22" r="8" fill="currentColor"/>';
+      } else {
+        body = '<path d="M105 105L145 15M215 105L255 15" stroke="currentColor" stroke-width="4"/>' +
+          '<path d="M116 82h111M124 61h111M133 40h111M141 20h111" stroke="currentColor" stroke-width="3"/>' +
+          '<path d="M245 28l10-18 10 18" fill="none" stroke="currentColor" stroke-width="4"/>';
+      }
+      body += '<text x="160" y="116" text-anchor="middle" font-family="monospace" font-size="10" fill="currentColor">' + (type === 'snake' ? 'MOVE BACKWARD' : 'MOVE FORWARD') + '</text>';
+    } else if (type === 'nemo') {
+      body = '<path d="M35 25h250M35 55h250M35 85h250" stroke="currentColor" stroke-width="2" stroke-dasharray="4 5"/>' +
+        '<text x="160" y="50" text-anchor="middle" font-family="monospace" font-size="25" font-weight="700" fill="currentColor">−9 … 0</text>' +
+        '<path d="M160 61v35m-10-10 10 10 10-10" fill="none" stroke="currentColor" stroke-width="3"/>';
+    } else if (type === 'turn') {
+      body = '<rect x="55" y="25" width="60" height="60" rx="4" fill="none" stroke="currentColor" stroke-width="3"/>' +
+        '<circle cx="75" cy="45" r="4" fill="currentColor"/><circle cx="95" cy="65" r="4" fill="currentColor"/>' +
+        '<path d="M145 55h105m-18-14 18 14-18 14" fill="none" stroke="currentColor" stroke-width="4"/>' +
+        '<text x="160" y="108" text-anchor="middle" font-family="monospace" font-size="11" fill="currentColor">ROLL → MOVE</text>';
+    } else if (type === 'hand') {
+      body = '<rect x="70" y="22" width="42" height="62" fill="none" stroke="currentColor" stroke-width="2"/>' +
+        '<rect x="139" y="22" width="42" height="62" fill="none" stroke="currentColor" stroke-width="2"/>' +
+        '<rect x="208" y="22" width="42" height="62" fill="none" stroke="currentColor" stroke-width="2"/>' +
+        '<text x="160" y="108" text-anchor="middle" font-family="monospace" font-size="11" fill="currentColor">CARD / END TURN</text>';
+    } else if (type === 'flag') {
+      body = '<path d="M80 105V15M80 18h120l-25 25 25 25H80" fill="none" stroke="currentColor" stroke-width="4"/>' +
+        '<text x="160" y="112" text-anchor="middle" font-family="monospace" font-size="11" fill="currentColor">TILE 100 / WIN</text>';
+    }
+    return '<div class="tutor-illustration tutor-illustration-' + esc(type) + '">' +
+      '<svg class="tutor-illustration-svg" viewBox="0 0 320 120" role="img" aria-label="' + esc(labels[type]) + '">' + body + '</svg></div>';
+  }
+
+  function Controller(options) {
+    options = options || {};
+    this.document = options.document || (typeof document !== 'undefined' ? document : null);
+    this.window = options.window || (typeof window !== 'undefined' ? window : null);
+    this.root = options.root || (this.document ? this.document.getElementById('tutorDialogue') : null);
+    this.onFocus = options.onFocus || function () {};
+    this.onClose = options.onClose || null;
+    this.setTimeout = options.setTimeout || (this.window && typeof this.window.setTimeout === 'function' ? this.window.setTimeout.bind(this.window) : (typeof setTimeout !== 'undefined' ? setTimeout : null));
+    this.clearTimeout = options.clearTimeout || (this.window && typeof this.window.clearTimeout === 'function' ? this.window.clearTimeout.bind(this.window) : (typeof clearTimeout !== 'undefined' ? clearTimeout : null));
+    this.audioContext = null;
+    this.audioDisabled = !!options.audioDisabled;
+    this.soundEnabled = options.soundEnabled !== false;
+    this.active = false;
+    this.lines = [];
+    this.index = -1;
+    this.current = null;
+    this.charIndex = 0;
+    this.typing = false;
+    this.timer = null;
+    this.onDone = null;
+    this.onChoice = null;
+    this.level = 'beginner';
+    this.experience = '';
+    this.tutorialChoice = null;
+    var self = this;
+    if (this.root && this.root.addEventListener) {
+      this.root.addEventListener('click', function (event) { self.handleClick(event); });
+    }
+    if (this.document && this.document.addEventListener) {
+      this.document.addEventListener('keydown', function (event) { self.handleKey(event); });
+    }
+    if (this.root) {
+      this.root.hidden = true;
+      this.root.innerHTML = '';
+    }
+  }
+
+  Controller.prototype.result = function () {
+    return { level: this.level, experience: this.experience, tutorial: this.tutorialChoice };
+  };
+
+  Controller.prototype.prefersReducedMotion = function () {
+    try {
+      return !!(this.window && typeof this.window.matchMedia === 'function' && this.window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    } catch (e) { return false; }
+  };
+
+  Controller.prototype.reset = function () {
+    if (this.timer != null && this.clearTimeout) this.clearTimeout(this.timer);
+    this.timer = null;
+    this.active = false;
+    this.typing = false;
+    this.lines = [];
+    this.index = -1;
+    this.current = null;
+    this.onDone = null;
+    this.onChoice = null;
+    if (this.root) {
+      this.root.hidden = true;
+      this.root.innerHTML = '';
+      this.root.classList.remove('active');
+    }
+    if (this.document && this.document.body && this.document.body.classList) this.document.body.classList.remove('tutor-dialogue-open');
+    this.onFocus(null);
+  };
+
+  Controller.prototype.stop = function () {
+    var wasActive = this.active;
+    this.reset();
+    if (wasActive && this.onClose) this.onClose('stop');
+  };
+
+  Controller.prototype.close = function () {
+    var done = this.onDone, result = this.result(), wasActive = this.active;
+    this.reset();
+    if (wasActive && this.onClose) this.onClose('close');
+    if (done) done(result);
+  };
+
+  Controller.prototype.start = function (lines, options) {
+    options = options || {};
+    this.reset();
+    this.lines = (lines || []).slice();
+    this.onDone = options.onDone || null;
+    this.onChoice = options.onChoice || null;
+    this.index = 0;
+    this.active = this.lines.length > 0 && !!this.root;
+    if (!this.active) {
+      var done = this.onDone;
+      this.onDone = null;
+      if (done) done(this.result());
+      return this;
+    }
+    this.ensureAudio();
+    if (this.document && this.document.body && this.document.body.classList) this.document.body.classList.add('tutor-dialogue-open');
+    this.root.hidden = false;
+    this.root.classList.add('active');
+    this.showCurrent();
+    return this;
+  };
+
+  Controller.prototype.startOnboarding = function (options) {
+    options = options || {};
+    var self = this;
+    this.level = 'beginner';
+    this.experience = '';
+    this.tutorialChoice = null;
+    var lines = [
+      { id: 'intro', text: "Hey, I'm Tutor Bot! Say, uh... how experienced are you?", illustration: 'portrait' },
+      { id: 'correction', text: 'Ahem. Not like that.', illustration: 'portrait' },
+      { id: 'experience', text: 'How much have you played VUSAL?', illustration: 'coach', options: EXPERIENCE_OPTIONS },
+      { id: 'tutorial', text: 'Great! Just to check, do you want a tutorial?', illustration: 'board', options: TUTORIAL_OPTIONS }
+    ];
+    return this.start(lines, {
+      onChoice: function (line, option) {
+        if (line.id === 'experience') {
+          self.level = option.level;
+          self.experience = option.value;
+          if (options.onExperience) options.onExperience(option.value, option.level);
+          return [{ id: 'experience-response', text: option.response, illustration: 'coach' }];
+        }
+        if (line.id === 'tutorial') {
+          self.tutorialChoice = option.value;
+          if (options.onTutorialChoice) options.onTutorialChoice(option.value);
+          return [{ id: 'tutorial-response', text: option.value === 'yes'
+            ? 'Great! I will meet you at the board. Click through as we play.'
+            : 'No problem. I will keep the coaching here when you want it.', illustration: option.value === 'yes' ? 'board' : 'coach' }];
+        }
+        return null;
+      },
+      onDone: options.onDone
+    });
+  };
+
+  Controller.prototype.showCurrent = function () {
+    if (!this.active || this.index < 0 || this.index >= this.lines.length) {
+      this.close();
+      return;
+    }
+    this.current = this.lines[this.index];
+    this.charIndex = 0;
+    this.typing = true;
+    this.renderShell();
+    this.updateText();
+    this.renderActions();
+    if (this.current.onShow) this.current.onShow(this.current);
+    this.onFocus(this.current.focus || null);
+    if (this.prefersReducedMotion()) {
+      this.charIndex = String(this.current.text || '').length;
+      this.typing = false;
+      this.updateText();
+      this.renderActions();
+    }
+    this.focusControl();
+    if (!this.typing) return;
+    this.scheduleTick(45);
+  };
+
+  Controller.prototype.renderShell = function () {
+    if (!this.root || !this.current) return;
+    var line = this.current;
+    var image = line.image ? '<img class="tutor-dialogue-card-image" src="' + esc(line.image) + '" alt="">' : '';
+    var sound = this.soundEnabled ? 'SOUND ON' : 'SOUND OFF';
+    this.root.innerHTML = '<div class="tutor-dialogue-backdrop"></div>' +
+      '<section class="tutor-dialogue-card" role="dialog" aria-modal="true" aria-label="Tutor Bot dialogue" tabindex="-1">' +
+      '<div class="tutor-dialogue-illustration">' + illustrationHtml(line.illustration) + image + '</div>' +
+      '<div class="tutor-dialogue-speaker"><span class="tutor-bot-mark">TB</span><div><b>TUTOR BOT</b><small>BLEEPED COACHING</small></div>' +
+      '<button type="button" class="tutor-dialogue-sound" data-dialogue-sound aria-pressed="' + (this.soundEnabled ? 'true' : 'false') + '">' + sound + '</button></div>' +
+      '<p class="tutor-dialogue-text" aria-live="polite"></p>' +
+      '<div class="tutor-dialogue-options" hidden></div>' +
+      '<div class="tutor-dialogue-footer"><span class="tutor-dialogue-hint">CLICK TO CONTINUE</span>' +
+      '<button type="button" class="primary small" data-dialogue-next>SHOW FULL TEXT</button></div>' +
+      '</section>';
+  };
+
+  Controller.prototype.updateText = function () {
+    if (!this.root || !this.current) return;
+    var el = this.root.querySelector('.tutor-dialogue-text');
+    if (!el) return;
+    var text = String(this.current.text || '');
+    el.textContent = text.slice(0, this.charIndex);
+    el.classList.toggle('typing', this.typing);
+  };
+
+  Controller.prototype.renderActions = function () {
+    if (!this.root || !this.current) return;
+    var options = this.root.querySelector('.tutor-dialogue-options');
+    var next = this.root.querySelector('[data-dialogue-next]');
+    var hint = this.root.querySelector('.tutor-dialogue-hint');
+    if (!options || !next || !hint) return;
+    if (this.typing) {
+      options.hidden = true;
+      next.hidden = false;
+      next.textContent = 'SHOW FULL TEXT';
+      hint.textContent = 'CLICK TO FINISH THE LINE';
+      return;
+    }
+    var choices = this.current.options || [];
+    if (choices.length) {
+      options.hidden = false;
+      options.innerHTML = choices.map(function (option, i) {
+        return '<button type="button" class="tutor-dialogue-option" data-dialogue-option="' + esc(option.value) + '" style="--option-index:' + i + '"' + (option.disabled ? ' disabled' : '') + '>' + esc(option.label) + '</button>';
+      }).join('');
+      next.hidden = true;
+      hint.textContent = 'CHOOSE AN OPTION';
+    } else {
+      options.hidden = true;
+      next.hidden = false;
+      next.textContent = this.index >= this.lines.length - 1 ? 'FINISH' : 'CONTINUE';
+      hint.textContent = 'CLICK TO CONTINUE';
+    }
+  };
+
+  Controller.prototype.focusControl = function () {
+    if (!this.root || !this.current) return;
+    var target = null;
+    if (!this.typing && this.current.options && this.current.options.length) {
+      var options = this.root.querySelector('.tutor-dialogue-options');
+      if (options && options.querySelector) target = options.querySelector('button:not([disabled])');
+    }
+    if (!target) target = this.root.querySelector('[data-dialogue-next]');
+    if (target && target.focus && this.document && this.document.activeElement !== target) target.focus();
+  };
+
+  Controller.prototype.scheduleTick = function (delay) {
+    if (!this.active || !this.typing || !this.setTimeout) return;
+    if (this.timer != null && this.clearTimeout) this.clearTimeout(this.timer);
+    var self = this;
+    this.timer = this.setTimeout(function () { self.typeTick(); }, delay);
+  };
+
+  Controller.prototype.typeTick = function () {
+    if (!this.active || !this.typing || !this.current) return;
+    var text = String(this.current.text || '');
+    if (this.charIndex >= text.length) { this.finishTyping(); return; }
+    var ch = text.charAt(this.charIndex);
+    this.charIndex += 1;
+    this.updateText();
+    if (this.soundEnabled) this.beep(ch);
+    if (this.charIndex >= text.length) { this.finishTyping(); return; }
+    var delay = 45;
+    if (/[.!?]/.test(ch)) delay = 140;
+    else if (/[,;:—]/.test(ch)) delay = 85;
+    this.scheduleTick(delay);
+  };
+
+  Controller.prototype.finishTyping = function () {
+    if (!this.current) return;
+    if (this.timer != null && this.clearTimeout) this.clearTimeout(this.timer);
+    this.timer = null;
+    this.charIndex = String(this.current.text || '').length;
+    this.typing = false;
+    this.updateText();
+    this.renderActions();
+    this.focusControl();
+  };
+
+  Controller.prototype.advance = function () {
+    if (!this.active) return;
+    this.playClick();
+    if (this.typing) { this.finishTyping(); return; }
+    if (this.current && this.current.options && this.current.options.length) return;
+    this.index += 1;
+    if (this.index >= this.lines.length) this.close();
+    else this.showCurrent();
+  };
+
+  Controller.prototype.choose = function (value) {
+    if (!this.active || this.typing || !this.current) return;
+    var choices = this.current.options || [];
+    var option = null;
+    for (var i = 0; i < choices.length; i++) {
+      if (String(choices[i].value) === String(value) && !choices[i].disabled) { option = choices[i]; break; }
+    }
+    if (!option) return;
+    this.playClick();
+    var line = this.current, nextLines = null;
+    if (this.onChoice) nextLines = this.onChoice(line, option);
+    if (!nextLines && option.next) nextLines = typeof option.next === 'function' ? option.next() : option.next;
+    if (nextLines && !Array.isArray(nextLines) && nextLines.lines) nextLines = nextLines.lines;
+    if (Array.isArray(nextLines) && nextLines.length) {
+      this.lines = this.lines.slice(0, this.index + 1).concat(nextLines, this.lines.slice(this.index + 1));
+    }
+    if (!this.active || this.current !== line) return;
+    this.index += 1;
+    if (this.index >= this.lines.length) this.close();
+    else this.showCurrent();
+  };
+
+  Controller.prototype.handleClick = function (event) {
+    if (!this.active) return;
+    var target = event.target;
+    var button = target && target.closest ? target.closest('button') : null;
+    if (button) {
+      var option = button.getAttribute('data-dialogue-option');
+      var sound = button.getAttribute('data-dialogue-sound');
+      var next = button.getAttribute('data-dialogue-next');
+      if (option != null) { this.choose(option); return; }
+      if (sound != null) { this.toggleSound(); return; }
+      if (next != null) { this.advance(); return; }
+      return;
+    }
+    this.advance();
+  };
+
+  Controller.prototype.handleKey = function (event) {
+    if (!this.active) return;
+    var target = event.target;
+    var interactive = target && target.closest ? target.closest('button, input, textarea, select, a') : null;
+    if ((event.key === 'Enter' || event.key === ' ') && interactive) return;
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      this.advance();
+      return;
+    }
+    if (/^[1-5]$/.test(event.key) && this.current && this.current.options && !this.typing) {
+      var option = this.current.options[Number(event.key) - 1];
+      if (option) { event.preventDefault(); this.choose(option.value); }
+    }
+  };
+
+  Controller.prototype.toggleSound = function () {
+    this.soundEnabled = !this.soundEnabled;
+    if (this.soundEnabled) this.playClick();
+    if (this.root) {
+      var button = this.root.querySelector('[data-dialogue-sound]');
+      if (button) {
+        button.textContent = this.soundEnabled ? 'SOUND ON' : 'SOUND OFF';
+        button.setAttribute('aria-pressed', this.soundEnabled ? 'true' : 'false');
+      }
+    }
+  };
+
+  Controller.prototype.ensureAudio = function () {
+    if (!this.soundEnabled || this.audioDisabled) return null;
+    var w = this.window;
+    var AudioContext = w && (w.AudioContext || w.webkitAudioContext);
+    if (!AudioContext) return null;
+    try {
+      if (!this.audioContext) this.audioContext = new AudioContext();
+      if (this.audioContext.state === 'suspended' && this.audioContext.resume) {
+        var resumed = this.audioContext.resume();
+        if (resumed && resumed.catch) resumed.catch(function () {});
+      }
+      return this.audioContext;
+    } catch (e) { return null; }
+  };
+
+  Controller.prototype.tone = function (frequency, duration, type, volume) {
+    var ctx = this.ensureAudio();
+    if (!ctx) return;
+    try {
+      var oscillator = ctx.createOscillator(), gain = ctx.createGain(), now = ctx.currentTime;
+      oscillator.type = type || 'square';
+      oscillator.frequency.setValueAtTime(frequency, now);
+      gain.gain.setValueAtTime(volume || 0.025, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      oscillator.connect(gain);
+      gain.connect(ctx.destination);
+      oscillator.start(now);
+      oscillator.stop(now + duration);
+    } catch (e) { /* Audio is an enhancement; dialogue remains usable. */ }
+  };
+
+  Controller.prototype.beep = function (character) {
+    var code = String(character || 'a').charCodeAt(0) || 97;
+    this.tone(300 + (code % 8) * 32, 0.022, 'square', 0.014);
+  };
+
+  Controller.prototype.playClick = function () {
+    this.tone(170, 0.035, 'triangle', 0.03);
+  };
+
+  function create(options) { return new Controller(options); }
+
+  return {
+    create: create,
+    Controller: Controller,
+    EXPERIENCE_OPTIONS: EXPERIENCE_OPTIONS,
+    TUTORIAL_OPTIONS: TUTORIAL_OPTIONS,
+    illustrationHtml: illustrationHtml
+  };
+});
