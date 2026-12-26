@@ -163,6 +163,13 @@
         session.events = session.events.slice(0, point.eventsLength);
         session.milestones = session.milestones.slice(0, point.milestonesLength);
         session.checkpoints = session.checkpoints.slice(0, checkpoint + 1);
+      } else if (number(after.version, 0) !== number(before.version, 0)) {
+        // A valid undo without a matching checkpoint (for example, after a
+        // resume) cannot safely reconstruct prior events. Rebuild from the
+        // restored engine state rather than retaining stale review data.
+        session.events = [];
+        session.milestones = (after.milestones || []).map(sanitizeMilestone).filter(function (m) { return !!m; });
+        session.checkpoints = [];
       }
       session.archived = false;
       return { undo: true };
@@ -312,7 +319,7 @@
       if (!boardGroups[key]) boardGroups[key] = [];
       boardGroups[key].push(m);
     });
-    Object.keys(boardGroups).slice(0, 2).forEach(function (key) {
+    Object.keys(boardGroups).forEach(function (key) {
       var group = boardGroups[key], parts = key.split(':'), type = parts[0], tile = parts[1];
       var isSnake = type === 'snake';
       add(type + ':' + tile, 'review', 'Board-risk review',
@@ -369,11 +376,9 @@
     if (wins.length) add('strength_win', 'strength', 'Strength to reinforce',
       'You completed the winning path in this game. Review the cited path and carry the strength into the next practice game.',
       wins.map(function (m) { return m.n; }), 'lesson6', wins.length);
-    // Keep the list compact without allowing a long run of review situations
-    // to hide the positive saves and successful defenses that reinforce learning.
-    var reviewSignals = signals.filter(function (s) { return s.kind === 'review'; }).slice(0, 4);
-    var strengthSignals = signals.filter(function (s) { return s.kind === 'strength'; });
-    return reviewSignals.concat(strengthSignals).slice(0, 8);
+    // Retain every signal for cross-game aggregation. The UI applies its own
+    // compact display cap without discarding habits from the archive.
+    return signals;
   }
 
   function summarize(state, session) {

@@ -1,6 +1,6 @@
 # VUSAL tutor adaptations — draft for review
 
-**Status:** The first milestone is implemented for local, non-pass-and-play tutor practice, including structured review capture, compact browser-only archiving, cited game-over review, and comparable-game habit spotting. Point Nemo and the existing jazz changes are preserved. Generated bundles are updated; no commit has been made and explicit confirmation is still required.
+**Status:** The first milestone is implemented for local, non-pass-and-play tutor practice, including structured review capture, compact browser-only archiving, cited game-over review, and comparable-game habit spotting. Robustness fixes retain signals for aggregation across the UI display cap and clear stale review data after valid undos without matching checkpoints. Online review remains a separate opt-in, tutor-enabled phase; themed personas and later adaptations remain excluded.
 
 ## Scope
 
@@ -101,7 +101,9 @@ Start with local, non-pass-and-play tutor practice only. Pass-and-play games do 
 6. Private hands, deck contents, undo snapshots, and online room data are not exposed by the local review archive.
 7. Pass-and-play games do not produce tutor analysis or review archive entries.
 8. Existing Bots 1–3, pass-and-play, VC29, GC9, leave/resume, and current tutor behavior remain unchanged until the prototype is approved.
+9. Review signals beyond the UI display cap remain available for habit aggregation.
+10. A valid undo without a matching review checkpoint does not leave stale review events.
 
 ## Review requested
 
-Point Nemo uses a two-tile turn-start dragback. The first local tutor-review milestone is implemented and awaiting your confirmation before a commit. Themed personas, online review, and the later adaptations remain separate and are not included.
+Point Nemo uses a two-tile turn-start dragback. The first local tutor-review milestone and its robustness fixes are implemented. Themed personas, online review, and the later adaptations remain separate and are not included.

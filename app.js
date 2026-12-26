@@ -1572,7 +1572,10 @@
       Number(counts.nemoEntries || 0) + ' Point Nemo entries · ' + Number(counts.nemoExits || 0) + ' exits · ' +
       Number(counts.exactMisses || 0) + ' exact-finish misses</p><p>' + finalTiles + '</p></div>';
     var habits = R.aggregate(readTutorArchive(), summary);
-    var signals = (summary.signals || []).map(function (signal) {
+    var allSignals = summary.signals || [];
+    var displaySignals = allSignals.filter(function (s) { return s.kind === 'review'; }).slice(0, 4)
+      .concat(allSignals.filter(function (s) { return s.kind === 'strength'; })).slice(0, 8);
+    var signals = displaySignals.map(function (signal) {
       var cites = (signal.cites || []).map(function (n) {
         return '<button type="button" class="cite-pill" data-openlog-n="' + Number(n) + '">[' + Number(n) + ']</button>';
       }).join('');
