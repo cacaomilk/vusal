@@ -12,6 +12,8 @@ without the server.
    npm start          # or: node server.js
    ```
 
+   The server unpacks `assets.zip` automatically when `assets/` is missing. To do it explicitly, run `node unpack-assets.js`. JAZZ uses the resulting `assets/jazz/` folder.
+
 2. In a **second terminal**, install one of the tunnel tools if needed, then start it. Pick one:
 
    ```bash
@@ -40,7 +42,7 @@ longer an option: it ended project hosting on 8 July 2025.
 
 1. Put this folder in a Git repository and push it to GitHub.
 2. Create a Web Service from that repo:
-   - Build command: none
+   - Build command: `node unpack-assets.js` (the server also retries this at startup)
    - Start command: `npm start` (or `node server.js`)
    - The server reads `PORT` from the environment automatically and binds `0.0.0.0`.
 3. Open the `https://…` URL the host gives you and share it with your friends.
@@ -64,9 +66,11 @@ from a phone browser, then let Render or Koyeb deploy that repository. You never
 run a terminal on the phone.
 
 `render.yaml` pre-fills Render's free Node Web Service settings, and
-`cloud/DEPLOY-PHONE.md` has the exact tap-by-tap steps. GitHub's web uploader
-accepts up to 100 files at once and 25 MiB per file, so this four-file pack is
-well inside the limit. Render's free plan needs no payment but spins down after
+`cloud/DEPLOY-PHONE.md` has the exact tap-by-tap steps. The four-file cloud pack
+keeps the large recordings external: to use JAZZ there, also place the unpacked
+`assets/jazz/` folder beside `server.js`. GitHub's web uploader accepts up to 100
+files at once and 25 MiB per file, so the four-file pack itself is well inside
+the limit. Render's free plan needs no payment but spins down after
 15 minutes idle; Koyeb's free instance scales down after one hour idle. Active
 rooms send long-poll requests, so an active game keeps producing traffic.
 
@@ -74,8 +78,9 @@ rooms send long-poll requests, so an active game keeps producing traffic.
 
 GitHub Pages, Netlify and Cloudflare Pages can host `VUSAL-standalone.html` so
 everyone can play pass & play from a link. They cannot run `server.js`, so
-online rooms will not work there. Use the standalone file on each device and
-play over voice chat instead.
+online rooms will not work there. JAZZ also needs the `assets/jazz/` folder
+hosted beside the HTML; the standalone file does not embed the MP3s. Use the
+standalone file on each device and play over voice chat instead.
 
 ## Updating after a fix
 

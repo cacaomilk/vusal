@@ -27,7 +27,7 @@
     <div class="topright">
       <button id="leaveMatch" class="quiet-btn leave-match" hidden title="Leave this match" aria-label="Leave match">LEAVE</button>
       <span id="modeBadge" class="badge">—</span>
-      <button id="jazzBtn" class="quiet-btn" title="Optional bossa nova">JAZZ</button>
+      <button id="jazzBtn" class="quiet-btn" title="Optional recording playlist" aria-pressed="false">JAZZ</button>
       <button id="invertBtn" class="quiet-btn" title="Invert black and white">INVERT</button>
     </div>
   </header>
@@ -242,17 +242,17 @@
           <p class="muted">They are not printed on the board. That was deliberate.</p>
 
           <h2>Point Nemo</h2>
-          <p>Tiles 0 down to −9 sit underneath tile 1. You cannot draw any cards there, but every roll moves you away from −9. Land on −9 and you lose. Roll an exact number back onto zero and you escape onto tile 1. Every time it is your turn in there — including on tile 0 — it drags you back one tile before you roll, so from 0 you go to −1 and a roll of 1 escapes through zero.</p>
+          <p>Tiles 0 down to −9 sit underneath tile 1. You cannot draw any cards there. At the start of every turn in Point Nemo — including on tile 0 — you are dragged back two tiles before rolling. Rolling itself moves you toward zero; landing on −9 loses. Roll an exact number back onto zero and you escape onto tile 1. From 0, the drag takes you to −2, so a roll of 2 escapes through zero.</p>
 
           <h2>Atmosphere</h2>
-          <p>Play some jazz. Or don't. Some bossa nova would be nice, though. There is a JAZZ button in the header; it is off by default.</p>
+          <p>Play some jazz. Or don't. The header JAZZ button is off by default and plays the supplied recordings. Pass &amp; play uses a shuffled 19-track playlist; online rooms share one track and do not advance automatically.</p>
 
           <h2>House interpretations in this build</h2>
           <ul class="tight">
             <li>Snakes and ladders apply once per landing — they do not chain (17 → 14 does not then climb 14 → 40).</li>
             <li>Reaching 100 normally needs an exact roll; an overshoot leaves you where you are. GC33 removes that requirement.</li>
             <li>The 3 → 7 → 13 sequence advances at most once per player turn: each tile must be landed on in a different turn. The final 13 is checked before its snake.</li>
-            <li>Overshooting zero in Point Nemo leaves you on 0. At the start of your next turn the drag takes you to −1, so a 1 escapes through zero.</li>
+            <li>Overshooting zero in Point Nemo leaves you on 0. At the start of your next turn the drag takes you back two tiles to −2, so a 2 escapes through zero.</li>
             <li>Bad cards play immediately on draw. Good cards stay in hand until played. Vertigo cards resolve immediately unless they are ongoing.</li>
             <li>A round advances each time the turn passes player 1, including when VC18 reverses direction.</li>
             <li>VC25's “no instant result” is treated as a global effect while the card is in hand.</li>
@@ -277,6 +277,8 @@
 </div>
 <script src="cards_data.js"></script>
 <script src="engine.js"></script>
+<script src="tutor_review.js"></script>
+<script src="jazz_data.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

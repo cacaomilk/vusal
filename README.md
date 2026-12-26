@@ -13,11 +13,13 @@ Open `http://localhost:3000`. The server has **no dependencies** — just Node 1
 
 - **Pass & play** — one device. Private hands are hidden behind a pass-the-device screen. Tap anywhere, press Enter, or use the REVEAL button to dismiss it. Works offline.
 - **Bot practice and tutor practice** — the practice panel keeps the existing one-, two-, and three-bot games. TUTOR starts a two-player game with you in seat 1 and Tutor Bot in seat 2, with contextual HINT and EXPLAIN buttons plus six rules lessons in the sidebar.
+- **Local tutor review** — a completed tutor game offers **TUTOR REVIEW** in the game-over modal. It shows the result path, final tiles and sequence progress, event counts, cited review signals, and a suggested existing lesson. Compact summaries stay in this browser’s local storage; repeated habits require two occurrences in the last five comparable completed tutor games. Pass-and-play and online rooms do not create review archives, and hands, decks, and undo snapshots are excluded; hand-derived card-choice labels are redacted.
 - **Leave at any time** — LEAVE is available throughout a game. Local and tutor games are saved for RESUME. In an online game, leaving an active seat eliminates it and advances the turn if necessary. If the host leaves, the room closes cleanly for the remaining players instead of becoming hostless. If a seat is missing, the game-over screen offers CREATE A NEW ROOM rather than an invalid reset.
 - **Restrained motion** — screen fades, overlay/card transitions, and a small pawn-move effect are included. The animations respect the operating system's reduced-motion preference.
 - **If everyone shares one screen** (or you are DMing over voice chat), tick **Skip pass-the-device screens** in the menu, use the link on the privacy screen, or toggle it in TABLE / DM CONTROLS. Online rooms never show these screens — each seat is already private.
 - **Online room** — create a room in the menu, share the code or the link, and each player joins on their own device. Fill every selected seat; only the host starts the game. State is shared by HTTP long-polling, so it works behind proxies that block WebSockets. Hands are personalised per seat; the deck, discard and log are shared.
-- **Standalone file** — open `VUSAL-standalone.html` directly, double-click, no server and no internet needed. CSS, JavaScript, the logo and all 108 card images are embedded as data URIs. Pass & play is fully playable there; online rooms need the server build. Rebuild it after any edit with `python3 build_standalone.py`.
+- **Standalone file** — open `VUSAL-standalone.html` directly, double-click, no server and no internet needed for pass & play. CSS, JavaScript, the logo and all 108 card images are embedded as data URIs. Online rooms need the server build. The HTML stays small; JAZZ requires the `assets/jazz/` folder beside it. Rebuild it after any edit with `python3 build_standalone.py`.
+- **Jazz playlist** — the header JAZZ button plays the 19 supplied MP3 recordings from `assets/jazz/`, packed in `assets.zip`. Pass & play uses a shuffled playlist and advances when a recording ends. Online rooms share one server-selected track across clients and do not automatically advance to another track. Run `node unpack-assets.js` (or start `server.js`) if the asset folder is missing.
 - **Black first.** The site is primarily black with white type and white rules. The INVERT button switches to the white version (it becomes BLACK to switch back).
 - **Phones & tablets** — see the Mobile section below. The layout stacks, and a sticky bar keeps ROLL / END TURN / HAND within thumb reach.
 
@@ -47,7 +49,7 @@ The server listens on `0.0.0.0`, so LAN access works with no configuration and n
 
 The server build ships `manifest.webmanifest` plus 192 px and 512 px icons. On Android Chrome use "Install app" / "Add to Home Screen"; on iOS use Share → "Add to Home Screen". It opens full-screen with the VUSAL icon. (HTTPS is required for an install prompt on the web; a plain `http://` LAN address still works as a normal tab.)
 
-The standalone `.html` file is offline and self-contained. Online rooms always need the Node server running somewhere — a phone cannot host them by itself.
+The standalone `.html` file is offline and self-contained for pass & play. JAZZ is the exception: keep the unpacked `assets/jazz/` folder beside the HTML (or serve the normal server build) to use the recordings. Online rooms always need the Node server running somewhere — a phone cannot host them by itself.
 
 ## Not in the same house
 
@@ -70,7 +72,10 @@ Full steps, including why serverless functions will not work, are in **`DEPLOY.m
 | `index.html` | Menu, game screen, card index, rulebook, original booklet |
 | `style.css` | Minimal black-and-white layout (with an INVERT toggle) |
 | `engine.js` | The whole rules engine. Pure JSON state, no DOM — runs in the browser and on the server |
-| `app.js` | Interface for pass & play, online rooms, bot practice, and tutor practice |
+| `app.js` | Interface for pass & play, online rooms, bot practice, tutor practice, local review, and the jazz playlist |
+| `tutor_review.js` | Local-only structured review events, compact summaries, citations, and comparable-game habit aggregation |
+| `jazz_data.js` | Metadata for the 19 supplied jazz recordings |
+| `assets/jazz/*.mp3` | Original jazz recordings; ignored locally and packed in `assets.zip` |
 | `DIALOGUE.md` | Editable inventory of existing and new user-facing dialogue and card text |
 | `server.js` | Static files + online rooms (long-poll API) |
 | `cards_data.js` | All 108 card texts and types, generated from `cards_manifest.csv` |
@@ -103,7 +108,7 @@ Full steps, including why serverless functions will not work, are in **`DEPLOY.m
 
 Automated: rolls and roll modifiers, movement, snakes and ladders, Point Nemo, even-tile draws, deck and discard, private hands, all deterministic card effects, targeting choices, tile choices, card choices, ongoing status effects, win and loss conditions.
 
-Left to the table (shown as a card plus a question, not simulated): the Manila weather forecast, Wordle, buying food, insults, compliments, fun facts, the £1 owed to the Rothschilds family, and jazz. GC25 gives you a PLAY JAZZ button; the header JAZZ toggle plays a small synthesized bossa nova loop if you want it.
+Left to the table (shown as a card plus a question, not simulated): the Manila weather forecast, Wordle, buying food, insults, compliments, fun facts, the £1 owed to the Rothschilds family, and jazz. GC25 gives you a PLAY JAZZ button; the header JAZZ toggle plays the supplied recording playlist instead of synthesized audio.
 
 ## House interpretations
 
@@ -112,7 +117,7 @@ The original rules leave a few things open. This build resolves them as follows 
 - Snakes and ladders apply once per landing; they do not chain. 17 → 14 does not then climb 14 → 40.
 - Reaching 100 needs an exact roll; an overshoot leaves you where you are. GC33 removes that requirement.
 - 3 → 7 → 13 advances at most once per player turn: each tile must be landed on in a different turn. The final 13 is checked before the snake at 13.
-- Overshooting zero in Point Nemo leaves you on 0. The turn-start drag applies at 0 too, taking you to −1; a roll of 1 then escapes through zero.
+- Overshooting zero in Point Nemo leaves you on 0. The turn-start drag applies at 0 too, taking you back two tiles to −2; a roll of 2 then escapes through zero.
 - Bad cards play immediately when drawn. Good cards stay in hand until played. Vertigo cards resolve immediately unless they are ongoing.
 - BC2, BC7, BC14 and VC25 are sticky: they stay in hand and cannot be played to remove the effect.
 - A round advances whenever the turn passes player 1, including after VC18 reverses direction.

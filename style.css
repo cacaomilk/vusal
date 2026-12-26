@@ -254,6 +254,27 @@ body.light .prow.IDLE .pname::after{color:#9a6b00}
 .cite-item .ct{flex:1;color:var(--mute)}
 .cite-item.on .ct{color:var(--ink)}
 
+/* local post-game tutor review */
+.tutor-review{margin:18px 0 14px;padding:14px;border:1px solid var(--line2);background:var(--soft)}
+.tutor-review h3{margin:4px 0 6px}
+.tutor-review h4{margin:0 0 6px;font:800 12px/1.35 monospace;letter-spacing:.04em}
+.tutor-review h4 span{float:right;color:var(--mute);font-size:9px;letter-spacing:.08em}
+.review-stats{padding:9px 0;border-top:1px solid var(--line2);border-bottom:1px solid var(--line2);margin:10px 0}
+.review-stats p{margin:5px 0;font-size:11px;line-height:1.5}
+.review-stats p span{display:inline-block;margin:3px 10px 3px 0;color:var(--mute)}
+.review-signals{display:grid;gap:10px;margin:12px 0}
+.review-signal{padding:10px;border-left:3px solid var(--line2);background:var(--paper)}
+.review-signal.review-strength{border-left-color:var(--ink)}
+.review-signal p{margin:0 0 7px;font-size:12px;line-height:1.5}
+.review-cites{display:flex;flex-wrap:wrap;gap:4px;align-items:center;font:700 9px/1.4 monospace;color:var(--mute)}
+.review-cites .cite-pill{margin:0}
+.review-decisions{margin:8px 0;padding-top:7px;border-top:1px solid var(--line2)}
+.review-decisions p{font-size:11px;color:var(--mute)}
+.review-habits{padding:10px;border:1px dashed var(--line2);margin:10px 0}
+.review-habits p{font-size:12px;line-height:1.5;margin:6px 0}
+.review-habit-note{font-size:11px;line-height:1.5}
+.review-privacy{font:700 10px/1.45 monospace;color:var(--mute);margin:10px 0 0}
+
 /* sidebar log & full log modal */
 .log-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
 .log-head h3{margin:0}

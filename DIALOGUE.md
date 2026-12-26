@@ -32,11 +32,25 @@ These are the editable `TUTOR_DIALOGUE` values. The tutor uses them for setup he
 - **lesson1** (`app.js:51`) — "Lesson 1: Reach tile 100, or land on 3, then 7, then 13 on separate turns."
 - **lesson2** (`app.js:52`) — "Lesson 2: Even-numbered tiles normally draw a card. Bad cards resolve immediately; Good cards usually stay in your hand."
 - **lesson3** (`app.js:53`) — "Lesson 3: Snakes move you backward and ladders move you forward. They do not chain unless a card says otherwise."
-- **lesson4** (`app.js:54`) — "Lesson 4: Point Nemo is below tile 1. Landing on −9 loses; rolling exactly onto 0 escapes to tile 1."
+- **lesson4** (`app.js:54`) — "Lesson 4: Point Nemo is below tile 1. At the start of each turn there, you are dragged back two tiles; from 0 you go to −2 and need a 2 to escape onto tile 1. Landing on −9 loses."
 - **lesson5** (`app.js:55`) — "Lesson 5: Ongoing and passive cards remain in your hand. Other playable cards resolve when you play them."
 - **lesson6** (`app.js:56`) — "Lesson 6: Use the log to review rolls, movement, cards, and the exact reason a game ended."
 - **leftLocal** (`app.js:57`) — "You left the match. Your local game is saved and can be resumed from the menu."
 - **leaveError** (`app.js:58`) — "Could not leave the match. Check your connection and try again."
+
+### Local tutor review copy (`app.js`, `tutor_review.js`)
+
+These labels and templates belong to the optional game-over review, not to pass-and-play or online rooms:
+
+- **TUTOR REVIEW** / **HIDE TUTOR REVIEW** — game-over action.
+- **LOCAL TUTOR REVIEW · THIS GAME**, **REVIEW & HABIT SPOTTING**, **YOUR COUNTS**, **MATCH LOG**.
+- **TUTOR REVIEW** result line: result headline, exact path, engine `endReason`, rounds, and turns; final-tile lines use **tile** and **sequence**.
+- Count labels: **rolls**, **snakes**, **ladders**, **Point Nemo entries**, **exits**, **exact-finish misses**.
+- **Chosen**, **Available**, **LESSON**, **USE LESSON {n}**, and **LESSON {n} SELECTED FOR THE NEXT PRACTICE GAME**.
+- **REPEATED HABITS · LAST {n} COMPARABLE GAME(S)**; when none qualify: "Repeated habits appear after the same review signal occurs in two comparable completed tutor games (up to five)."
+- Privacy note: "Saved only in this browser. No hands, deck contents, undo snapshots, or online data are included."
+- Review titles: **Exact-finish awareness**, **Board-risk review**, **Point Nemo recovery**, **Sequence planning**, **Card-decision review**, **Decision review**, and **Strength to reinforce**.
+- Review templates use neutral language: exact-finish and board events are “review situations,” not certain mistakes; prompt alternatives are not guaranteed to win. Habit templates report the number of comparable games and recommend the existing rule/lesson focus.
 
 
 ## 2. New leave and room-ending copy
@@ -70,7 +84,7 @@ Visible text nodes and the useful `title`, `alt`, `placeholder`, and `aria-label
 - **index.html:28 (aria-label)** — "Leave match"
 - **index.html:28, 106** — "LEAVE"
 - **index.html:29, 97** — "—"
-- **index.html:30 (title)** — "Optional bossa nova"
+- **index.html:30 (title)** — "Optional recording playlist"
 - **index.html:30** — "JAZZ"
 - **index.html:31 (title)** — "Invert black and white"
 - **index.html:31** — "INVERT"
@@ -211,14 +225,14 @@ Visible text nodes and the useful `title`, `alt`, `placeholder`, and `aria-label
 - **index.html:240** — "90"
 - **index.html:242** — "They are not printed on the board. That was deliberate."
 - **index.html:244** — "Point Nemo"
-- **index.html:245** — "Tiles 0 down to −9 sit underneath tile 1. You cannot draw any cards there, but every roll moves you away from −9. Land on −9 and you lose. Roll an exact number back onto zero and you escape onto tile 1. Every time it is your turn in there — including on tile 0 — it drags you back one tile before you roll, so from 0 you go to −1 and a roll of 1 escapes through zero."
+- **index.html:245** — "Tiles 0 down to −9 sit underneath tile 1. You cannot draw any cards there. At the start of every turn in Point Nemo — including on tile 0 — you are dragged back two tiles before rolling. Rolling itself moves you toward zero; landing on −9 loses. Roll an exact number back onto zero and you escape onto tile 1. From 0, the drag takes you to −2, so a roll of 2 escapes through zero."
 - **index.html:247** — "Atmosphere"
-- **index.html:248** — "Play some jazz. Or don't. Some bossa nova would be nice, though. There is a JAZZ button in the header; it is off by default."
+- **index.html:248** — "Play some jazz. Or don't. The header JAZZ button is off by default and plays the supplied recordings. Pass & play uses a shuffled 19-track playlist; online rooms share one track and do not advance automatically."
 - **index.html:250** — "House interpretations in this build"
 - **index.html:252** — "Snakes and ladders apply once per landing — they do not chain (17 → 14 does not then climb 14 → 40)."
 - **index.html:253** — "Reaching 100 normally needs an exact roll; an overshoot leaves you where you are. GC33 removes that requirement."
 - **index.html:254** — "The 3 → 7 → 13 sequence advances at most once per player turn: each tile must be landed on in a different turn. The final 13 is checked before its snake."
-- **index.html:255** — "Overshooting zero in Point Nemo leaves you on 0. At the start of your next turn the drag takes you to −1, so a 1 escapes through zero."
+- **index.html:255** — "Overshooting zero in Point Nemo leaves you on 0. At the start of your next turn the drag takes you back two tiles to −2, so a 2 escapes through zero."
 - **index.html:256** — "Bad cards play immediately on draw. Good cards stay in hand until played. Vertigo cards resolve immediately unless they are ongoing."
 - **index.html:257** — "A round advances each time the turn passes player 1, including when VC18 reverses direction."
 - **index.html:258** — "VC25's “no instant result” is treated as a global effect while the card is in hand."
@@ -236,9 +250,12 @@ Visible text nodes and the useful `title`, `alt`, `placeholder`, and `aria-label
 Tutor values are listed in section 1 rather than duplicated here. Dynamic HTML fragments are normalized as described above.
 
 - **app.js:17,21,1067,1124,1139,1378** — "All"
-- **app.js:99** — "NO AUDIO SUPPORT"
-- **app.js:105** — "JAZZ ON"
-- **app.js:105** — "JAZZ OFF"
+- **app.js:122** — "CLICK JAZZ TO START AUDIO"
+- **app.js:140** — "JAZZ ENDED — NO AUTOMATIC NEXT TRACK ONLINE"
+- **app.js:150** — "JAZZ FILE COULD NOT BE LOADED — CHECK assets/jazz"
+- **app.js:156,212,270,285** — "JAZZ ASSETS ARE MISSING — UNPACK assets.zip"
+- **app.js:275** — "JAZZ ON"
+- **app.js:256,288** — "JAZZ OFF"
 - **app.js:128,1204** — "DREW"
 - **app.js:128,1014** — "PLAYED"
 - **app.js:128** — "EFFECT"
@@ -426,7 +443,7 @@ Tutor values are listed in section 1 rather than duplicated here. Dynamic HTML f
 - **app.js:1501** — "WAIT FOR YOUR TURN"
 - **app.js:1527,1554** — "PASS-THE-DEVICE SCREENS OFF"
 - **app.js:1527** — "PASS-THE-DEVICE SCREENS ON"
-- **app.js:1660** — "Standalone file: PASS & PLAY works offline. ONLINE ROOMS need the server build (npm start). For different houses, tunnel or deploy it — see DEPLOY.md in the full-game ZIP."
+- **app.js:1852** — "Standalone file: PASS & PLAY works offline, but JAZZ needs the assets/jazz folder beside this file. ONLINE ROOMS need the server build (npm start). For different houses, tunnel or deploy it — see DEPLOY.md in the full-game ZIP."
 
 
 ## 5. Rules engine dialogue (`engine.js`)
@@ -861,7 +878,7 @@ These include complete log messages, banner titles, status labels, and the short
 - **engine.js:1684** — "Point Nemo drags"
 - **engine.js:1684** — "back to tile"
 - **engine.js:1690** — "Exact roll onto zero — escaped onto tile 1."
-- **engine.js:1694** — "Overshot zero — you land on 0 and need a 1 to escape."
+- **engine.js:1694** — "Overshot zero — you land on 0; the next turn-start drag takes you to −2, so roll 2 to escape."
 - **engine.js:1701** — "GC33: no exact roll needed."
 - **engine.js:1706** — "Exact roll needed for tile 100 —"
 - **engine.js:1706** — "stays on"
@@ -1155,6 +1172,18 @@ All 108 runtime card texts are reproduced below. Card IDs and types are included
 | vc7 | Vertigo | Forfeit any card you choose. |
 | vc8 | Vertigo | Draw a card. |
 | vc9 | Vertigo | Swap places with whoever's closest. |
+
+## Jazz recording playlist
+
+The original recordings and their artist/title metadata are in `jazz_data.js` and `assets/jazz/`. The following runtime messages were added with the playlist integration:
+
+- **app.js** — "Optional recording playlist"
+- **app.js** — "CLICK JAZZ TO START AUDIO"
+- **app.js** — "JAZZ ENDED — NO AUTOMATIC NEXT TRACK ONLINE"
+- **app.js** — "JAZZ FILE COULD NOT BE LOADED — CHECK assets/jazz"
+- **app.js** — "JAZZ ASSETS ARE MISSING — UNPACK assets.zip"
+- **app.js** — "JAZZ ON" / "JAZZ OFF"
+- **index.html** — "Play some jazz. Or don't. The header JAZZ button is off by default and plays the supplied recordings. Pass & play uses a shuffled 19-track playlist; online rooms share one track and do not advance automatically."
 
 ---
 

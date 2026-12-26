@@ -6,6 +6,7 @@
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
+const JAZZ_TRACKS = require('./jazz_data.js');
 
 const ZIP = path.resolve(__dirname, 'assets.zip');
 const ROOT = __dirname;
@@ -65,7 +66,14 @@ for (let n = 0; n < total; n += 1) {
   written += 1;
 }
 
-if (written !== 113) throw new Error('Expected to unpack 113 asset files, got ' + written);
+const expected = 113 + JAZZ_TRACKS.length;
+if (written !== expected) throw new Error('Expected to unpack ' + expected + ' asset files, got ' + written);
 const probe = fs.readFileSync(path.resolve(ROOT, 'assets/cards/bc1.png'));
 if (probe.slice(0, 8).toString('hex') !== '89504e470d0a1a0a') throw new Error('bc1.png is not a PNG after unpacking');
+JAZZ_TRACKS.forEach(function (track) {
+  const jazzProbe = fs.readFileSync(path.resolve(ROOT, track.file));
+  if (jazzProbe.slice(0, 3).toString() !== 'ID3' && jazzProbe[0] !== 0xff) {
+    throw new Error(track.file + ' is not an MP3 after unpacking');
+  }
+});
 console.log('Unpacked ' + written + ' VUSAL asset files from assets.zip');
