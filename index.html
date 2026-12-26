@@ -99,6 +99,8 @@
               <div class="seg" id="partySize"><button data-n="2">2</button><button data-n="3">3</button><button data-n="4">4</button></div>
             </label>
             <ul class="seat-list" id="roomSeats"></ul>
+            <label class="checkline online-tutor-optin"><input type="checkbox" id="onlineTutorOptIn"> Tutor observation (public views only)</label>
+            <p class="muted online-tutor-privacy">Opt in for your seat to watch the match with tailored coaching. Private hands, decks, and other players’ private choices stay hidden.</p>
             <div class="row">
               <button class="primary" id="startOnline" hidden>START GAME</button>
               <button class="ghost" id="leaveRoom">LEAVE</button>
@@ -114,6 +116,7 @@
             <button data-mode="bots" class="on">BOTS</button><button data-mode="tutor">TUTOR</button>
           </div>
           <p class="muted practice-mode-help" id="practiceModeHelp"></p>
+          <div class="tutor-drills" id="tutorDrills" hidden></div>
           <label class="field">YOUR NAME <input id="practiceName" maxlength="24" placeholder="Player 1"></label>
           <label class="field" id="practiceBotsLabel">BOTS
             <div class="seg" id="practiceBots"><button data-n="1" class="on">1</button><button data-n="2">2</button><button data-n="3">3</button></div>
@@ -285,6 +288,7 @@
 <script src="cards_data.js"></script>
 <script src="engine.js"></script>
 <script src="tutor_review.js"></script>
+<script src="tutor_coach.js"></script>
 <script src="jazz_data.js"></script>
 <script src="app.js"></script>
 </body>

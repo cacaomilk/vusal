@@ -1,10 +1,10 @@
 # VUSAL tutor adaptations — draft for review
 
-**Status:** The first milestone is implemented for local, non-pass-and-play tutor practice, including structured review capture, compact browser-only archiving, cited game-over review, and comparable-game habit spotting. Robustness fixes retain signals for aggregation across the UI display cap and clear stale review data after valid undos without matching checkpoints. Online review remains a separate opt-in, tutor-enabled phase; themed personas and later adaptations remain excluded.
+**Status:** Local, non-pass-and-play tutor practice includes structured review capture, compact browser-only archiving, cited game-over review, comparable-game habit spotting, guided drills, and move-specific coaching. Explicitly opted-in online observation and per-seat redacted reviews are also implemented, with mid-game consent baselines and opt-out cleanup. Robustness fixes retain signals for aggregation across the UI display cap and clear stale review data after valid undos without matching checkpoints. Themed personas and unrelated later adaptations remain excluded.
 
 ## Scope
 
-This draft covers the non-persona tutor work, with **post-game review and habit spotting** as the first milestone. Themed personas are explicitly excluded. Tutor analysis is restricted to **non-pass-and-play tutor practice**; pass-and-play games are excluded.
+This draft covers the non-persona tutor work, with **post-game review, habit spotting, guided drills, and opt-in online coaching**. Themed personas are explicitly excluded. Local tutor analysis is restricted to **non-pass-and-play tutor practice**; pass-and-play games are excluded. Online coaching is separate and requires an explicit per-seat opt-in.
 
 The adaptation should use VUSAL's actual rules and decisions. VUSAL is a snakes-and-ladders game with cards, not chess: it has no openings, pawn structures, endgames, rating system, timers, tournament system, or human-coach marketplace. Those concepts need VUSAL equivalents rather than literal ports.
 
@@ -15,7 +15,8 @@ The adaptation should use VUSAL's actual rules and decisions. VUSAL is a snakes-
 - The public `view()` removes `milestones`, undo `history`, deck/discard data, flags, and other internal state (`engine.js:2234-2335`). The UI therefore cannot rely on the public view for a complete review.
 - `players[].history` is capped at 60 tile positions, the match log at 600 entries, and milestones are trimmed for very long games. They are useful for summaries and citations, but not a reliable complete action history.
 - The engine's `state.history` is an **undo snapshot stack**, not a cross-game archive. Local saving removes it (`app.js:387-397`).
-- The current tutor panel and six lessons are in `app.js:29-68` and `app.js:911-968`; the game-over modal is in `app.js:1230-1268`.
+- The current tutor panel and six lessons are in `app.js` and `tutor_coach.js`; the game-over modal is in `app.js`. The shared coach also supplies six manual-dice drills and legal move suggestions.
+- Online rooms use `engine.view(state, seat)` for the browser state. `server.js` keeps tutor sessions separate from that public payload and returns only a whitelisted per-seat review summary. The live panel can narrate conservative public roll/movement/board events while skipping card, hand, secret, and private-choice log entries.
 
 ## First milestone: local non-pass-and-play tutor review
 
@@ -82,14 +83,14 @@ Example review language (illustrative only):
 | Rating-based curriculum | A local practice profile or manually selected focus area, not a fake chess rating | Needs review-history aggregation and a simple focus model |
 | Openings / middlegame / endgames | Early-board movement, tile and card management, sequence wins, and Point Nemo recovery | Can use existing rules and review signals |
 | Threat arrows | Optional preview of base-roll landing outcomes in tutor mode, clearly labelled as before card modifiers | Needs a rules-aware preview helper; online use needs privacy review |
-| Training games | Short scenario drills using manual dice and tutor guidance | Scenario setup may need new engine support |
+| Training games | Short scenario drills using manual dice and tutor guidance | Implemented as six local coach drills; online matches do not start local drills |
 | Tournament prep | A pre-game checklist based on past review flags | VUSAL has no tournament system |
 | Adjustable Play Coach strength | Optional tutor-bot policy levels later | Current bot behavior should remain unchanged unless separately approved |
 | Themed personas | Not included | Explicitly excluded by the user |
 
 ## Privacy and online scope
 
-Start with local, non-pass-and-play tutor practice only. Pass-and-play games do not receive tutor analysis or review archives. Online review is a separate later phase restricted to **tutor-enabled games with explicit user opt-in**; that opt-in is the consent boundary for this phase. Online rooms still contain private hands and server-side state; a review API must not expose another seat's hand, deck, or unresolved private prompt. Individual online review should come before any cross-player archive or habit aggregation, which needs a separate privacy and retention design.
+Local, non-pass-and-play tutor practice does not affect pass-and-play games. Online observation is a separate phase restricted to **explicit per-seat user opt-in**; that opt-in is the consent boundary. A mid-game opt-in does not retroactively include earlier milestones in the review. Opting out deletes the server session and removes the browser’s saved review for that seat. Online rooms still contain private hands and server-side state; the browser receives the seat-filtered engine view, and the tutor API returns only a whitelisted per-seat review summary. Private hands, decks, unresolved private prompts, and other players’ private choices are not exposed. Individual online review is kept separate from cross-player archive or habit aggregation.
 
 ## Prototype acceptance checks
 
@@ -106,4 +107,4 @@ Start with local, non-pass-and-play tutor practice only. Pass-and-play games do 
 
 ## Review requested
 
-Point Nemo uses a two-tile turn-start dragback. The first local tutor-review milestone and its robustness fixes are implemented. Themed personas, online review, and the later adaptations remain separate and are not included.
+Point Nemo uses a two-tile turn-start dragback. The local tutor-review milestone, guided drills, move-specific coaching, and explicit opt-in online observation are implemented. Themed personas and unrelated later adaptations remain separate and are not included. Browser automation remains a useful final UI check; source, Node, HTTP, generated-artifact, and seeded simulation checks cover the implemented paths.

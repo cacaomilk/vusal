@@ -52,6 +52,17 @@ These labels and templates belong to the optional game-over review, not to pass-
 - Review titles: **Exact-finish awareness**, **Board-risk review**, **Point Nemo recovery**, **Sequence planning**, **Card-decision review**, **Decision review**, and **Strength to reinforce**.
 - Review templates use neutral language: exact-finish and board events are “review situations,” not certain mistakes; prompt alternatives are not guaranteed to win. Habit templates report the number of comparable games and recommend the existing rule/lesson focus.
 
+### Guided drills and online tutor copy (`tutor_coach.js`, `app.js`, `server.js`)
+
+- **GUIDED DRILLS** lists **Exact finish**, **Final sequence step**, **Point Nemo recovery**, **Instant card decision**, **Snake risk**, and **Decision review**. Each button starts a manual-dice local scenario with its own instruction and tailored lesson.
+- **SUGGESTED MOVE** and **USE SUGGESTION** provide a concrete legal action when one is available. A random die roll remains the player’s action; the tutor does not invent a roll result.
+- **HINT**, **EXPLAIN**, **NEXT LESSON**, and **START DRILL** are the local tutor controls. Online matches use the same controls only after explicit opt-in.
+- During another seat’s turn, **Latest public event:** introduces only conservative roll, movement, tile, snake, ladder, Point Nemo, elimination, or round log text; card, hand, secret, and private-choice entries are skipped.
+- **Tutor observation (public views only)** is the lobby checkbox. The in-game privacy copy is: "Public views only. Private hands, decks, and other players’ private choices stay hidden."
+- **TUTOR BOT · ONLINE**, **OPT IN**, **OPT OUT**, and **ONLINE TUTOR REVIEW · THIS SEAT** identify the online coaching state and review.
+- Online review copy includes **REVIEW & NEXT LESSON**, **YOUR COUNTS**, **MATCH LOG**, and **USE LESSON {n}**. Its privacy line is: "Individual to your opted-in seat. No other hand, deck, or private prompt choice is included."
+- A mid-game opt-in starts observation at that point; opting out removes the server session and the browser’s saved review for that seat. Private card-bearing decisions are recorded only as **Private card decision** / **Private card choice (details omitted)**.
+
 ### Menu and rules copy
 
 - Menu: "One device. Private hands. Works offline.", "Own devices. Private hands.", "Hosting & phone setup", "Fill every seat before starting.", and "Bots or guided tutor. No privacy screens."
@@ -60,7 +71,8 @@ These labels and templates belong to the optional game-over review, not to pass-
 - Bizarre simulated scenario heading: "Technically, you could win by..." followed by a succinct phrase derived from an elimination-driven simulated game. Ordinary tile-100, sequence, and instant-card wins are excluded.
 - The bounded three-player simulation uses normal engine actions, favors elimination-driven choices, and drains prompts, reveals, and banners. Only completed last-player-standing games are used; incomplete, no-winner, and ordinary-win games are retried. If no bounded attempt succeeds, the scenario is omitted rather than invented.
 - Zero-turn winners are described as "never taking your turn"; other headlines use actual roll and elimination details.
-- "How?" is an openable details tab containing the simulated `buildWinStory()` explanation with numeric log footnotes removed. Menu scenarios do not include log citations.
+- "How?" is an openable details tab containing natural, conditional explanations derived from the confirmed simulated eliminations and card reasons, with numeric log footnotes removed. Menu scenarios do not include log citations. End-screen story citations remain intact.
+- The BC11-only three-player template is: "BC11 eliminates two players at once when drawn. Assuming you're in a three-player game, you would win if whoever drew the card chooses not to eliminate you." Other scenarios use the same natural style, followed by the actual simulated outcome where useful. Zero-turn or zero-roll details are retained when applicable.
 
 
 ## 2. New leave and room-ending copy

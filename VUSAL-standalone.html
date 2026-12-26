@@ -418,6 +418,16 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
 .tutor-lesson p{font-size:11px;line-height:1.4;color:var(--mute);margin:4px 0 0}
 .tutor-actions{gap:6px}
 .tutor-actions button{padding:6px 8px;font-size:9px}
+.tutor-move{border:1px solid var(--line2);padding:9px;margin:10px 0;background:var(--paper)}
+.tutor-move>b{font:800 9px/1.4 monospace;letter-spacing:.1em;color:var(--mute)}
+.tutor-move p{font-size:11px;line-height:1.45;margin:5px 0}
+.tutor-move strong{font:800 11px/1.4 monospace}
+.tutor-drills{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0 12px}
+.tutor-drills[hidden]{display:none}
+.drill-label{width:100%;font:800 9px/1.4 monospace;letter-spacing:.1em;color:var(--mute)}
+.tutor-drills button{font-size:9px;padding:6px 7px}
+.online-tutor-optin{margin:12px 0 5px}
+.online-tutor-privacy{font-size:10px;line-height:1.45;margin:0 0 12px}
 
 /* Screen and overlay movement is intentionally small; content never jumps. */
 .screen.active{animation:screen-enter .22s ease-out both}
@@ -528,6 +538,8 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
               <div class="seg" id="partySize"><button data-n="2">2</button><button data-n="3">3</button><button data-n="4">4</button></div>
             </label>
             <ul class="seat-list" id="roomSeats"></ul>
+            <label class="checkline online-tutor-optin"><input type="checkbox" id="onlineTutorOptIn"> Tutor observation (public views only)</label>
+            <p class="muted online-tutor-privacy">Opt in for your seat to watch the match with tailored coaching. Private hands, decks, and other players’ private choices stay hidden.</p>
             <div class="row">
               <button class="primary" id="startOnline" hidden>START GAME</button>
               <button class="ghost" id="leaveRoom">LEAVE</button>
@@ -543,6 +555,7 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
             <button data-mode="bots" class="on">BOTS</button><button data-mode="tutor">TUTOR</button>
           </div>
           <p class="muted practice-mode-help" id="practiceModeHelp"></p>
+          <div class="tutor-drills" id="tutorDrills" hidden></div>
           <label class="field">YOUR NAME <input id="practiceName" maxlength="24" placeholder="Player 1"></label>
           <label class="field" id="practiceBotsLabel">BOTS
             <div class="seg" id="practiceBots"><button data-n="1" class="on">1</button><button data-n="2">2</button><button data-n="3">3</button></div>
@@ -4186,6 +4199,590 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
 
 </script>
 <script>
+/* VUSAL — rule-based tutor coaching and privacy-safe online review sessions.
+ * The coach never needs the deck, another player's hand, or a private prompt.
+ * It is shared by the browser and the standalone server; it has no DOM or storage
+ * dependency. Online review payloads are deliberately whitelisted.
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.VusalTutorCoach = factory();
+})(typeof self !== 'undefined' ? self : globalThis, function () {
+  'use strict';
+
+  var PRIVACY_NOTE = 'Public match view only. No other player\'s hand, deck, or private prompt choice is included.';
+  var LESSONS = [
+    { key: 'lesson1', title: 'Winning paths', text: 'Reach tile 100, or land on 3, then 7, then 13 on separate turns. Check the exact roll before you roll.', drillId: 'exact-finish' },
+    { key: 'lesson2', title: 'Cards and draws', text: 'Even-numbered tiles normally draw a card. Bad cards resolve immediately; Good cards usually stay in your hand.', drillId: 'card-decision' },
+    { key: 'lesson3', title: 'Snakes and ladders', text: 'Snakes move you backward and ladders move you forward. They do not chain unless a card says otherwise.', drillId: 'snake-risk' },
+    { key: 'lesson4', title: 'Point Nemo recovery', text: 'At the start of a turn on tile 0 or below, Point Nemo drags you back two tiles. Calculate the exact roll needed to escape onto tile 1.', drillId: 'nemo-recovery' },
+    { key: 'lesson5', title: 'Card timing', text: 'Ongoing and passive cards remain in your hand. Other playable cards resolve when you play them; avoid spending a card without a reason.', drillId: 'card-decision' },
+    { key: 'lesson6', title: 'Review decisions', text: 'Use the public log to review rolls, movement, cards, and the exact reason a game ended. A review signal is a question, not proof of a mistake.', drillId: 'decision-review' }
+  ];
+  var DRILLS = [
+    { id: 'exact-finish', lessonKey: 'lesson1', title: 'Exact finish', tile: 98, roll: 2,
+      instruction: 'You are on tile 98 with a manual die. Roll 2 to reach tile 100.' },
+    { id: 'sequence-final', lessonKey: 'lesson1', title: 'Final sequence step', tile: 12, seq: 2, roll: 1,
+      instruction: 'You have already reached 3 and 7. Roll 1 to land on 13 and complete the sequence.' },
+    { id: 'nemo-recovery', lessonKey: 'lesson4', title: 'Point Nemo recovery', tile: 0, roll: 2,
+      instruction: 'You are on tile 0. Roll 2: Point Nemo drags you to −2, then the exact roll escapes to tile 1.' },
+    { id: 'card-decision', lessonKey: 'lesson5', title: 'Instant card decision', tile: 50, roll: 1, hand: ['gc10'],
+      instruction: 'You have GC10. Roll 1, then play GC10 for an instant win unless GC11 blocks it.' },
+    { id: 'snake-risk', lessonKey: 'lesson3', title: 'Snake risk', tile: 16, roll: 1,
+      instruction: 'You are on tile 16. Roll 1 to see the snake at 17; GC8 or GC21 can change the outcome.' },
+    { id: 'decision-review', lessonKey: 'lesson6', title: 'Decision review', tile: 50, roll: 1, hand: ['gc5'], botTile: 75,
+      instruction: 'You have GC5 and a player ahead. Roll 1, then compare swapping places with that player or ending your turn. There is no guaranteed winning alternative.' }
+  ];
+
+  function number(value, fallback) { var n = Number(value); return isFinite(n) ? n : (fallback || 0); }
+  function clone(value) { return JSON.parse(JSON.stringify(value)); }
+  function makeId() { return 'coach-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8); }
+  function player(state, seat) { return state && state.players ? state.players[seat] : null; }
+  function nameOf(state, seat) { var p = player(state, seat); return p ? (p.name || ('Player ' + (seat + 1))) : 'Player ' + (seat + 1); }
+  function configKey(state) {
+    var cfg = state && state.cfg ? state.cfg : {};
+    return JSON.stringify({ exactFinish: cfg.exactFinish !== false, sequenceWin: cfg.sequenceWin !== false, online: !!cfg.online });
+  }
+  function lessonByKey(key) {
+    return LESSONS.filter(function (l) { return l.key === key; })[0] || null;
+  }
+  function drillById(id) {
+    return DRILLS.filter(function (d) { return d.id === id; })[0] || null;
+  }
+  function publicLesson(lesson) {
+    if (!lesson) return null;
+    return { key: lesson.key, number: Number(lesson.key.replace('lesson', '')) || 1,
+      title: lesson.title, text: lesson.text, drillId: lesson.drillId || null };
+  }
+  function safeCard(card) {
+    if (!card) return null;
+    return { uid: card.uid, id: String(card.id || ''), type: card.type || null,
+      text: card.text || '', sticky: !!card.sticky, playable: card.playable !== false, passive: !!card.passive };
+  }
+  function safeMilestone(m) {
+    if (!m || typeof m !== 'object') return null;
+    var out = { type: String(m.type || ''), n: number(m.n, 0), pid: m.pid == null ? null : Number(m.pid),
+      round: number(m.round, 0), turnCount: number(m.turnCount, 0) };
+    ['from', 'to', 'tile', 'step', 'raw', 'die', 'target'].forEach(function (key) {
+      if (m[key] != null && isFinite(Number(m[key]))) out[key] = Number(m[key]);
+    });
+    // Card IDs and hand/deck data are intentionally not copied into review
+    // sessions. Elimination reasons are public match explanations.
+    if (m.reason) out.reason = String(m.reason).replace(/\s*\[[0-9]+\]/g, '');
+    return out;
+  }
+  function isPrivatePrompt(prompt) {
+    if (!prompt) return false;
+    var data = prompt.data || {};
+    return prompt.kind === 'cards' || !!prompt.peek || !!(data && (Array.isArray(data.cards) || data.card));
+  }
+  function safePrompt(prompt, seat) {
+    if (!prompt || Number(prompt.forPid) !== Number(seat)) return null;
+    var data = prompt.data || {};
+    var privateOptions = isPrivatePrompt(prompt);
+    var out = { forPid: Number(seat), title: String(prompt.title || 'Decision'), cardId: prompt.cardId || null,
+      kind: String(prompt.kind || 'options'), privateOptions: privateOptions, options: [] };
+    if (!privateOptions) {
+      out.options = (prompt.options || []).map(function (o) {
+        return { label: String(o.label || o.value || ''), value: o.value, disabled: !!o.disabled };
+      });
+      out.op = data && data.op ? String(data.op) : '';
+    }
+    return out;
+  }
+
+  // This snapshot is transient. Only the opted-in seat's own hand is present;
+  // session persistence uses recordAction/summarize, which never store it.
+  function capture(state, seat) {
+    if (!state || !state.players || !state.players[seat]) return null;
+    seat = Number(seat);
+    var me = state.players[seat];
+    var logNumbers = (state.log || []).map(function (l) { return number(l.n, 0); }).filter(function (n) { return n > 0; });
+    var milestones = (state.milestones || []).map(safeMilestone).filter(function (m) { return !!m; });
+    var firstBanner = state.banners && state.banners.length ? state.banners[0] : null;
+    var le = state.lastElimination;
+    return {
+      version: number(state.version, 0), phase: state.phase || '', gameover: !!state.gameover,
+      winner: state.winner == null ? null : Number(state.winner), endReason: String(state.endReason || ''),
+      roomClosed: !!state.roomClosed, round: number(state.round, 1), turnCount: number(state.turnCount, 0),
+      turnIndex: Number(state.turnIndex), rolledThisTurn: !!state.rolledThisTurn, canEndTurn: !!state.canEndTurn,
+      lastDieRaw: state.lastDieRaw == null ? null : Number(state.lastDieRaw), lastDie: state.lastDie == null ? null : Number(state.lastDie),
+      cfg: { exactFinish: !state.cfg || state.cfg.exactFinish !== false, sequenceWin: !state.cfg || state.cfg.sequenceWin !== false,
+        manualDice: !!(state.cfg && state.cfg.manualDice), online: !!(state.cfg && state.cfg.online),
+        practiceBot: !!(state.cfg && state.cfg.practiceBot), tutorMode: !!(state.cfg && state.cfg.tutorMode) },
+      players: state.players.map(function (p, i) {
+        return { i: i, name: p.name || ('Player ' + (i + 1)), tile: number(p.tile, 0), alive: p.alive !== false,
+          seq: number(p.seq, 0), handCount: i === seat && p.hand ? p.hand.length : number(p.handCount, p.hand ? p.hand.length : 0),
+          hand: i === seat && p.hand ? p.hand.map(safeCard) : [] };
+      }),
+      logNumbers: logNumbers, lastLogN: logNumbers.length ? logNumbers[logNumbers.length - 1] : 0,
+      milestones: milestones, prompt: safePrompt(state.prompt, seat),
+      reveal: state.reveal && (Number(state.reveal.pid) === seat || state.reveal.public) ? {
+        pid: Number(state.reveal.pid), public: !!state.reveal.public, count: (state.reveal.cards || [1]).length
+      } : null,
+      banner: firstBanner ? { count: state.banners.length, pendingPids: (firstBanner.pendingPids || []).map(Number) } : null,
+      lastElimination: le ? { pid: Number(le.pid), name: String(le.name || nameOf(state, le.pid)), reason: String(le.reason || ''),
+        tile: number(le.tile, 0), handCount: number(le.handCount, 0) } : null,
+      me: { tile: number(me.tile, 0), seq: number(me.seq, 0), alive: me.alive !== false }
+    };
+  }
+
+  function createSession(state, seat, options) {
+    seat = Number(seat);
+    options = options || {};
+    var snap = capture(state, seat);
+    var onlineObservation = !!options.online;
+    var baseline = onlineObservation && snap ? snap.lastLogN : null;
+    return { gameId: makeId(), seat: seat, enabled: true, configKey: configKey(state),
+      events: [], milestones: onlineObservation ? [] : (snap ? snap.milestones : []),
+      logNumbers: snap ? snap.logNumbers.slice() : [],
+      lastLogN: snap ? snap.lastLogN : 0, startLogN: baseline,
+      createdAt: Date.now(), summary: null };
+  }
+  function milestoneKey(m) { return [m.n, m.type, m.pid, m.from, m.to, m.tile, m.step].join('|'); }
+  function addMilestones(session, list) {
+    var seen = {};
+    (session.milestones || []).forEach(function (m) { seen[milestoneKey(m)] = true; });
+    (list || []).forEach(function (m) {
+      var clean = safeMilestone(m);
+      if (!clean) return;
+      var key = milestoneKey(clean);
+      if (!seen[key]) { session.milestones.push(clean); seen[key] = true; }
+    });
+  }
+  function sanitizeEvent(event) {
+    if (!event || !event.type) return null;
+    var out = { type: String(event.type) };
+    ['pid', 'round', 'turnCount', 'logN', 'raw', 'die', 'fromTile', 'toTile', 'eligibleCount'].forEach(function (key) {
+      if (event[key] != null && isFinite(Number(event[key]))) out[key] = Number(event[key]);
+    });
+    ['cardId', 'prompt', 'chosen'].forEach(function (key) {
+      if (event[key] != null) out[key] = String(event[key]);
+    });
+    // Fail closed for legacy answer events that do not carry an explicit flag.
+    out.privateOptions = !!event.privateOptions || (event.type === 'ANSWER' && event.privateOptions == null);
+    if (out.privateOptions) {
+      out.chosen = 'Private card choice (details omitted)';
+      out.available = [];
+      if (out.type === 'ANSWER') { out.prompt = 'Private card decision'; out.cardId = null; }
+    } else if (Array.isArray(event.available)) out.available = event.available.map(function (x) { return String(x); });
+    if (Array.isArray(event.cites)) out.cites = event.cites.map(Number).filter(function (n) { return isFinite(n); });
+    return out;
+  }
+  function eligibleCount(p) {
+    return p && p.hand ? p.hand.filter(function (c) { return !c.sticky && !c.passive && c.playable !== false; }).length : 0;
+  }
+  function recordAction(session, before, after, action) {
+    if (!session || !session.enabled || !before || !after) return null;
+    action = action || {};
+    var observedMilestones = after.milestones || [];
+    if (session.startLogN != null) observedMilestones = observedMilestones.filter(function (m) { return number(m.n, 0) > number(session.startLogN, 0); });
+    addMilestones(session, observedMilestones);
+    var previousLogN = number(before.lastLogN, session.lastLogN || 0);
+    var newLogs = (after.logNumbers || []).filter(function (n) { return n > previousLogN; });
+    session.logNumbers = (after.logNumbers || []).slice(-600);
+    session.lastLogN = session.logNumbers.length ? session.logNumbers[session.logNumbers.length - 1] : previousLogN;
+    var ownAction = action.type !== 'OBSERVE' && (action.seat == null || Number(action.seat) === Number(session.seat));
+    var event = null;
+    if (ownAction && action.type === 'ROLL') {
+      var roll = (after.milestones || []).filter(function (m) { return m.type === 'roll' && Number(m.pid) === Number(session.seat); }).pop();
+      if (roll) {
+        var afterPlayer = player(after, session.seat);
+        event = { type: 'ROLL', pid: session.seat, round: roll.round, turnCount: roll.turnCount,
+          raw: roll.raw, die: roll.die, fromTile: roll.from, toTile: afterPlayer ? afterPlayer.tile : roll.from,
+          logN: roll.n, cites: [roll.n] };
+      }
+    } else if (ownAction && action.type === 'PLAY_CARD') {
+      var beforePlayer = player(before, session.seat);
+      var card = beforePlayer && beforePlayer.hand ? beforePlayer.hand.filter(function (c) { return c.uid === action.uid; })[0] : null;
+      if (card) event = { type: 'PLAY_CARD', pid: session.seat, round: before.round, turnCount: before.turnCount,
+        cardId: card.id, logN: newLogs.length ? newLogs[newLogs.length - 1] : previousLogN,
+        cites: newLogs.slice(-2) };
+    } else if (ownAction && action.type === 'END_TURN' && before.canEndTurn &&
+        (after.turnCount > before.turnCount || after.turnIndex !== before.turnIndex || after.gameover)) {
+      event = { type: 'END_TURN', pid: session.seat, round: before.round, turnCount: before.turnCount,
+        eligibleCount: eligibleCount(player(before, session.seat)), logN: newLogs.length ? newLogs[newLogs.length - 1] : previousLogN,
+        cites: newLogs.slice(-2) };
+    } else if (ownAction && action.type === 'ANSWER' && before.prompt && action.value != null) {
+      var options = before.prompt.options || [];
+      var chosen = options.filter(function (o) { return String(o.value) === String(action.value); })[0];
+      event = { type: 'ANSWER', pid: session.seat, round: before.round, turnCount: before.turnCount,
+        prompt: before.prompt.privateOptions ? 'Private card decision' : before.prompt.title,
+        cardId: before.prompt.privateOptions ? null : before.prompt.cardId,
+        chosen: before.prompt.privateOptions ? 'Private card choice (details omitted)' : (chosen ? chosen.label : String(action.value)),
+        available: before.prompt.privateOptions ? [] : options.filter(function (o) { return !o.disabled; }).map(function (o) { return o.label; }),
+        privateOptions: before.prompt.privateOptions, logN: newLogs.length ? newLogs[newLogs.length - 1] : previousLogN,
+        cites: newLogs };
+    }
+    if (event) {
+      event = sanitizeEvent(event);
+      if (event) { session.events.push(event); session.events = session.events.slice(-500); }
+    }
+    if (after.gameover) session.summary = summarize(after, session);
+    return event;
+  }
+
+  function countData(milestones, events, seat) {
+    var out = { rolls: 0, snakes: 0, ladders: 0, nemoEntries: 0, nemoExits: 0, exactMisses: 0, cardPlays: 0, endTurnsWithPlayable: 0, answers: 0 };
+    milestones.forEach(function (m) {
+      if (seat != null && Number(m.pid) !== Number(seat)) return;
+      if (m.type === 'roll') out.rolls++;
+      else if (m.type === 'snake') out.snakes++;
+      else if (m.type === 'ladder') out.ladders++;
+      else if (m.type === 'nemo_in') out.nemoEntries++;
+      else if (m.type === 'nemo_out') out.nemoExits++;
+      else if (m.type === 'exact_miss') out.exactMisses++;
+    });
+    events.forEach(function (e) {
+      if (seat != null && Number(e.pid) !== Number(seat)) return;
+      if (e.type === 'PLAY_CARD') out.cardPlays++;
+      else if (e.type === 'END_TURN' && e.eligibleCount > 0) out.endTurnsWithPlayable++;
+      else if (e.type === 'ANSWER') out.answers++;
+    });
+    return out;
+  }
+  function resultFor(state) {
+    var winner = state.winner == null ? null : Number(state.winner);
+    var w = player(state, winner);
+    var reason = String(state.endReason || ''), path = 'game over';
+    if (state.roomClosed) path = 'closed room';
+    else if (!w) path = /vc20/i.test(reason) ? 'no winner (VC20)' : 'no winner';
+    else if (w.seq === 3 || /3 → 7 → 13/.test(reason)) path = '3 → 7 → 13';
+    else if (/gc10/i.test(reason)) path = 'GC10 card win';
+    else if (/vc34|vc35/i.test(reason)) path = 'VC34 + VC35 card win';
+    else if (/last player standing/i.test(reason)) path = 'last player standing';
+    else if (/tile 100|gc15|gc21/i.test(reason)) path = 'tile 100';
+    else if (/eliminat|tile −9|landed on/i.test(reason)) path = 'elimination';
+    return { winner: winner, winnerName: w ? w.name : null, reason: reason, path: path,
+      headline: state.roomClosed ? 'ROOM CLOSED' : (w ? w.name + ' WINS' : 'NO ONE WINS') };
+  }
+  function citationNumbers(values, known) {
+    var seen = {}, out = [];
+    (values || []).forEach(function (n) {
+      n = Number(n);
+      if (known[n] && !seen[n]) { seen[n] = true; out.push(n); }
+    });
+    return out;
+  }
+  function signalFor(key, kind, title, text, cites, lesson, count, habitType, extra) {
+    var signal = { key: key, kind: kind, title: title, text: text, cites: cites || [], lesson: lesson || 'lesson6', count: count || 1 };
+    if (habitType) { signal.habitKey = key; signal.habitType = habitType; }
+    if (extra) Object.keys(extra).forEach(function (k) { signal[k] = extra[k]; });
+    return signal;
+  }
+  function buildSignals(state, snap, milestones, events, seat) {
+    var signals = [], mine = milestones.filter(function (m) { return Number(m.pid) === Number(seat); });
+    function add(key, kind, title, text, cites, lesson, count, habitType, extra) {
+      var known = {};
+      (snap.logNumbers || []).forEach(function (n) { known[n] = true; });
+      signals.push(signalFor(key, kind, title, text, citationNumbers(cites, known), lesson, count, habitType, extra));
+    }
+    var misses = mine.filter(function (m) { return m.type === 'exact_miss'; });
+    if (misses.length) add('exact_finish', 'review', 'Exact-finish awareness',
+      'Exact-finish review: ' + misses.length + ' exact-finish miss' + (misses.length === 1 ? '' : 'es') + ' in this game. Review the exact-roll rule and GC33; this is a review situation, not a certain mistake.',
+      misses.map(function (m) { return m.n; }), 'lesson1', misses.length, 'exact_finish');
+    var nemoIn = mine.filter(function (m) { return m.type === 'nemo_in'; });
+    var nemoOut = mine.filter(function (m) { return m.type === 'nemo_out'; });
+    if (nemoIn.length) add('nemo_recovery', 'review', 'Point Nemo recovery',
+      'Point Nemo recovery: ' + nemoIn.length + ' entr' + (nemoIn.length === 1 ? 'y' : 'ies') + ' in this game. Review the two-tile drag and exact roll needed to escape onto tile 1.',
+      nemoIn.concat(nemoOut).map(function (m) { return m.n; }), 'lesson4', nemoIn.length, 'nemo_recovery');
+    var seq = mine.filter(function (m) { return m.type === 'seq'; });
+    if (seq.length) {
+      var maxStep = seq.reduce(function (n, m) { return Math.max(n, number(m.step, 0)); }, 0);
+      add('sequence_planning', 'review', 'Sequence planning',
+        'Sequence planning: reached ' + maxStep + '/3 on the 3 → 7 → 13 sequence. Review the final 13 and the separate-turn rule.',
+        seq.map(function (m) { return m.n; }), 'lesson1', seq.length, 'sequence_planning', { step: maxStep });
+    }
+    var endings = events.filter(function (e) { return e.type === 'END_TURN' && Number(e.pid) === Number(seat) && e.eligibleCount > 0; });
+    if (endings.length) add('card_decision', 'review', 'Card-decision review',
+      'Card decisions: ended ' + endings.length + ' turn' + (endings.length === 1 ? '' : 's') + ' with a playable card in hand. Review playing versus holding; this is a question, not a certain mistake.',
+      endings.reduce(function (c, e) { return c.concat(e.cites || (e.logN != null ? [e.logN] : [])); }, []), 'lesson5', endings.length, 'card_decision');
+    var answers = events.filter(function (e) { return e.type === 'ANSWER' && Number(e.pid) === Number(seat); });
+    if (answers.length) {
+      var decisions = answers.slice(-3).map(function (e) { return { prompt: e.prompt || 'Decision', chosen: e.chosen || '—', available: e.available || [] }; });
+      add('prompt_decision', 'review', 'Decision review',
+        'Decision review: ' + answers.length + ' prompt choice' + (answers.length === 1 ? '' : 's') + '. Compare the chosen and available options; no alternative is guaranteed to win.',
+        answers.reduce(function (c, e) { return c.concat(e.cites || (e.logN != null ? [e.logN] : [])); }, []), 'lesson6', answers.length, 'prompt_decision', { decisions: decisions });
+    }
+    var saves = mine.filter(function (m) { return m.type === 'gc13_save'; });
+    if (saves.length) add('strength_gc13', 'strength', 'Strength to reinforce',
+      'GC13 saved you from elimination ' + saves.length + ' time' + (saves.length === 1 ? '' : 's') + '. Reinforce the save timing.',
+      saves.map(function (m) { return m.n; }), 'lesson6', saves.length);
+    var wins = mine.filter(function (m) { return m.type === 'win'; });
+    if (wins.length) add('strength_win', 'strength', 'Strength to reinforce',
+      'You completed the winning path in this game. Review the cited path and carry the strength into the next practice game.',
+      wins.map(function (m) { return m.n; }), 'lesson6', wins.length);
+    return signals;
+  }
+  function summarize(state, session) {
+    if (!state || !state.gameover || !session) return null;
+    var seat = Number(session.seat), snap = capture(state, seat);
+    if (!snap) return null;
+    var combined = { milestones: [] };
+    var observedSessionMilestones = session.milestones || [];
+    var observedSnapMilestones = snap.milestones || [];
+    if (session.startLogN != null) {
+      var baseline = number(session.startLogN, 0);
+      observedSessionMilestones = observedSessionMilestones.filter(function (m) { return number(m.n, 0) > baseline; });
+      observedSnapMilestones = observedSnapMilestones.filter(function (m) { return number(m.n, 0) > baseline; });
+    }
+    addMilestones(combined, observedSessionMilestones);
+    addMilestones(combined, observedSnapMilestones);
+    var milestones = combined.milestones;
+    var events = (session.events || []).map(sanitizeEvent).filter(function (e) { return !!e; });
+    var signals = buildSignals(state, snap, milestones, events, seat);
+    var next = signals.filter(function (s) { return s.habitKey; })[0] || signals[0];
+    return { gameId: session.gameId, seat: seat, completedAt: Date.now(), configKey: configKey(state),
+      config: { exactFinish: state.cfg.exactFinish !== false, sequenceWin: state.cfg.sequenceWin !== false, online: !!state.cfg.online },
+      result: resultFor(state), rounds: number(state.round, 1), turns: number(state.turnCount, 0),
+      finalTiles: snap.players.map(function (p) { return { seat: p.i, name: p.name, tile: p.tile, alive: p.alive, seq: p.seq }; }),
+      counts: countData(milestones, events, null), learnerCounts: countData(milestones, events, seat),
+      signals: signals, nextLesson: next ? next.lesson : 'lesson6' };
+  }
+  function publicResult(result) {
+    result = result || {};
+    var winner = result.winner == null ? null : Number(result.winner);
+    if (winner != null && !isFinite(winner)) winner = null;
+    return { winner: winner, winnerName: result.winnerName == null ? null : String(result.winnerName),
+      reason: String(result.reason || ''), path: String(result.path || 'game over'), headline: String(result.headline || '') };
+  }
+  function publicConfig(config) {
+    config = config || {};
+    return { exactFinish: config.exactFinish !== false, sequenceWin: config.sequenceWin !== false, online: !!config.online };
+  }
+  function publicCounts(counts) {
+    var out = {};
+    ['rolls', 'snakes', 'ladders', 'nemoEntries', 'nemoExits', 'exactMisses', 'cardPlays', 'endTurnsWithPlayable', 'answers'].forEach(function (key) {
+      out[key] = number(counts && counts[key], 0);
+    });
+    return out;
+  }
+  function publicSummary(summary) {
+    if (!summary) return null;
+    return { gameId: String(summary.gameId || ''), seat: Number(summary.seat), completedAt: number(summary.completedAt, 0),
+      configKey: String(summary.configKey || ''), config: publicConfig(summary.config), result: publicResult(summary.result),
+      rounds: number(summary.rounds, 0), turns: number(summary.turns, 0),
+      finalTiles: (summary.finalTiles || []).map(function (p) { return { seat: Number(p.seat), name: String(p.name || ''), tile: Number(p.tile) || 0, alive: !!p.alive, seq: Number(p.seq) || 0 }; }),
+      counts: publicCounts(summary.counts), learnerCounts: publicCounts(summary.learnerCounts),
+      signals: (summary.signals || []).map(function (s) {
+        var out = { key: String(s.key || ''), kind: String(s.kind || 'review'), title: String(s.title || ''), text: String(s.text || ''),
+          cites: (s.cites || []).map(Number), lesson: String(s.lesson || 'lesson6'), count: number(s.count, 1) };
+        ['habitKey', 'habitType', 'tile', 'step'].forEach(function (k) { if (s[k] != null) out[k] = s[k]; });
+        if (s.decisions) out.decisions = s.decisions.map(function (d) { return { prompt: String(d.prompt || ''), chosen: String(d.chosen || ''), available: (d.available || []).map(String) }; });
+        return out;
+      }), nextLesson: String(summary.nextLesson || 'lesson6') };
+  }
+  function roomPayload(session) {
+    if (!session || !session.enabled) return { enabled: false };
+    return { enabled: true, gameId: session.gameId, review: publicSummary(session.summary) };
+  }
+  function normalizeSession(session) {
+    if (!session || !session.enabled) return null;
+    var seat = Number(session.seat);
+    if (!isFinite(seat) || seat < 0) return null;
+    var logNumbers = (session.logNumbers || []).map(Number).filter(function (n) { return isFinite(n) && n > 0; }).slice(-600);
+    var baseline = session.startLogN == null ? null : number(session.startLogN, 0);
+    var milestones = (session.milestones || []).map(safeMilestone).filter(function (m) {
+      return !!m && (baseline == null || number(m.n, 0) > baseline);
+    });
+    var normalized = { gameId: String(session.gameId || makeId()), seat: seat, enabled: true,
+      configKey: String(session.configKey || ''), events: (session.events || []).map(sanitizeEvent).filter(function (e) { return !!e; }).slice(-500),
+      milestones: milestones, logNumbers: logNumbers,
+      lastLogN: logNumbers.length ? logNumbers[logNumbers.length - 1] : number(session.lastLogN, 0),
+      createdAt: number(session.createdAt, Date.now()), summary: publicSummary(session.summary) };
+    if (baseline != null) normalized.startLogN = baseline;
+    return normalized;
+  }
+  function normalizeTutor(tutor) {
+    var out = {};
+    Object.keys(tutor || {}).forEach(function (k) {
+      var session = normalizeSession(tutor[k]);
+      if (session) out[k] = session;
+    });
+    return out;
+  }
+
+  function chooseRoll(state, seat, drillRoll) {
+    if (drillRoll != null) return Number(drillRoll);
+    if (!state.cfg || !state.cfg.manualDice) return null;
+    var me = player(state, seat);
+    if (!me) return null;
+    if (me.tile <= 0) {
+      var escape = 2 - Number(me.tile);
+      return escape >= 1 && escape <= 6 ? escape : null;
+    }
+    if (state.cfg.exactFinish !== false) {
+      var exact = 100 - Number(me.tile);
+      if (exact >= 1 && exact <= 6) return exact;
+    }
+    var seqTiles = [3, 7, 13], wanted = seqTiles[Number(me.seq) || 0];
+    if (wanted && wanted > me.tile && wanted - me.tile <= 6) return wanted - me.tile;
+    return null;
+  }
+  function chooseCard(hand) {
+    var playable = (hand || []).filter(function (c) { return !c.sticky && !c.passive && c.playable !== false; });
+    var instant = playable.filter(function (c) { return String(c.id).toLowerCase() === 'gc10'; })[0];
+    if (instant) return instant;
+    return playable.filter(function (c) { return c.type === 'Good'; })[0] || null;
+  }
+  function recommendMove(state, seat, options) {
+    options = options || {};
+    if (!state || state.gameover || state.phase !== 'turn' || !player(state, seat) || !player(state, seat).alive) return null;
+    if (state.yourSeat != null && Number(state.yourSeat) !== Number(seat)) return null;
+    var me = player(state, seat);
+    if (state.prompt) {
+      if (Number(state.prompt.forPid) !== Number(seat)) return null;
+      if (isPrivatePrompt(state.prompt)) return null;
+      var choices = (state.prompt.options || []).filter(function (o) { return !o.disabled; });
+      if (!choices.length) return null;
+      var op = state.prompt.data && state.prompt.data.op;
+      var choice = op === 'outcome' ? choices.filter(function (o) { return o.value === 'ok'; })[0] || choices[0] : choices[0];
+      return { action: { type: 'ANSWER', value: choice.value, seat: seat }, label: 'CHOOSE ' + choice.label,
+        reason: 'This is a legal option. Compare the table consequences before choosing; no alternative is guaranteed to win.' };
+    }
+    if (state.reveal) {
+      if (Number(state.reveal.pid) !== Number(seat)) return null;
+      return { action: { type: 'ACK', seat: seat }, label: 'CONTINUE', reason: 'Read the draw, then continue when you are ready.' };
+    }
+    if (state.waiting) return null;
+    if (state.banner) {
+      if (!state.canAckBanner) return null;
+      return { action: { type: 'ACK_BANNER', seat: seat }, label: 'CONTINUE', reason: 'Review the notice, then continue.' };
+    }
+    if (state.banners && state.banners.length) {
+      var banner = state.banners[0];
+      if ((banner.pendingPids || []).indexOf(Number(seat)) < 0) return null;
+      return { action: { type: 'ACK_BANNER', seat: seat }, label: 'CONTINUE', reason: 'Review the notice, then continue.' };
+    }
+    if ((state.queue && state.queue.length) || state.lastElimination || Number(state.turnIndex) !== Number(seat)) return null;
+    if (!state.rolledThisTurn) {
+      var roll = chooseRoll(state, seat, options.drillRoll);
+      return { action: { type: 'ROLL', value: roll, seat: seat }, label: roll == null ? 'ROLL d6' : 'ROLL ' + roll,
+        reason: roll == null ? 'Roll the die when you are ready; the result determines the next decision.' :
+          'This is the exact roll for the current drill or manual-dice scenario.' };
+    }
+    if (state.canEndTurn) {
+      var card = chooseCard(me.hand || []);
+      if (card) return { action: { type: 'PLAY_CARD', uid: card.uid, seat: seat }, label: 'PLAY ' + String(card.id).toUpperCase(),
+        reason: card.text || 'Play this Good card if its effect fits your plan.' };
+      return { action: { type: 'END_TURN', seat: seat }, label: 'END TURN',
+        reason: 'No clearly beneficial playable Good card is available. Ending the turn avoids voluntarily resolving a Bad card.' };
+    }
+    return null;
+  }
+  function chooseLesson(history, state, seat, preferredKey) {
+    var preferred = lessonByKey(preferredKey);
+    if (preferred) return preferred;
+    var scores = {}, latest = {};
+    (history || []).forEach(function (summary) {
+      (summary && summary.signals || []).forEach(function (signal) {
+        if (!signal || signal.kind !== 'review') return;
+        var key = signal.habitType || signal.key || '';
+        if (!key) return;
+        scores[key] = (scores[key] || 0) + number(signal.count, 1);
+        latest[key] = number(summary.completedAt, 0);
+      });
+    });
+    var me = player(state, seat);
+    if (me) {
+      if (me.tile <= 0) return lessonByKey('lesson4');
+      if ((me.seq || 0) > 0 || (state.cfg && state.cfg.exactFinish !== false && me.tile >= 90)) return lessonByKey('lesson1');
+      if ((me.hand || []).some(function (c) { return !c.sticky && !c.passive && c.playable !== false; })) return lessonByKey('lesson5');
+    }
+    var keys = Object.keys(scores).sort(function (a, b) { return (scores[b] - scores[a]) || ((latest[b] || 0) - (latest[a] || 0)); });
+    var map = { exact_finish: 'lesson1', sequence_planning: 'lesson1', snake: 'lesson3', ladder: 'lesson3',
+      nemo_recovery: 'lesson4', card_decision: 'lesson5', prompt_decision: 'lesson6' };
+    for (var i = 0; i < keys.length; i++) {
+      var lesson = lessonByKey(map[keys[i]]);
+      if (lesson) return lesson;
+    }
+    return LESSONS[0];
+  }
+  function publicObservation(state) {
+    var logs = state && state.log ? state.log : [];
+    for (var i = logs.length - 1; i >= 0; i--) {
+      var text = String(logs[i] && logs[i].text || '').replace(/\s*\[[0-9]+\]/g, '').trim();
+      if (!text) continue;
+      // Do not turn a private draw, hand, or card choice into a tutor narrative.
+      if (/private|secret|kept in hand|\bhand\b|looked at|received|gave |paid |discard|drew |\bcard\b|(?:bc|gc|vc)[0-9]+|\bchoos(?:e|es|ing)\b|\bchose\b|\bchoice\b|\bpicked\b|\bselected\b/i.test(text)) continue;
+      if (/rolled|moved|\btile\b|snake|ladder|Point Nemo|is out|wins|game ends|last player standing|— Round/i.test(text)) return text;
+    }
+    return '';
+  }
+  function guidance(state, seat, options) {
+    options = options || {};
+    seat = Number(seat);
+    var drill = options.drill ? drillById(options.drill.id || options.drill) : null;
+    var lesson = chooseLesson(options.history || [], state, seat, options.lessonKey || (drill && drill.lessonKey));
+    var me = player(state, seat), move = recommendMove(state, seat, options);
+    var observation = publicObservation(state);
+    var note = '', hint = '', explanation = lesson.text;
+    if (drill) explanation = drill.instruction + ' ' + explanation;
+    if (!state || state.gameover) {
+      note = 'The game is over. Open the tutor review to see the result, review signals, and a tailored next lesson.';
+      hint = 'Review the game and choose the next lesson.';
+    } else if (state.prompt && Number(state.prompt.forPid) === seat) {
+      note = 'Your decision: ' + (state.prompt.title || 'choose an option') + '.';
+      hint = move ? move.label + '. ' + move.reason : 'Make your own private choice; the tutor will not inspect private card choices.';
+      explanation = state.prompt.text || explanation;
+    } else if (state.reveal && Number(state.reveal.pid) === seat) {
+      note = 'Read your draw before continuing.';
+      hint = move ? move.label : 'Continue when you are ready.';
+    } else if (state.prompt || state.reveal || (state.queue && state.queue.length)) {
+      note = 'Review the current card or table resolution before taking the next action.';
+      hint = move ? move.label + '. ' + move.reason : 'Wait for the current resolution to finish.';
+    } else if (state.banner || (state.banners && state.banners.length) || state.lastElimination || state.waiting) {
+      note = 'Review the current notice or resolution before taking the next action.';
+      hint = move ? move.label + '. ' + move.reason : 'Wait for the current resolution to finish.';
+    } else if (Number(state.turnIndex) !== seat) {
+      note = 'Watch ' + nameOf(state, state.turnIndex) + '’s turn.' + (observation ? ' Latest public event: ' + observation : ' The tutor can explain public events without seeing their hand.');
+      hint = observation ? 'Latest public event: ' + observation + '. No move is recommended for another player.' : 'Watch the public log; no move is recommended for another player.';
+      explanation = (observation ? 'Latest public event: ' + observation + ' ' : '') + lesson.text;
+    } else if (!state.rolledThisTurn) {
+      note = (drill ? drill.title + ': ' : '') + lesson.text;
+      hint = move ? move.label + '. ' + move.reason : 'Roll when you are ready.';
+    } else if (move) {
+      note = 'Your roll was ' + (state.lastDieRaw == null ? '—' : state.lastDieRaw) + '. ' + move.reason;
+      hint = move.label + '. ' + move.reason;
+      explanation = lesson.text + ' ' + move.reason;
+    } else {
+      note = 'Wait for the current card or table resolution to finish.';
+      hint = 'Wait for the current resolution, then review your next legal move.';
+    }
+    return { note: note, hint: hint, explanation: explanation, move: move, lesson: publicLesson(lesson),
+      drill: drill ? { id: drill.id, title: drill.title, instruction: drill.instruction } : null,
+      canRecommend: !!move && !!move.action, privacy: PRIVACY_NOTE };
+  }
+
+  function createDrill(engine, id) {
+    var def = drillById(id);
+    if (!engine || !def) return null;
+    var state = engine.newGame({ players: 2, names: ['You', 'Drill Bot'], practiceBot: true, tutorMode: true,
+      manualDice: true, exactFinish: true, sequenceWin: true });
+    var me = state.players[0];
+    me.tile = def.tile; me.seq = def.seq || 0; me.seqTurn = -1; me.history = [def.tile];
+    if (def.botTile != null && state.players[1]) {
+      state.players[1].tile = Number(def.botTile);
+      state.players[1].history = [Number(def.botTile)];
+    }
+    if (def.hand) me.hand = def.hand.map(function (cardId) {
+      return { uid: state.nextUid++, id: cardId, type: engine.CARDS[cardId] ? engine.CARDS[cardId].type : null,
+        text: engine.CARDS[cardId] ? engine.CARDS[cardId].text : '', meta: {}, sticky: false, playable: true, passive: false };
+    });
+    engine.apply(state, { type: 'START' });
+    return { state: state, definition: def };
+  }
+
+  return { LESSONS: LESSONS, DRILLS: DRILLS, PRIVACY_NOTE: PRIVACY_NOTE,
+    makeId: makeId, configKey: configKey, capture: capture, createSession: createSession,
+    recordAction: recordAction, summarize: summarize, roomPayload: roomPayload, publicSummary: publicSummary,
+    normalizeSession: normalizeSession, normalizeTutor: normalizeTutor,
+    chooseLesson: chooseLesson, guidance: guidance, recommendMove: recommendMove,
+    createDrill: createDrill, drillById: drillById, lessonByKey: lessonByKey };
+});
+
+</script>
+<script>
 /* Jazz playlist metadata. Audio is packed in assets.zip and unpacked to assets/jazz. */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -4317,6 +4914,7 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
   'use strict';
   var E = window.VusalEngine, C = E.CARDS;
   var R = window.VusalTutorReview || null;
+  var Coach = window.VusalTutorCoach || null;
   function $(s) { return document.querySelector(s); }
   function $$(s) { return Array.prototype.slice.call(document.querySelectorAll(s)); }
   function esc(s) {
@@ -4332,13 +4930,14 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
     cardFilter: 'All', cardQuery: '', light: false, noPrivacy: false, toastTimer: null,
     prevState: null, practiceBot: false, botBusy: false, botTimer: null,
     winScenario: null, winScenarioAttempted: false,
-    tutorMode: false, practiceMode: 'bots', tutorNote: '', tutorNoteVersion: -1, tutorLesson: 0,
-    tutorSession: null, tutorReview: null, tutorReviewOpen: false,
+    tutorMode: false, practiceMode: 'bots', tutorNote: '', tutorNoteVersion: -1, tutorLesson: 0, tutorLessonManual: false,
+    tutorSession: null, tutorReview: null, tutorReviewOpen: false, drill: null,
+    onlineTutorNote: '', onlineTutorNoteVersion: -1, onlineTutorReviewOpen: false, onlineTutorLesson: 0, onlineTutorLessonManual: false,
     pawnPositions: {}, overlaySignature: '', cardBannerSignature: '',
     cardBannerQueue: [], logModalOpen: false, logFilter: 'All', logQuery: '',
     logReverse: true, highlightedCite: null, lastSeenLogN: 0
   };
-  var online = { code: '', seat: 0, token: '', version: 0, state: null, jazz: null };
+  var online = { code: '', seat: 0, token: '', version: 0, state: null, jazz: null, tutor: { enabled: false } };
   var pollGeneration = 0;
   var rendering = false;
 
@@ -4398,6 +4997,65 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
     return match ? match[0].toUpperCase() : '';
   }
 
+  function naturalList(items) {
+    if (!items.length) return '';
+    if (items.length === 1) return items[0];
+    if (items.length === 2) return items[0] + ' and ' + items[1];
+    return items.slice(0, -1).join(', ') + ', and ' + items[items.length - 1];
+  }
+
+  function describeElimination(state, milestone) {
+    var player = state.players[milestone.pid];
+    var name = player ? player.name : 'A player';
+    var reason = stripLogCitations(milestone.reason || 'was eliminated');
+    if (/^chosen by /i.test(reason)) {
+      return name + ' was chosen by ' + reason.replace(/^chosen by /i, '') + ' to lose with them';
+    }
+    if (/^(bc|gc|vc)[0-9]+$/i.test(reason)) {
+      return name + ' was eliminated by ' + reason.toUpperCase();
+    }
+    return name + ' ' + reason;
+  }
+
+  function simulatedOutcome(state, elims, stats) {
+    var winner = state.players[state.winner];
+    if (!winner || !elims.length) return '';
+    var lead = 'In this simulated game, ';
+    if ((stats.turns[state.winner] || 0) === 0) lead += winner.name + ' never took a turn; ';
+    else if ((stats.rolls[state.winner] || 0) === 0) lead += winner.name + ' never rolled a die; ';
+    return lead + naturalList(elims.map(function (m) { return describeElimination(state, m); })) +
+      ', leaving ' + winner.name + ' as the last remaining player.';
+  }
+
+  function naturalScenarioExplanation(state, elims, stats, phrase, prefix, bc11Only) {
+    var winner = state.players[state.winner];
+    var turns = stats.turns[state.winner] || 0;
+    var rolls = stats.rolls[state.winner] || 0;
+    if (bc11Only && elims.length === 2 && state.players.length === 3) {
+      return (prefix || '') + "BC11 eliminates two players at once when drawn. Assuming you're in a three-player game, you would win if whoever drew the card chooses not to eliminate you.";
+    }
+    var outcome = simulatedOutcome(state, elims, stats);
+    if (!outcome || !winner) return '';
+    var opening;
+    if (turns === 0) {
+      opening = 'You could win without taking a turn if the other players were eliminated before you acted. ';
+    } else if (rolls === 0) {
+      opening = 'You could win without rolling a die if the other players were eliminated before you rolled. ';
+    } else if (phrase === 'outlasting everyone else’s bad luck.') {
+      opening = 'You could win by outlasting the other players’ bad luck. ';
+    } else if (phrase.indexOf('winning after just ') === 0) {
+      opening = 'You could win after only ' + rolls + ' roll' + (rolls === 1 ? '' : 's') +
+        ' if the other players were eliminated first. ';
+    } else if (phrase.indexOf('letting ') === 0) {
+      var card = phrase.match(/^letting ((?:bc|gc|vc)[0-9]+) clear the table\.$/i);
+      opening = 'You could win if ' + (card ? card[1].toUpperCase() : 'the cards') +
+        ' cleared the table for you. ';
+    } else {
+      opening = 'You could win if the other players were eliminated first. ';
+    }
+    return opening + outcome;
+  }
+
   function scenarioFromSimulation(state, stats) {
     // Ordinary board and instant-card wins are intentionally excluded. The
     // bizarre category is an elimination-driven last-player-standing game.
@@ -4411,6 +5069,9 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
     var rolls = stats.rolls[state.winner] || 0;
     var turns = stats.turns[state.winner] || 0;
     var elims = (state.milestones || []).filter(function (m) { return m.type === 'elim'; });
+    var bc11Only = elims.length > 0 && elims.every(function (m) {
+      return /bc11|chosen by bc11/i.test(m.reason || '');
+    });
     var phrase, prefix = '';
     if (turns === 0) {
       phrase = 'never taking your turn';
@@ -4418,7 +5079,7 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
     } else if (rolls === 0) {
       phrase = 'never rolling a die';
       prefix = winner.name + ' never rolled a die. ';
-    } else if (elims.length && elims.every(function (m) { return /bc11|chosen by bc11/i.test(m.reason || ''); })) {
+    } else if (bc11Only) {
       phrase = 'letting BC11 clear the table';
     } else {
       var cards = elims.map(function (m) { return eliminationCard(m.reason); });
@@ -4438,9 +5099,13 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
         return null;
       }
     }
-    var summary = stripLogCitations(story.summary || story.parts.map(function (p) { return p.text; }).join(' '));
-    if (!summary) return null;
-    return { phrase: phrase + '.', explanation: 'Simulated game: ' + prefix + summary };
+    var explanation = naturalScenarioExplanation(state, elims, stats, phrase + '.', prefix, bc11Only);
+    if (!explanation) {
+      var summary = stripLogCitations(story.summary || story.parts.map(function (p) { return p.text; }).join(' '));
+      if (!summary) return null;
+      explanation = 'Simulated game: ' + prefix + summary;
+    }
+    return { phrase: phrase + '.', explanation: explanation };
   }
 
   function simulationCardUid(card) {
@@ -4964,6 +5629,13 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
     if (help) help.textContent = tutor ? TUTOR_DIALOGUE.tutorSetup : TUTOR_DIALOGUE.botSetup;
     var start = $('#startPractice');
     if (start) start.textContent = tutor ? 'START TUTOR' : 'START PRACTICE';
+    var drills = $('#tutorDrills');
+    if (drills) {
+      drills.hidden = !tutor || !Coach;
+      drills.innerHTML = tutor && Coach ? '<span class="drill-label">GUIDED DRILLS</span>' + Coach.DRILLS.map(function (d) {
+        return '<button type="button" class="ghost small" data-drill="' + esc(d.id) + '" title="' + esc(d.instruction) + '">' + esc(d.title) + '</button>';
+      }).join('') : '';
+    }
   }
   function stopBots() {
     clearTimeout(ui.botTimer);
@@ -4972,6 +5644,7 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
   }
   function startLocal(resume) {
     stopBots();
+    ui.drill = null;
     ui.prevState = null;
     clearCardBanners();
     ui.logModalOpen = false;
@@ -4979,6 +5652,7 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
     ui.tutorSession = null;
     ui.tutorReview = null;
     ui.tutorReviewOpen = false;
+    ui.tutorNote = ''; ui.tutorNoteVersion = -1;
     if (resume) {
       try {
         var raw = localStorage.getItem('vusal.local');
@@ -5015,6 +5689,7 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
   }
   function startPractice() {
     stopBots();
+    ui.drill = null;
     ui.prevState = null;
     clearCardBanners();
     ui.logModalOpen = false;
@@ -5042,6 +5717,8 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
     ui.practiceBot = true;
     ui.tutorMode = tutor;
     ui.tutorLesson = 0;
+    ui.tutorLessonManual = false;
+    ui.tutorNote = ''; ui.tutorNoteVersion = -1;
     ui.tutorSession = null;
     ui.tutorReview = null;
     ui.tutorReviewOpen = false;
@@ -5052,6 +5729,26 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
     }
     saveLocal();
     go('game');
+  }
+  function startDrill(id) {
+    if (!Coach || !R) return;
+    if (ui.mode === 'online') { toast('LEAVE THE ONLINE ROOM BEFORE STARTING A LOCAL DRILL'); return; }
+    var drill = Coach.createDrill(E, id);
+    if (!drill) { toast('DRILL NOT AVAILABLE'); return; }
+    stopBots();
+    clearCardBanners();
+    ui.localState = drill.state;
+    ui.mode = 'local'; ui.screen = 'game'; ui.practiceMode = 'tutor';
+    ui.practiceBot = true; ui.tutorMode = true; ui.noPrivacy = true; ui.privacySeat = null;
+    ui.prevState = null; ui.logModalOpen = false; ui.highlightedCite = null; ui.confirmCard = null;
+    ui.drill = { id: drill.definition.id, roll: drill.definition.roll, used: false };
+    ui.tutorLesson = Math.max(0, TUTOR_LESSONS.indexOf(drill.definition.lessonKey));
+    ui.tutorLessonManual = false; ui.tutorNote = ''; ui.tutorNoteVersion = -1;
+    ui.tutorReview = null; ui.tutorReviewOpen = false;
+    ui.localState.tutorReviewGameId = R.makeId();
+    ui.tutorSession = R.createSession(ui.localState, ui.localState.tutorReviewGameId);
+    saveTutorSession(); saveLocal(); go('game');
+    toast('DRILL: ' + drill.definition.title.toUpperCase());
   }
   function hasBlockingBanner(s) {
     if (!s || !s.banners || !s.banners.length) return false;
@@ -5132,6 +5829,27 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
     return value.filter(function (s) {
       return s && s.gameId && s.result && Array.isArray(s.signals) && s.configKey;
     }).slice(-(R ? R.MAX_ARCHIVE : 50));
+  }
+  var ONLINE_TUTOR_ARCHIVE_KEY = 'vusal.onlineTutorArchive.v1';
+  function readOnlineTutorArchive() {
+    var value = readTutorJSON(ONLINE_TUTOR_ARCHIVE_KEY, []);
+    if (!Array.isArray(value)) return [];
+    return value.filter(function (s) {
+      return s && s.gameId && s.result && Array.isArray(s.signals) && s.configKey;
+    }).slice(-20);
+  }
+  function rememberOnlineTutorReview(payload) {
+    if (!payload || !payload.review || !payload.review.gameId || !payload.review.result) return;
+    var summary = Coach && Coach.publicSummary ? Coach.publicSummary(payload.review) : payload.review;
+    var archive = readOnlineTutorArchive().filter(function (s) { return s.gameId !== summary.gameId; });
+    archive.push(summary);
+    writeTutorJSON(ONLINE_TUTOR_ARCHIVE_KEY, archive.slice(-20));
+  }
+  function forgetOnlineTutorReview(payload) {
+    if (!payload || !payload.review || !payload.review.gameId) return;
+    var id = String(payload.review.gameId);
+    var archive = readOnlineTutorArchive().filter(function (s) { return String(s.gameId) !== id; });
+    writeTutorJSON(ONLINE_TUTOR_ARCHIVE_KEY, archive);
   }
   function cleanTutorEvents(events) {
     return (Array.isArray(events) ? events : []).map(function (e) { return R.sanitizeEvent(e); }).filter(function (e) { return !!e; });
@@ -5215,12 +5933,14 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
     stopJazz();
     jazzShared = null;
     pollGeneration++;
-    online = { code: '', seat: 0, token: '', version: 0, state: null, jazz: null };
+    online = { code: '', seat: 0, token: '', version: 0, state: null, jazz: null, tutor: { enabled: false } };
     ui.mode = 'menu';
     ui.screen = 'setup';
     ui.prevState = null;
     ui.practiceBot = false;
     ui.tutorMode = false;
+    ui.onlineTutorNote = ''; ui.onlineTutorNoteVersion = -1; ui.onlineTutorReviewOpen = false;
+    ui.onlineTutorLesson = 0; ui.onlineTutorLessonManual = false;
     clearCardBanners();
     ui.logModalOpen = false;
     ui.highlightedCite = null;
@@ -5256,6 +5976,8 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
       return '<li><b>' + (p.i + 1) + '</b><span>' + esc(p.name) + '</span><em>' + tag + '</em>' + kick + '</li>';
     }).join('');
     $('#startOnline').hidden = online.seat !== 0 || !seatsFull;
+    var tutorOpt = $('#onlineTutorOptIn');
+    if (tutorOpt) tutorOpt.checked = !!(online.tutor && online.tutor.enabled);
   }
   function isHosted() { return /^https?:$/.test(location.protocol); }
   function gameUrl() { return location.href.split('#')[0].split('?')[0]; }
@@ -5310,7 +6032,7 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
         name: name, players: ui.onlinePlayers, manualDice: $('#onlineManual').checked
       });
       if (d.error) { $('#onlineError').textContent = d.error; return; }
-      online = { code: d.code, seat: d.seat, token: d.token, version: d.version, state: d.state, jazz: d.jazz || null };
+      online = { code: d.code, seat: d.seat, token: d.token, version: d.version, state: d.state, jazz: d.jazz || null, tutor: d.tutor || { enabled: false } };
       ui.mode = 'online';
       setRoomQuery(d.code);
       renderRoomCard(); applyOnlineJazz(d.jazz); startPoll();
@@ -5332,12 +6054,31 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
     try {
       var d = await api('/api/rooms/' + code + '/join', { name: name });
       if (d.error) { $('#onlineError').textContent = d.error; return; }
-      online = { code: d.code, seat: d.seat, token: d.token, version: d.version, state: d.state, jazz: d.jazz || null };
+      online = { code: d.code, seat: d.seat, token: d.token, version: d.version, state: d.state, jazz: d.jazz || null, tutor: d.tutor || { enabled: false } };
       ui.mode = 'online';
       setRoomQuery(d.code);
       renderRoomCard(); applyOnlineJazz(d.jazz); startPoll();
       toast('JOINED AS SEAT ' + (d.seat + 1));
     } catch (e) { $('#onlineError').textContent = 'Could not reach the server.'; }
+  }
+  async function setOnlineTutor(enabled) {
+    if (!online.token) return;
+    var gen = pollGeneration, code = online.code, seat = online.seat, token = online.token;
+    var previousTutor = online.tutor;
+    try {
+      var d = await api('/api/rooms/' + code + '/tutor', { seat: seat, token: token, enabled: !!enabled });
+      if (gen !== pollGeneration || ui.mode !== 'online' || online.code !== code || online.seat !== seat || online.token !== token) return;
+      if (d.error) { toast(d.error); render(); return; }
+      online.version = d.version; online.state = d.state;
+      online.jazz = d.jazz || online.jazz;
+      online.tutor = d.tutor || { enabled: false };
+      if (!enabled) {
+        forgetOnlineTutorReview(previousTutor);
+        ui.onlineTutorNote = ''; ui.onlineTutorNoteVersion = -1; ui.onlineTutorReviewOpen = false;
+      }
+      rememberOnlineTutorReview(online.tutor);
+      render();
+    } catch (e) { toast('COULD NOT UPDATE TUTOR OPT-IN'); }
   }
   function startPoll() {
     var gen = ++pollGeneration;
@@ -5362,6 +6103,8 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
           if (!online.state || (d.version >= requestVersion && d.version >= online.version)) {
             online.version = d.version; online.state = d.state;
             online.jazz = d.jazz || online.jazz;
+            if (d.tutor) online.tutor = d.tutor;
+            rememberOnlineTutorReview(online.tutor);
             applyOnlineJazz(online.jazz);
             if (ui.screen === 'setup' && d.state.phase === 'lobby') renderRoomCard();
             else render();
@@ -5381,6 +6124,8 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
       if (!online.state || d.version >= online.version) {
         online.version = d.version; online.state = d.state;
         online.jazz = d.jazz || online.jazz;
+        if (d.tutor) online.tutor = d.tutor;
+        rememberOnlineTutorReview(online.tutor);
         applyOnlineJazz(online.jazz);
         render();
       }
@@ -5450,6 +6195,7 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
         reviewBefore = R.capture(ui.localState);
       }
       E.apply(ui.localState, action);
+      if (ui.drill && action && action.type === 'ROLL') ui.drill.used = true;
       if (reviewBefore) {
         var reviewAfter = R.capture(ui.localState);
         R.recordAction(ui.tutorSession, reviewBefore, reviewAfter, action || {});
@@ -5766,23 +6512,67 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
     }
     return { key: 'resolving', vars: {} };
   }
+  function coachGuidance(v) {
+    if (!Coach) return null;
+    if (ui.mode === 'online') {
+      if (!v) return null;
+      var onlineHistory = readOnlineTutorArchive().filter(function (s) {
+        return Number(s.seat) === Number(online.seat);
+      });
+      if (online.tutor && online.tutor.review) onlineHistory = onlineHistory.concat([online.tutor.review]);
+      return Coach.guidance(v, online.seat, { history: onlineHistory,
+        lessonKey: ui.onlineTutorLessonManual ? TUTOR_LESSONS[ui.onlineTutorLesson % TUTOR_LESSONS.length] : null });
+    }
+    if (ui.mode !== 'local' || !ui.localState) return null;
+    return Coach.guidance(ui.localState, 0, { history: readTutorArchive(),
+      lessonKey: ui.tutorLessonManual ? TUTOR_LESSONS[ui.tutorLesson % TUTOR_LESSONS.length] : null,
+      drill: ui.drill, drillRoll: ui.drill && !ui.drill.used ? ui.drill.roll : null });
+  }
   function tutorHint(v) {
-    var g = tutorGuidance(v);
-    if (g.key === 'humanRoll') return tutorSay('hintRoll');
-    if (g.key === 'humanEnd') return tutorSay('hintEnd');
-    if (g.key === 'hintCard') return tutorSay('hintCard', g.vars);
-    if (g.key === 'win' || g.key === 'loss') return tutorSay('noHint');
-    return tutorSay('hintWait');
+    var g = coachGuidance(v);
+    return g ? g.hint : tutorSay('hintWait');
   }
   function tutorExplanation(v) {
-    var g = tutorGuidance(v);
-    if (g.key === 'humanRoll') return tutorSay('explainRoll', { tile: v.players[0].tile });
-    if (g.key === 'humanEnd' || g.key === 'hintCard') return tutorSay('explainEnd');
-    return tutorSay('explainWait');
+    var g = coachGuidance(v);
+    return g ? g.explanation : tutorSay('explainWait');
+  }
+  function coachPanelHtml(g, note, onlineMode) {
+    var lesson = g.lesson || Coach.LESSONS[0];
+    var move = g.move && g.move.action ? '<div class="tutor-move"><b>SUGGESTED MOVE</b><p><strong>' + esc(g.move.label) + '</strong> — ' + esc(g.move.reason) + '</p>' +
+      (g.canRecommend && (g.move.action.type !== 'ROLL' || g.move.action.value != null) ? '<button type="button" class="ghost small" data-tutor-use-move>USE SUGGESTION</button>' : '') + '</div>' : '';
+    var drill = !onlineMode && lesson.drillId ? '<button type="button" class="ghost small" data-tutor-drill="' + esc(lesson.drillId) + '">START DRILL</button>' : '';
+    return '<h3>TUTOR BOT' + (onlineMode ? ' · ONLINE' : '') + '</h3>' +
+      '<p class="tutor-copy">' + esc(note) + '</p>' + move +
+      '<div class="tutor-lesson"><b>LESSON ' + lesson.number + ' / ' + Coach.LESSONS.length + ' · ' + esc(lesson.title) + '</b><p>' + esc(lesson.text) + '</p>' + drill + '</div>' +
+      '<div class="row tutor-actions">' +
+      '<button type="button" class="ghost small" data-tutor-hint>HINT</button>' +
+      '<button type="button" class="ghost small" data-tutor-explain>EXPLAIN</button>' +
+      '<button type="button" class="ghost small" data-tutor-lesson>NEXT LESSON</button>' +
+      (onlineMode ? '<button type="button" class="ghost small" data-online-tutor-off>OPT OUT</button>' : '') + '</div>' +
+      (onlineMode ? '<p class="review-privacy">' + esc(g.privacy) + '</p>' : '');
   }
   function renderTutor(v) {
     var panel = $('#tutorPanel');
     if (!panel) return;
+    if (ui.mode === 'online') {
+      panel.hidden = !v;
+      if (!v) { panel.innerHTML = ''; return; }
+      var payload = online.tutor || { enabled: false };
+      if (!payload.enabled) {
+        panel.innerHTML = '<h3>TUTOR</h3><p class="tutor-copy">Opt in to watch this match with tailored coaching and legal move suggestions for your own turn.</p>' +
+          '<p class="review-privacy">Public views only. Private hands, decks, and other players’ private choices stay hidden.</p>' +
+          '<button type="button" class="ghost small" data-online-tutor>OPT IN</button>';
+        return;
+      }
+      if (ui.onlineTutorNoteVersion !== v.version) {
+        ui.onlineTutorNote = '';
+        ui.onlineTutorNoteVersion = v.version;
+      }
+      var onlineGuidance = coachGuidance(v);
+      if (!onlineGuidance) { panel.hidden = true; panel.innerHTML = ''; return; }
+      panel.innerHTML = coachPanelHtml(onlineGuidance, ui.onlineTutorNote || onlineGuidance.note, true);
+      return;
+    }
     var active = ui.mode === 'local' && ui.practiceBot && ui.tutorMode && !!v;
     panel.hidden = !active;
     if (!active) { panel.innerHTML = ''; ui.tutorNote = ''; return; }
@@ -5790,17 +6580,9 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
       ui.tutorNote = '';
       ui.tutorNoteVersion = v.version;
     }
-    var guidance = tutorGuidance(v);
-    var note = ui.tutorNote || tutorSay(guidance.key, guidance.vars);
-    var lessonKey = TUTOR_LESSONS[ui.tutorLesson % TUTOR_LESSONS.length];
-    var lessonNumber = (ui.tutorLesson % TUTOR_LESSONS.length) + 1;
-    panel.innerHTML = '<h3>TUTOR BOT</h3>' +
-      '<p class="tutor-copy">' + esc(note) + '</p>' +
-      '<div class="tutor-lesson"><b>LESSON ' + lessonNumber + ' / ' + TUTOR_LESSONS.length + '</b><p>' + esc(tutorSay(lessonKey)) + '</p></div>' +
-      '<div class="row tutor-actions">' +
-      '<button type="button" class="ghost small" data-tutor-hint>HINT</button>' +
-      '<button type="button" class="ghost small" data-tutor-explain>EXPLAIN</button>' +
-      '<button type="button" class="ghost small" data-tutor-lesson>NEXT LESSON</button></div>';
+    var guidance = coachGuidance(v);
+    if (!guidance) { panel.hidden = true; panel.innerHTML = ''; return; }
+    panel.innerHTML = coachPanelHtml(guidance, ui.tutorNote || guidance.note, false);
   }
   function renderPlayers(v) {
     var now = v.serverNow || Date.now();
@@ -6063,7 +6845,32 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
         '<button type="button" class="ghost" data-openlog>LOG</button></div>'
     };
   }
+  function onlineTutorReviewHtml(v) {
+    if (!v || v.phase !== 'gameover' || !online.tutor || !online.tutor.enabled || !ui.onlineTutorReviewOpen) return '';
+    var summary = online.tutor.review;
+    if (!summary) return '<section class="tutor-review"><div class="kicker">ONLINE TUTOR REVIEW</div><p>No redacted review is available for this seat.</p></section>';
+    var counts = summary.learnerCounts || {}, result = summary.result || {};
+    var signals = (summary.signals || []).slice(0, 8).map(function (signal) {
+      var cites = (signal.cites || []).map(function (n) {
+        return '<button type="button" class="cite-pill" data-openlog-n="' + Number(n) + '">[' + Number(n) + ']</button>';
+      }).join('');
+      var decisions = signal.decisions && signal.decisions.length ? '<div class="review-decisions">' + signal.decisions.map(function (d) {
+        return '<p><b>' + esc(d.prompt) + '</b><br>Chosen: ' + esc(d.chosen) + (d.available && d.available.length ? '<br>Available: ' + esc(d.available.join(' · ')) : '') + '</p>';
+      }).join('') + '</div>' : '';
+      return '<article class="review-signal review-' + esc(signal.kind) + '"><h4>' + esc(signal.title) + '</h4><p>' + esc(signal.text) + '</p>' + decisions +
+        (cites ? '<div class="review-cites">MATCH LOG ' + cites + '</div>' : '') + '</article>';
+    }).join('');
+    return '<section class="tutor-review" aria-label="Online tutor review"><div class="kicker">ONLINE TUTOR REVIEW · THIS SEAT</div>' +
+      '<h3>REVIEW &amp; NEXT LESSON</h3><p><b>' + esc(result.headline || 'GAME OVER') + '</b> — ' + esc(result.path || 'game over') + '<br>' +
+      esc(result.reason || '') + '<br>' + Number(summary.rounds || 0) + ' rounds · ' + Number(summary.turns || 0) + ' turns</p>' +
+      '<div class="review-stats"><p><b>YOUR COUNTS</b><br>' + Number(counts.rolls || 0) + ' rolls · ' + Number(counts.snakes || 0) + ' snakes · ' +
+      Number(counts.ladders || 0) + ' ladders · ' + Number(counts.nemoEntries || 0) + ' Point Nemo entries · ' + Number(counts.exactMisses || 0) + ' exact-finish misses</p></div>' +
+      '<div class="review-signals">' + signals + '</div>' +
+      '<div class="actions"><button type="button" class="ghost small" data-review-lesson="' + esc(summary.nextLesson || 'lesson6') + '">USE LESSON ' + esc(String(summary.nextLesson || 'lesson6').replace('lesson', '')) + '</button></div>' +
+      '<p class="review-privacy">Individual to your opted-in seat. No other hand, deck, or private prompt choice is included.</p></section>';
+  }
   function tutorReviewHtml(v) {
+    if (ui.mode === 'online') return onlineTutorReviewHtml(v);
     if (!R || !tutorActive() || !v || v.phase !== 'gameover' || !ui.tutorReviewOpen) return '';
     archiveTutorGame();
     var summary = ui.tutorReview;
@@ -6117,8 +6924,10 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
     var w = v.winner == null ? null : v.players[v.winner];
     var story = v.winStory;
     if (tutorActive() && v.phase === 'gameover') archiveTutorGame();
-    var reviewButton = tutorActive()
-      ? '<button type="button" class="ghost" data-tutor-review>' + (ui.tutorReviewOpen ? 'HIDE TUTOR REVIEW' : 'TUTOR REVIEW') + '</button>'
+    var onlineTutor = ui.mode === 'online' && online.tutor && online.tutor.enabled;
+    var reviewOpen = ui.mode === 'online' ? ui.onlineTutorReviewOpen : ui.tutorReviewOpen;
+    var reviewButton = (tutorActive() || onlineTutor)
+      ? '<button type="button" class="ghost" data-tutor-review>' + (reviewOpen ? 'HIDE TUTOR REVIEW' : 'TUTOR REVIEW') + '</button>'
       : '';
     var partsHtml = story && story.parts
       ? '<p class="win-prose">' + story.parts.map(function (pt) { return renderStoryProse(pt.text); }).join(' ') + '</p>'
@@ -6314,11 +7123,15 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
       renderPracticeMode();
     });
     $('#startPractice').addEventListener('click', function () { startPractice(); });
+    if ($('#tutorDrills')) $('#tutorDrills').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-drill]'); if (b) startDrill(b.dataset.drill);
+    });
     $('#leaveMatch').addEventListener('click', leaveMatch);
 
     // menu: online
     $('#createRoom').addEventListener('click', createRoom);
     $('#joinRoom').addEventListener('click', joinRoom);
+    if ($('#onlineTutorOptIn')) $('#onlineTutorOptIn').addEventListener('change', function () { setOnlineTutor(this.checked); });
     $('#startOnline').addEventListener('click', function () { postAction({ type: 'START' }); });
     $('#copyLink').addEventListener('click', function () { copyText(linkFor(online.code)); });
     $('#copyGameLink').addEventListener('click', function () { copyText(gameUrl()); });
@@ -6357,13 +7170,35 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
       var b = e.target.closest('button'); if (!b) return;
       var v = currentView();
       if (!v) return;
-      if (b.dataset.tutorHint !== undefined) ui.tutorNote = tutorHint(v);
-      else if (b.dataset.tutorExplain !== undefined) ui.tutorNote = tutorExplanation(v);
-      else if (b.dataset.tutorLesson !== undefined) {
-        ui.tutorLesson = (ui.tutorLesson + 1) % TUTOR_LESSONS.length;
-        ui.tutorNote = '';
+      var onlineMode = ui.mode === 'online';
+      if (b.dataset.onlineTutor !== undefined) { setOnlineTutor(true); return; }
+      if (b.dataset.onlineTutorOff !== undefined) { setOnlineTutor(false); return; }
+      if (b.dataset.tutorDrill !== undefined) { startDrill(b.dataset.tutorDrill); return; }
+      if (b.dataset.tutorUseMove !== undefined) {
+        var suggested = coachGuidance(v);
+        if (!suggested || !suggested.move || !suggested.move.action) return;
+        if (suggested.move.action.type === 'ROLL' && suggested.move.action.value == null) {
+          toast('ROLL THE DIE YOURSELF, THEN REVIEW THE NEXT SUGGESTION'); return;
+        }
+        act(suggested.move.action);
+        return;
       }
-      ui.tutorNoteVersion = v.version;
+      if (b.dataset.tutorHint !== undefined) {
+        if (onlineMode) ui.onlineTutorNote = tutorHint(v); else ui.tutorNote = tutorHint(v);
+      } else if (b.dataset.tutorExplain !== undefined) {
+        if (onlineMode) ui.onlineTutorNote = tutorExplanation(v); else ui.tutorNote = tutorExplanation(v);
+      } else if (b.dataset.tutorLesson !== undefined) {
+        var current = coachGuidance(v), key = current && current.lesson ? current.lesson.key : TUTOR_LESSONS[0];
+        var index = TUTOR_LESSONS.indexOf(key); if (index < 0) index = 0;
+        if (onlineMode) {
+          ui.onlineTutorLesson = (index + 1) % TUTOR_LESSONS.length;
+          ui.onlineTutorLessonManual = true; ui.onlineTutorNote = '';
+        } else {
+          ui.tutorLesson = (index + 1) % TUTOR_LESSONS.length;
+          ui.tutorLessonManual = true; ui.tutorNote = '';
+        }
+      }
+      if (onlineMode) ui.onlineTutorNoteVersion = v.version; else ui.tutorNoteVersion = v.version;
       renderTutor(v);
     });
     var boardLogBtn = $('#boardLogBtn');
@@ -6446,17 +7281,25 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
       var v = currentView();
       if (b.dataset.privacy !== undefined) { ui.privacySeat = focusSeat(); render(); }
       else if (b.dataset.tutorReview !== undefined) {
-        ui.tutorReviewOpen = !ui.tutorReviewOpen;
+        if (ui.mode === 'online') ui.onlineTutorReviewOpen = !ui.onlineTutorReviewOpen;
+        else ui.tutorReviewOpen = !ui.tutorReviewOpen;
         renderOverlay(v);
       }
       else if (b.dataset.reviewLesson !== undefined) {
         var reviewLesson = String(b.dataset.reviewLesson);
         var reviewLessonIndex = TUTOR_LESSONS.indexOf(reviewLesson);
-        ui.tutorLesson = reviewLessonIndex >= 0 ? reviewLessonIndex : 0;
-        ui.tutorNote = tutorSay(TUTOR_LESSONS[ui.tutorLesson]);
-        ui.tutorNoteVersion = v.version;
+        if (ui.mode === 'online') {
+          ui.onlineTutorLesson = reviewLessonIndex >= 0 ? reviewLessonIndex : 0;
+          ui.onlineTutorLessonManual = true; ui.onlineTutorNote = '';
+          ui.onlineTutorNoteVersion = v.version;
+        } else {
+          ui.tutorLesson = reviewLessonIndex >= 0 ? reviewLessonIndex : 0;
+          ui.tutorLessonManual = true;
+          ui.tutorNote = tutorSay(TUTOR_LESSONS[ui.tutorLesson]);
+          ui.tutorNoteVersion = v.version;
+        }
         renderTutor(v);
-        toast('LESSON ' + (ui.tutorLesson + 1) + ' SELECTED FOR THE NEXT PRACTICE GAME');
+        toast('LESSON ' + ((ui.mode === 'online' ? ui.onlineTutorLesson : ui.tutorLesson) + 1) + ' SELECTED' + (ui.mode === 'online' ? '' : ' FOR THE NEXT PRACTICE GAME'));
       }
       else if (b.dataset.openlogN !== undefined) { openLogModal(Number(b.dataset.openlogN)); }
       else if (b.dataset.openlog !== undefined) { openLogModal(); }

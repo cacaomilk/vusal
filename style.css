@@ -403,6 +403,16 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
 .tutor-lesson p{font-size:11px;line-height:1.4;color:var(--mute);margin:4px 0 0}
 .tutor-actions{gap:6px}
 .tutor-actions button{padding:6px 8px;font-size:9px}
+.tutor-move{border:1px solid var(--line2);padding:9px;margin:10px 0;background:var(--paper)}
+.tutor-move>b{font:800 9px/1.4 monospace;letter-spacing:.1em;color:var(--mute)}
+.tutor-move p{font-size:11px;line-height:1.45;margin:5px 0}
+.tutor-move strong{font:800 11px/1.4 monospace}
+.tutor-drills{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0 12px}
+.tutor-drills[hidden]{display:none}
+.drill-label{width:100%;font:800 9px/1.4 monospace;letter-spacing:.1em;color:var(--mute)}
+.tutor-drills button{font-size:9px;padding:6px 7px}
+.online-tutor-optin{margin:12px 0 5px}
+.online-tutor-privacy{font-size:10px;line-height:1.45;margin:0 0 12px}
 
 /* Screen and overlay movement is intentionally small; content never jumps. */
 .screen.active{animation:screen-enter .22s ease-out both}

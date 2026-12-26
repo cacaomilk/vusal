@@ -12,8 +12,9 @@ npm start          # or: node server.js
 Open `http://localhost:3000`. The server has **no dependencies** — just Node 18+.
 
 - **Pass & play** — one device. Private hands are hidden behind a pass-the-device screen. Tap anywhere, press Enter, or use the REVEAL button to dismiss it. Works offline.
-- **Bot practice and tutor practice** — the practice panel keeps the existing one-, two-, and three-bot games. TUTOR starts a two-player game with you in seat 1 and Tutor Bot in seat 2, with contextual HINT and EXPLAIN buttons plus six rules lessons in the sidebar.
-- **Local tutor review** — a completed tutor game offers **TUTOR REVIEW** in the game-over modal. It shows the result path, final tiles and sequence progress, event counts, cited review signals, and a suggested existing lesson. Compact summaries stay in this browser’s local storage; repeated habits require two occurrences in the last five comparable completed tutor games. Pass-and-play and online rooms do not create review archives, and hands, decks, and undo snapshots are excluded; hand-derived card-choice labels are redacted.
+- **Bot practice and tutor practice** — the practice panel keeps the existing one-, two-, and three-bot games. TUTOR starts a two-player game with you in seat 1 and Tutor Bot in seat 2, with contextual HINT and EXPLAIN buttons, six rules lessons, six guided drills, and legal move suggestions in the sidebar.
+- **Local tutor review** — a completed tutor game offers **TUTOR REVIEW** in the game-over modal. It shows the result path, final tiles and sequence progress, event counts, cited review signals, and a suggested existing lesson. Compact summaries stay in this browser’s local storage; repeated habits require two occurrences in the last five comparable completed tutor games. Pass-and-play does not create review archives, and hands, decks, and undo snapshots are excluded; hand-derived card-choice labels are redacted.
+- **Opt-in online tutor** — each online seat can explicitly enable **Tutor observation (public views only)**. The tutor uses that seat’s filtered view for tailored lessons and legal move suggestions, and completed games offer an individual redacted review. Observation starts at opt-in; opting out removes the server session and that seat’s saved browser review. Other hands, decks, and private choices are not exposed.
 - **Leave at any time** — LEAVE is available throughout a game. Local and tutor games are saved for RESUME. In an online game, leaving an active seat eliminates it and advances the turn if necessary. If the host leaves, the room closes cleanly for the remaining players instead of becoming hostless. If a seat is missing, the game-over screen offers CREATE A NEW ROOM rather than an invalid reset.
 - **Restrained motion** — screen fades, overlay/card transitions, and a small pawn-move effect are included. The animations respect the operating system's reduced-motion preference.
 - **If everyone shares one screen** (or you are DMing over voice chat), tick **Skip pass-the-device screens** in the menu, use the link on the privacy screen, or toggle it in TABLE / DM CONTROLS. Online rooms never show these screens — each seat is already private.
@@ -72,8 +73,9 @@ Full steps, including why serverless functions will not work, are in **`DEPLOY.m
 | `index.html` | Menu, game screen, card index, rulebook, original booklet |
 | `style.css` | Minimal black-and-white layout (with an INVERT toggle) |
 | `engine.js` | The whole rules engine. Pure JSON state, no DOM — runs in the browser and on the server |
-| `app.js` | Interface for pass & play, online rooms, bot practice, tutor practice, local review, and the jazz playlist |
+| `app.js` | Interface for pass & play, online rooms, bot practice, tutor practice, local/online reviews, guided drills, and the jazz playlist |
 | `tutor_review.js` | Local-only structured review events, compact summaries, citations, and comparable-game habit aggregation |
+| `tutor_coach.js` | Shared rules-based lessons, drills, legal move guidance, and privacy-whitelisted online review sessions |
 | `jazz_data.js` | Metadata for the 19 supplied jazz recordings |
 | `assets/jazz/*.mp3` | Original jazz recordings; ignored locally and packed in `assets.zip` |
 | `DIALOGUE.md` | Editable inventory of existing and new user-facing dialogue and card text |

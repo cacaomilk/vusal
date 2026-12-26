@@ -28,7 +28,7 @@ def data_uri_raw(data, mime):
 def main():
     html = read("index.html")
     css = read("style.css")
-    js = {n: read(n) for n in ("cards_data.js", "engine.js", "tutor_review.js", "jazz_data.js", "app.js")}
+    js = {n: read(n) for n in ("cards_data.js", "engine.js", "tutor_review.js", "tutor_coach.js", "jazz_data.js", "app.js")}
 
     cards = {}
     folder = os.path.join(HERE, "assets", "cards")
@@ -59,6 +59,7 @@ def main():
     html = html.replace('<script src="cards_data.js"></script>', "<script>\n" + js["cards_data.js"] + "\n</script>")
     html = html.replace('<script src="engine.js"></script>', "<script>\n" + js["engine.js"] + "\n</script>\n" + patch)
     html = html.replace('<script src="tutor_review.js"></script>', "<script>\n" + js["tutor_review.js"] + "\n</script>")
+    html = html.replace('<script src="tutor_coach.js"></script>', "<script>\n" + js["tutor_coach.js"] + "\n</script>")
     html = html.replace('<script src="jazz_data.js"></script>', "<script>\n" + js["jazz_data.js"] + "\n</script>")
     html = html.replace('<script src="app.js"></script>', "<script>\n" + js["app.js"] + "\n</script>")
 
