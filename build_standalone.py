@@ -28,7 +28,7 @@ def data_uri_raw(data, mime):
 def main():
     html = read("index.html")
     css = read("style.css")
-    js = {n: read(n) for n in ("cards_data.js", "engine.js", "move_analysis.js", "move_recognition.js", "tutor_review.js", "tutor_coach.js", "jazz_data.js", "app.js")}
+    js = {n: read(n) for n in ("cards_data.js", "engine.js", "move_analysis.js", "move_recognition.js", "tutor_review.js", "tutor_coach.js", "tutor_dialogue.js", "jazz_data.js", "app.js")}
 
     cards = {}
     folder = os.path.join(HERE, "assets", "cards")
@@ -62,11 +62,14 @@ def main():
     html = html.replace('<script src="move_recognition.js"></script>', "<script>\n" + js["move_recognition.js"] + "\n</script>")
     html = html.replace('<script src="tutor_review.js"></script>', "<script>\n" + js["tutor_review.js"] + "\n</script>")
     html = html.replace('<script src="tutor_coach.js"></script>', "<script>\n" + js["tutor_coach.js"] + "\n</script>")
+    html = html.replace('<script src="tutor_dialogue.js"></script>', "<script>\n" + js["tutor_dialogue.js"] + "\n</script>")
     html = html.replace('<script src="jazz_data.js"></script>', "<script>\n" + js["jazz_data.js"] + "\n</script>")
     html = html.replace('<script src="app.js"></script>', "<script>\n" + js["app.js"] + "\n</script>")
 
     assert "<script src=" not in html, "external script left in standalone build"
     assert 'href="style.css"' not in html, "external stylesheet left in standalone build"
+    assert 'id="tutorDialogue"' in html, "Tutor dialogue overlay missing from standalone build"
+    assert "VusalTutorDialogue" in html, "Tutor dialogue controller missing from standalone build"
     # Card artwork is embedded. Jazz is intentionally external: the 19 MP3s
     # stay in assets/jazz (packed in assets.zip), not in this HTML file.
     assert "assets/" not in html.replace("assets/cards/", "").replace("assets/jazz", ""), "unexpected external asset left in standalone build"

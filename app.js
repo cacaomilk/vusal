@@ -6,6 +6,8 @@
   var Coach = window.VusalTutorCoach || null;
   var MoveRecognition = window.VusalMoveRecognition || null;
   var MoveAnalysis = window.VusalMoveAnalysis || null;
+  var Dialogue = window.VusalTutorDialogue || null;
+  var tutorDialogue = null;
   function $(s) { return document.querySelector(s); }
   function $$(s) { return Array.prototype.slice.call(document.querySelectorAll(s)); }
   function esc(s) {
@@ -22,6 +24,7 @@
     prevState: null, practiceBot: false, botBusy: false, botTimer: null,
     winScenario: null, winScenarioAttempted: false,
     tutorMode: false, practiceMode: 'bots', tutorNote: '', tutorNoteVersion: -1, tutorLesson: 0, tutorLessonManual: false,
+    tutorialMode: false, tutorLevel: 'beginner', tutorExperience: '', tutorIntroDone: false, tutorial: null,
     tutorSession: null, tutorReview: null, tutorReviewOpen: false, drill: null, localAnalysis: null,
     onlineTutorNote: '', onlineTutorNoteVersion: -1, onlineTutorReviewOpen: false, onlineTutorLesson: 0, onlineTutorLessonManual: false,
     pawnPositions: {}, overlaySignature: '', cardBannerSignature: '',
@@ -342,6 +345,223 @@
       text = text.split('{' + name + '}').join(String(vars[name]));
     });
     return text;
+  }
+
+  /* ---------------- Tutor Bot visual-novel dialogue ---------------- */
+  function ensureTutorDialogue() {
+    if (!Dialogue) return null;
+    if (!tutorDialogue) {
+      tutorDialogue = Dialogue.create({
+        onFocus: applyTutorFocus,
+        onClose: function () {
+          clearTutorFocus();
+          if (ui.mode === 'local' && ui.screen === 'game' && !rendering) render();
+        }
+      });
+    }
+    return tutorDialogue;
+  }
+  function stopTutorDialogue() {
+    if (tutorDialogue) tutorDialogue.stop();
+    clearTutorFocus();
+  }
+  function openTutorDialogue(lines, options) {
+    var dialogue = ensureTutorDialogue();
+    if (!dialogue) return false;
+    dialogue.start(lines, options || {});
+    return dialogue.active;
+  }
+  function openTutorMessage(text, focus, illustration, image) {
+    return openTutorDialogue([{ text: text, focus: focus || null, illustration: illustration || 'coach', image: image || null }]);
+  }
+  function clearTutorFocus() {
+    if (typeof document === 'undefined' || !document.body) return;
+    document.body.classList.remove('tutor-focus-active');
+    $$('.tutor-focus-target, .tutor-focus-ancestor').forEach(function (el) {
+      el.classList.remove('tutor-focus-target', 'tutor-focus-ancestor');
+    });
+    $$('[data-tutor-zoom]').forEach(function (el) {
+      el.removeAttribute('data-tutor-zoom');
+      if (el.style && el.style.removeProperty) el.style.removeProperty('--tutor-zoom');
+    });
+    $$('.tutor-focus-spotlight').forEach(function (el) {
+      if (el.parentNode) el.parentNode.removeChild(el);
+    });
+    if (tutorDialogue && tutorDialogue.root) tutorDialogue.root.classList.remove('has-focus');
+  }
+  function applyTutorFocus(focus) {
+    clearTutorFocus();
+    if (!focus || typeof document === 'undefined' || !document.body) return;
+    var target = focus.selector ? $(focus.selector) : null;
+    if (focus.tile != null) target = $('#board [data-tile="' + Number(focus.tile) + '"]') || target;
+    if (!target) return;
+    if (focus.center && target.scrollIntoView) {
+      try { target.scrollIntoView({ behavior: 'auto', block: 'center', inline: 'center' }); } catch (e) {}
+    }
+    document.body.classList.add('tutor-focus-active');
+    target.classList.add('tutor-focus-target');
+    if (focus.zoom && target.style && target.style.setProperty) {
+      target.style.setProperty('--tutor-zoom', String(focus.zoom));
+      target.setAttribute('data-tutor-zoom', '1');
+    }
+    var boardCol = target.closest ? target.closest('.board-col') : null;
+    var side = target.closest ? target.closest('.side') : null;
+    if (boardCol) boardCol.classList.add('tutor-focus-ancestor');
+    if (side) side.classList.add('tutor-focus-ancestor');
+    // The dialogue is above the game in the stacking order. A transparent
+    // spotlight in the dialogue layer keeps the focused game element visible
+    // while the rest of the table is dimmed, even after an online poll render.
+    var root = tutorDialogue && tutorDialogue.root;
+    if (root && target.getBoundingClientRect) {
+      var rect = target.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        var spot = document.createElement('div');
+        spot.className = 'tutor-focus-spotlight';
+        spot.setAttribute('aria-hidden', 'true');
+        spot.style.left = rect.left + 'px';
+        spot.style.top = rect.top + 'px';
+        spot.style.width = rect.width + 'px';
+        spot.style.height = rect.height + 'px';
+        spot.style.setProperty('--tutor-focus-scale', String(focus.zoom || 1));
+        root.appendChild(spot);
+        root.classList.add('has-focus');
+      }
+    }
+  }
+  function startTutorOnboarding() {
+    var dialogue = ensureTutorDialogue();
+    if (!dialogue || !dialogue.root) { startPracticeGame(false, 'beginner'); return; }
+    stopBots();
+    dialogue.startOnboarding({
+      onDone: function (result) {
+        ui.tutorLevel = result.level || 'beginner';
+        ui.tutorExperience = result.experience || '';
+        ui.tutorIntroDone = true;
+        startPracticeGame(result.tutorial === 'yes', ui.tutorLevel);
+      }
+    });
+  }
+  function tutorLevelText(level, beginner, intermediate, advanced) {
+    return level === 'beginner' ? beginner : (level === 'advanced' ? advanced : intermediate);
+  }
+  function tutorDefaultLessonKey() {
+    if (ui.tutorLevel === 'advanced') return 'lesson6';
+    if (ui.tutorLevel === 'intermediate') return 'lesson2';
+    return 'lesson1';
+  }
+
+  function tutorialSnapshot(v) {
+    var raw = ui.localState || {}, reveal = raw.reveal, prompt = raw.prompt;
+    var banner = raw.banners && raw.banners[0];
+    var revealKey = '';
+    if (reveal) {
+      var cards = reveal.cards || (reveal.card ? [reveal.card] : []);
+      revealKey = String(reveal.pid) + ':' + cards.map(function (item) { return item.card ? item.card.uid : 'secret'; }).join(',');
+    }
+    return {
+      version: Number(v.version) || 0, turnIndex: Number(v.turnIndex) || 0,
+      rolled: !!v.rolledThisTurn, canEnd: !!v.canEndTurn, gameover: !!v.gameover,
+      reveal: revealKey, prompt: prompt ? String(prompt.forPid) + ':' + String(prompt.title || '') + ':' + (prompt.options || []).length : '',
+      banner: banner ? String(banner.id) : '', tile: v.players && v.players[v.turnIndex] ? v.players[v.turnIndex].tile : 0
+    };
+  }
+  function tutorialLine(event, v) {
+    var level = ui.tutorLevel || 'beginner', me = v.players && v.players[0];
+    var tile = me ? me.tile : 0, raw = ui.localState || {};
+    var latest = (v.log || []).slice(-1)[0], latestText = latest ? String(latest.text || '') : '';
+    if (event === 'roll') {
+      var die = v.lastDieRaw == null ? 'the die' : v.lastDieRaw;
+      var actor = v.players && v.players[v.turnIndex];
+      var actorTile = actor ? actor.tile : tile;
+      var ownRoll = Number(v.turnIndex) === 0;
+      var boardArt = actorTile <= 0 ? 'nemo' : (/snake/i.test(latestText) ? 'snake' : (/ladder/i.test(latestText) ? 'ladder' : 'board'));
+      if (!ownRoll) {
+        var actorName = actor && actor.name ? actor.name : 'The bot';
+        return { text: tutorLevelText(level,
+          actorName + ' rolled ' + die + ' and moved to tile ' + actorTile + '. Watch the public board and log.',
+          actorName + ' rolled ' + die + '. Tile ' + actorTile + ' is public; check snakes, ladders, and even-tile draws.',
+          'Track ' + actorName + '’s move and the exact landing tile before the next decision.'),
+          illustration: boardArt, focus: { selector: '#board', tile: actorTile, zoom: 1.2, center: true } };
+      }
+      return { text: tutorLevelText(level,
+        'You rolled ' + die + ' and moved to tile ' + tile + '. Even-numbered tiles draw a card; odd tiles do not.',
+        'You rolled ' + die + '. You are now on tile ' + tile + '. Check whether the landing tile is even before the draw.',
+        'You moved to tile ' + tile + '. Keep the exact finish and the 3 → 7 → 13 sequence in view.'),
+        illustration: boardArt, focus: { selector: '#board', tile: tile, zoom: 1.28, center: true } };
+    }
+    if (event === 'reveal') {
+      var reveal = raw.reveal, card = reveal && reveal.card;
+      var visible = !!(card && (reveal.public || reveal.pid === 0));
+      if (!visible) return { text: 'A private card is being reviewed. Its contents stay hidden; we will continue when it is your decision.',
+        illustration: 'cards', focus: { selector: '#handPanel' } };
+      var cardId = String(card.id || 'card').toUpperCase();
+      return { text: tutorLevelText(level,
+        'You drew ' + cardId + '. ' + (card.text || 'Read the card text.') + ' Even tiles draw cards; read the effect before continuing.',
+        'You drew ' + cardId + '. ' + (card.text || 'Read the card text.'),
+        'Card resolved: ' + cardId + '. Check the new status and plan your next exact roll.'),
+        illustration: 'card', image: img(card.id), focus: { selector: '#cardActivity', zoom: 1.08 } };
+    }
+    if (event === 'prompt') {
+      var ownPrompt = raw.prompt && Number(raw.prompt.forPid) === 0;
+      return { text: ownPrompt
+        ? 'A decision is waiting. Compare the legal options; there may not be one guaranteed best move.'
+        : 'A private decision is waiting. The options stay hidden; make your own choice when it is your turn.',
+        illustration: 'cards', focus: { selector: ownPrompt ? '#handPanel' : '#turnPanel' } };
+    }
+    if (event === 'banner') {
+      return { text: 'Read the notice before continuing. It may ask you to confirm something before the game moves on.',
+        illustration: 'card', focus: { selector: '#turnPanel' } };
+    }
+    if (event === 'end') {
+      return { text: tutorLevelText(level,
+        'You can play an eligible card or end your turn. Ongoing and passive cards stay in your hand.',
+        'Choose a playable card, or end the turn. Check the card text before spending it.',
+        'Your turn action is open: compare card tempo with ending the turn.'),
+        illustration: 'hand', focus: { selector: '#handPanel' } };
+    }
+    if (event === 'gameover') {
+      return { text: 'That is the tutorial match. Review the log to see exactly how it ended, then try another lesson.',
+        illustration: 'flag', focus: { selector: '#board', tile: 100, zoom: 1.2, center: true } };
+    }
+    if (event === 'turn' && Number(v.turnIndex) !== 0) {
+      return { text: 'The bots are taking their turns. Watch their pawns and the public log; I will explain what changed.',
+        illustration: 'turn', focus: { selector: '#playersPanel' } };
+    }
+    return { text: tutorLevelText(level,
+      'Your turn. Roll the die to move forward, then decide whether to play a card or end your turn.',
+      'Your turn. Roll, then compare a card play with ending the turn.',
+      'Your turn. Look for the exact finish or sequence opportunity before you roll.'),
+      illustration: 'turn', focus: { selector: '#turnPanel' } };
+  }
+  function maybeTutorTutorial(v) {
+    if (!ui.tutorialMode || !ui.tutorial || !v || (tutorDialogue && tutorDialogue.active)) return;
+    var previous = ui.tutorial.last || tutorialSnapshot(v), snap = tutorialSnapshot(v), event = null;
+    var raw = ui.localState || {}, reveal = raw.reveal, prompt = raw.prompt;
+    if (v.gameover && !previous.gameover) event = 'gameover';
+    else if (reveal && Number(reveal.pid) === 0 && previous.reveal !== snap.reveal) event = 'reveal';
+    else if (prompt && Number(prompt.forPid) === 0 && previous.prompt !== snap.prompt) event = 'prompt';
+    else if (v.rolledThisTurn && !previous.rolled) event = 'roll';
+    else if (Number(v.turnIndex) !== Number(previous.turnIndex)) event = 'turn';
+    else if (Number(v.turnIndex) === 0 && v.canEndTurn && !previous.canEnd) event = 'end';
+    else if (v.banner && previous.banner !== snap.banner && raw.banners && raw.banners[0] && (raw.banners[0].pendingPids || []).indexOf(0) >= 0) event = 'banner';
+    ui.tutorial.last = snap;
+    if (!event) return;
+    var line = tutorialLine(event, v);
+    if (line) openTutorDialogue([line]);
+  }
+  function startTutorialWelcome() {
+    if (!ui.tutorialMode || !ui.tutorial) return;
+    var level = ui.tutorLevel || 'beginner';
+    ui.tutorial.last = tutorialSnapshot(currentView());
+    openTutorDialogue([
+      { text: tutorLevelText(level,
+        'Welcome to the tutorial! We will learn the board together, one small step at a time.',
+        'Welcome to the tutorial! We will check the basics and add a few decisions.',
+        'Welcome to the tutorial! We will focus on decision points and tricky cards.'),
+        illustration: 'board', focus: { selector: '#board', tile: 1, zoom: 1.25, center: true } },
+      { text: 'First, roll the die when you are ready. I will point out what to watch as the game moves.',
+        illustration: 'turn', focus: { selector: '#turnPanel' } }
+    ]);
   }
 
   /* ---------------- jazz playlist (optional) ---------------- */
@@ -678,6 +898,11 @@
       if (ui.screen === 'setup') renderMenu();
       if (ui.screen === 'game') renderGame();
       if (ui.screen === 'cards') renderCards();
+      // Online polls and local renders replace the game DOM. Reapply the
+      // current visual-novel focus so the highlight follows the new elements.
+      if (tutorDialogue && tutorDialogue.active && tutorDialogue.current) {
+        applyTutorFocus(tutorDialogue.current.focus || null);
+      }
     } finally { rendering = false; }
   }
 
@@ -718,7 +943,7 @@
       drills.hidden = !tutor || !Coach;
       drills.innerHTML = tutor && Coach ? '<span class="drill-label">GUIDED DRILLS</span>' + Coach.DRILLS.map(function (d) {
         return '<button type="button" class="ghost small" data-drill="' + esc(d.id) + '" title="' + esc(d.instruction) + '">' + esc(d.title) + '</button>';
-      }).join('') : '';
+      }).join('') + '<button type="button" class="ghost small" data-replay-tutor-intro>REPLAY INTRO</button>' : '';
     }
   }
   function stopBots() {
@@ -728,6 +953,9 @@
   }
   function startLocal(resume) {
     stopBots();
+    stopTutorDialogue();
+    ui.tutorialMode = false;
+    ui.tutorial = null;
     ui.drill = null;
     ui.prevState = null;
     clearCardBanners();
@@ -774,7 +1002,15 @@
     go('game');
   }
   function startPractice() {
+    if (ui.practiceMode === 'tutor' && !ui.tutorIntroDone) {
+      startTutorOnboarding();
+      return;
+    }
+    startPracticeGame(false, ui.tutorLevel);
+  }
+  function startPracticeGame(tutorial, level) {
     stopBots();
+    stopTutorDialogue();
     ui.drill = null;
     ui.prevState = null;
     clearCardBanners();
@@ -782,17 +1018,17 @@
     ui.highlightedCite = null;
     var name = $('#practiceName').value.trim() || 'Player 1';
     var tutor = ui.practiceMode === 'tutor';
-    // Tutor games always use the learner as seat 1 and one bot opponent.
-    // Existing multi-bot practice remains unchanged.
-    var nBots = tutor ? 1 : selectedPlayers('#practiceBots');
+    // Ordinary tutor practice has one opponent. The guided tutorial uses two
+    // bots so the learner can watch a full turn cycle.
+    var nBots = tutorial ? 2 : (tutor ? 1 : selectedPlayers('#practiceBots'));
     var totalPlayers = 1 + nBots;
     var names = [name];
-    for (var i = 1; i <= nBots; i++) names.push(tutor ? 'Tutor Bot' : 'Bot ' + (i + 1));
+    for (var i = 1; i <= nBots; i++) names.push(tutorial && i === 2 ? 'Practice Bot' : (tutor ? 'Tutor Bot' : 'Bot ' + (i + 1)));
     var cfg = {
       players: totalPlayers, names: names,
-      manualDice: false, exactFinish: $('#optPracticeExact').checked,
+      manualDice: !!tutorial, exactFinish: $('#optPracticeExact').checked,
       sequenceWin: $('#optPracticeSequence').checked, showMarkers: $('#optPracticeMarkers').checked,
-      practiceBot: true, tutorMode: tutor
+      practiceBot: true, tutorMode: tutor, tutorialMode: !!tutorial
     };
     ui.localState = E.newGame(cfg);
     E.apply(ui.localState, { type: 'START' });
@@ -802,6 +1038,9 @@
     ui.confirmCard = null;
     ui.practiceBot = true;
     ui.tutorMode = tutor;
+    ui.tutorialMode = !!tutorial;
+    ui.tutorLevel = level || ui.tutorLevel || 'beginner';
+    ui.tutorial = tutorial ? { level: ui.tutorLevel, last: null } : null;
     ui.tutorLesson = 0;
     ui.tutorLessonManual = false;
     ui.tutorNote = ''; ui.tutorNoteVersion = -1;
@@ -817,6 +1056,7 @@
     ensureLocalAnalysis();
     saveLocal();
     go('game');
+    if (tutorial) startTutorialWelcome();
   }
   function startDrill(id) {
     if (!Coach || !R) return;
@@ -824,6 +1064,9 @@
     var drill = Coach.createDrill(E, id);
     if (!drill) { toast('DRILL NOT AVAILABLE'); return; }
     stopBots();
+    stopTutorDialogue();
+    ui.tutorialMode = false;
+    ui.tutorial = null;
     clearCardBanners();
     ui.localState = drill.state;
     ui.mode = 'local'; ui.screen = 'game'; ui.practiceMode = 'tutor';
@@ -839,6 +1082,8 @@
     ensureLocalAnalysis();
     saveTutorSession(); saveLocal(); go('game');
     toast('DRILL: ' + drill.definition.title.toUpperCase());
+    var drillLesson = Coach.lessonByKey(drill.definition.lessonKey);
+    openTutorMessage(drill.definition.instruction + (drillLesson ? ' ' + drillLesson.text : ''), { selector: '#turnPanel' }, 'coach');
   }
   function hasBlockingBanner(s) {
     if (!s || !s.banners || !s.banners.length) return false;
@@ -846,13 +1091,24 @@
     return !b.pendingPids || b.pendingPids.indexOf(0) >= 0;
   }
   function manualBotPrompt() {
+    if (tutorDialogue && tutorDialogue.active) return false;
     if (!ui.tutorMode || !ui.practiceBot || ui.mode !== 'local' || ui.screen !== 'game' || !ui.localState) return false;
     var v = ui.localState;
     if (v.phase !== 'turn' || v.gameover || v.lastElimination || ui.confirmCard || ui.logModalOpen || hasBlockingBanner(v)) return false;
     var actorSeat = focusSeat();
     return actorSeat > 0 && !!v.players[actorSeat];
   }
+  function promptBot() {
+    if (!manualBotPrompt()) return false;
+    ui.botBusy = true;
+    botAct();
+    return true;
+  }
+  function botPromptButtonHtml() {
+    return manualBotPrompt() ? '<button type="button" class="primary" data-bot-next>PROMPT TUTOR BOT</button>' : '';
+  }
   function maybeBotTurn() {
+    if (tutorDialogue && tutorDialogue.active) return;
     if (ui.botBusy || !ui.practiceBot || ui.mode !== 'local' || ui.screen !== 'game' || !ui.localState) return;
     var v = ui.localState;
     if (v.phase !== 'turn' || v.gameover || v.lastElimination || hasBlockingBanner(v) || ui.confirmCard || ui.logModalOpen) return;
@@ -865,6 +1121,7 @@
     ui.botTimer = setTimeout(botAct, 900);
   }
   function botAct() {
+    if (tutorDialogue && tutorDialogue.active) { ui.botBusy = false; return; }
     if (!ui.practiceBot || ui.mode !== 'local' || ui.screen !== 'game' || !ui.localState) {
       ui.botBusy = false; return;
     }
@@ -1070,6 +1327,9 @@
 
   /* ---------------- online rooms ---------------- */
   function exitOnlineToMenu(errMsg) {
+    stopTutorDialogue();
+    ui.tutorialMode = false;
+    ui.tutorial = null;
     stopJazz();
     jazzShared = null;
     pollGeneration++;
@@ -1166,6 +1426,9 @@
   }
   async function createRoom() {
     stopBots();
+    stopTutorDialogue();
+    ui.tutorialMode = false;
+    ui.tutorial = null;
     stopJazz();
     ui.practiceBot = false;
     ui.prevState = null;
@@ -1191,6 +1454,9 @@
   }
   async function joinRoom() {
     stopBots();
+    stopTutorDialogue();
+    ui.tutorialMode = false;
+    ui.tutorial = null;
     stopJazz();
     ui.practiceBot = false;
     ui.prevState = null;
@@ -1289,6 +1555,9 @@
     if (ui.mode === 'online') { leaveRoom(); return; }
     if (ui.mode !== 'local' || !ui.localState) return;
     stopBots();
+    stopTutorDialogue();
+    ui.tutorialMode = false;
+    ui.tutorial = null;
     saveLocal();
     pollGeneration++;
     clearCardBanners();
@@ -1371,6 +1640,7 @@
       }
       saveLocal();
       render();
+      if (ui.tutorialMode) maybeTutorTutorial(currentView());
     } else if (ui.mode === 'online') postAction(action);
   }
   function focusSeat() {
@@ -1696,7 +1966,7 @@
     }
     if (ui.mode !== 'local' || !ui.localState) return null;
     return Coach.guidance(ui.localState, 0, { history: readTutorArchive(),
-      lessonKey: ui.tutorLessonManual ? TUTOR_LESSONS[ui.tutorLesson % TUTOR_LESSONS.length] : null,
+      lessonKey: ui.tutorLessonManual ? TUTOR_LESSONS[ui.tutorLesson % TUTOR_LESSONS.length] : (ui.drill ? null : tutorDefaultLessonKey()),
       drill: ui.drill, drillRoll: ui.drill && !ui.drill.used ? ui.drill.roll : null });
   }
   function tutorHint(v) {
@@ -1716,6 +1986,7 @@
       '<p class="tutor-copy">' + esc(note) + '</p>' + move +
       '<div class="tutor-lesson"><b>LESSON ' + lesson.number + ' / ' + Coach.LESSONS.length + ' · ' + esc(lesson.title) + '</b><p>' + esc(lesson.text) + '</p>' + drill + '</div>' +
       '<div class="row tutor-actions">' +
+      '<button type="button" class="ghost small tutor-talk" data-tutor-talk>BLEEPED DIALOGUE</button>' +
       '<button type="button" class="ghost small" data-tutor-hint>HINT</button>' +
       '<button type="button" class="ghost small" data-tutor-explain>EXPLAIN</button>' +
       '<button type="button" class="ghost small" data-tutor-lesson>NEXT LESSON</button>' +
@@ -1995,7 +2266,7 @@
     return '<div class="kicker"><span>' + kickerLeft + '</span>' + (kickerRight ? '<span>' + kickerRight + '</span>' : '') + '</div>' +
       '<h2>' + esc(b.title || 'NOTICE') + '</h2>' +
       bodyHtml +
-      '<div class="actions">' + btnHtml + '<button type="button" class="ghost" data-openlog>LOG</button></div>';
+      '<div class="actions">' + (v.canAckBanner ? btnHtml : botPromptButtonHtml() + btnHtml) + '<button type="button" class="ghost" data-openlog>LOG</button></div>';
   }
   function renderRevealHtml(v) {
     var r = v.reveal, owner = v.players[r.pid] ? v.players[r.pid].name : 'the player';
@@ -2037,7 +2308,8 @@
       html: body +
         (hasJazz ? '<div style="margin-top:10px"><button type="button" class="ghost" data-jazz>PLAY JAZZ (GC25)</button></div>' : '') +
         '<div class="actions">' +
-        (v.canAck ? '<button type="button" class="primary" data-ack>CONTINUE</button>' : '<button type="button" class="ghost" disabled>WAITING FOR ' + esc(owner) + '</button>') +
+        (v.canAck ? '<button type="button" class="primary" data-ack>CONTINUE</button>' : botPromptButtonHtml() +
+          '<button type="button" class="ghost" disabled>WAITING FOR ' + esc(owner) + '</button>') +
         '<button type="button" class="ghost" data-openlog>LOG</button></div>'
     };
   }
@@ -2362,9 +2634,10 @@
         return '<button type="button" class="opt" data-opt="' + i + '"' + (o.disabled ? ' disabled' : '') + '>' +
           (o.img ? '<img src="' + o.img + '" alt="">' : '') + '<span class="ol">' + esc(o.label) + '</span></button>';
       }).join('') + '</div>' +
-      '<div class="actions"><button type="button" class="ghost" data-openlog>LOG</button></div>';
+      '<div class="actions">' + botPromptButtonHtml() + '<button type="button" class="ghost" data-openlog>LOG</button></div>';
     } else if (v.waiting) {
-      h = '<div class="kicker">WAITING</div><h2>' + esc(v.waiting.name) + '</h2><p>' + esc(v.waiting.title || 'is looking at a card. Hands stay private until they are done.') + '</p>';
+      h = '<div class="kicker">WAITING</div><h2>' + esc(v.waiting.name) + '</h2><p>' + esc(v.waiting.title || 'is looking at a card. Hands stay private until they are done.') + '</p>' +
+        '<div class="actions">' + botPromptButtonHtml() + '</div>';
       cls = 'modal banner'; passive = true;
     }
     if (!h) {
@@ -2443,6 +2716,7 @@
     });
     $('#startPractice').addEventListener('click', function () { startPractice(); });
     if ($('#tutorDrills')) $('#tutorDrills').addEventListener('click', function (e) {
+      if (e.target.closest('[data-replay-tutor-intro]')) { startTutorOnboarding(); return; }
       var b = e.target.closest('[data-drill]'); if (b) startDrill(b.dataset.drill);
     });
     $('#leaveMatch').addEventListener('click', leaveMatch);
@@ -2478,9 +2752,7 @@
         return;
       }
       if (b.dataset.botNext !== undefined) {
-        if (!manualBotPrompt()) return;
-        ui.botBusy = true;
-        botAct();
+        promptBot();
       }
       else if (b.dataset.roll !== undefined) act({ type: 'ROLL' });
       else if (b.dataset.manual) act({ type: 'ROLL', value: Number(b.dataset.manual) });
@@ -2498,6 +2770,11 @@
       if (b.dataset.onlineTutor !== undefined) { setOnlineTutor(true); return; }
       if (b.dataset.onlineTutorOff !== undefined) { setOnlineTutor(false); return; }
       if (b.dataset.tutorDrill !== undefined) { startDrill(b.dataset.tutorDrill); return; }
+      if (b.dataset.tutorTalk !== undefined) {
+        var talked = coachGuidance(v);
+        openTutorMessage(talked && talked.note ? talked.note : tutorHint(v), { selector: '#turnPanel' }, 'coach');
+        return;
+      }
       if (b.dataset.tutorUseMove !== undefined) {
         var suggested = coachGuidance(v);
         if (!suggested || !suggested.move || !suggested.move.action) return;
@@ -2508,9 +2785,13 @@
         return;
       }
       if (b.dataset.tutorHint !== undefined) {
-        if (onlineMode) ui.onlineTutorNote = tutorHint(v); else ui.tutorNote = tutorHint(v);
+        var hintText = tutorHint(v);
+        if (onlineMode) ui.onlineTutorNote = hintText; else ui.tutorNote = hintText;
+        openTutorMessage(hintText, { selector: '#turnPanel' }, 'coach');
       } else if (b.dataset.tutorExplain !== undefined) {
-        if (onlineMode) ui.onlineTutorNote = tutorExplanation(v); else ui.tutorNote = tutorExplanation(v);
+        var explanationText = tutorExplanation(v);
+        if (onlineMode) ui.onlineTutorNote = explanationText; else ui.tutorNote = explanationText;
+        openTutorMessage(explanationText, { selector: '#turnPanel' }, 'coach');
       } else if (b.dataset.tutorLesson !== undefined) {
         var current = coachGuidance(v), key = current && current.lesson ? current.lesson.key : TUTOR_LESSONS[0];
         var index = TUTOR_LESSONS.indexOf(key); if (index < 0) index = 0;
@@ -2521,6 +2802,10 @@
           ui.tutorLesson = (index + 1) % TUTOR_LESSONS.length;
           ui.tutorLessonManual = true; ui.tutorNote = '';
         }
+      }
+      if (b.dataset.tutorLesson !== undefined && Coach) {
+        var nextLesson = Coach.LESSONS[(index + 1) % Coach.LESSONS.length];
+        if (nextLesson) openTutorMessage(nextLesson.text, { selector: '#turnPanel' }, 'coach');
       }
       if (onlineMode) ui.onlineTutorNoteVersion = v.version; else ui.tutorNoteVersion = v.version;
       renderTutor(v);
@@ -2604,6 +2889,7 @@
       if (isPrivacy && b.dataset.privacy === undefined) { ui.privacySeat = focusSeat(); render(); return; }
       var v = currentView();
       if (b.dataset.privacy !== undefined) { ui.privacySeat = focusSeat(); render(); }
+      else if (b.dataset.botNext !== undefined) { promptBot(); }
       else if (b.dataset.tutorReview !== undefined) {
         if (ui.mode === 'online') ui.onlineTutorReviewOpen = !ui.onlineTutorReviewOpen;
         else ui.tutorReviewOpen = !ui.tutorReviewOpen;
@@ -2622,6 +2908,8 @@
           ui.tutorNote = tutorSay(TUTOR_LESSONS[ui.tutorLesson]);
           ui.tutorNoteVersion = v.version;
         }
+        var reviewedLesson = Coach && Coach.LESSONS[ui.mode === 'online' ? ui.onlineTutorLesson : ui.tutorLesson];
+        if (reviewedLesson) openTutorMessage(reviewedLesson.text, { selector: '#turnPanel' }, 'coach');
         renderTutor(v);
         toast('LESSON ' + ((ui.mode === 'online' ? ui.onlineTutorLesson : ui.tutorLesson) + 1) + ' SELECTED' + (ui.mode === 'online' ? '' : ' FOR THE NEXT PRACTICE GAME'));
       }
@@ -2695,6 +2983,7 @@
     // keyboard: 1-6 manual dice, enter to continue
     document.addEventListener('keydown', function (e) {
       if (e.target && /input|textarea|select/i.test(e.target.tagName)) return;
+      if (tutorDialogue && tutorDialogue.active) return;
       if (ui.logModalOpen && e.key === 'Escape') {
         e.preventDefault(); ui.logModalOpen = false; var vEsc = currentView(); renderOverlay(vEsc); renderCardBanner(vEsc);
         if (ui.practiceBot && ui.mode === 'local' && ui.localState && ui.localState.phase === 'turn' && !ui.localState.gameover) maybeBotTurn();
@@ -2705,6 +2994,7 @@
       }
       var v = currentView();
       if (!ui.logModalOpen && v && (e.key === 'Enter' || e.key === ' ')) {
+        if (manualBotPrompt()) { e.preventDefault(); promptBot(); return; }
         if (v.banner && v.canAckBanner) { e.preventDefault(); act({ type: 'ACK_BANNER' }); return; }
         if (v.reveal && v.canAck) { e.preventDefault(); act({ type: 'ACK' }); return; }
       }

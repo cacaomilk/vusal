@@ -38,6 +38,15 @@ These are the editable `TUTOR_DIALOGUE` values. The tutor uses them for setup he
 - **leftLocal** (`app.js:57`) — "You left the match. Your local game is saved and can be resumed from the menu."
 - **leaveError** (`app.js:58`) — "Could not leave the match. Check your connection and try again."
 
+### Visual-novel Tutor Bot dialogue (`tutor_dialogue.js`, `app.js`)
+
+- Opening sequence: "Hey, I'm Tutor Bot! Say, uh... how experienced are you?", "Ahem. Not like that.", and "How much have you played VUSAL?".
+- Experience choices: **Not at all**, **Hardly**, **A bit**, **Quite a bit**, and **A lot**. The choice selects beginner, intermediate, or advanced coaching and the corresponding default lesson.
+- Tutorial offer, asked after every experience choice: "Great! Just to check, do you want a tutorial?" Choices are **Yes, tutorial** and **No, just coach me**.
+- Dialogue controls: **SOUND ON / SOUND OFF**, **SHOW FULL TEXT**, **CONTINUE**, **FINISH**, **CLICK TO CONTINUE**, **CLICK TO FINISH THE LINE**, and **CHOOSE AN OPTION**. Text is typed with synthesized bleeps and advance/choice clicks have a synthesized click sound.
+- **BLEEPED DIALOGUE**, **HINT**, **EXPLAIN**, **NEXT LESSON**, drill introductions, and review lesson selection use the same clicked-through presentation in local tutor games, guided tutorials, drills, and opted-in online Tutor panels.
+- Tutorial illustrations include the board, cards, snakes, ladders, Point Nemo, turns, hands, and the winning flag. Focus uses a centered/zoomed spotlight and dims the surrounding game; other players’ private card contents and private prompt choices are not narrated.
+
 ### Local tutor review copy (`app.js`, `tutor_review.js`)
 
 These labels and templates belong to the optional game-over review, not to pass-and-play or online rooms:
