@@ -9,6 +9,7 @@ var path = require('path');
 var crypto = require('crypto');
 var engine = require('./engine.js');
 var TutorCoach = require('./tutor_coach.js');
+var MatchAnalysis = require('./move_analysis.js');
 var JAZZ_TRACKS = require('./jazz_data.js');
 
 var ROOT = __dirname;
@@ -85,10 +86,16 @@ function publicRoom(room, seat) {
   v.takenSeats = Object.keys(room.tokens).map(Number);
   v.seatActive = room.seatActive || {};
   v.serverNow = Date.now();
-  // Coaching is a separate, whitelisted payload. The browser never receives
-  // the raw room state or another seat's tutor session.
+  v.tutorAllPlayers = !!room.tutorAllPlayers;
+  // Coaching and match analysis are separate, whitelisted payloads. The
+  // browser never receives the raw room state or another seat's tutor session.
+  // Analysis moves are filtered to the requesting seat; rankings use only
+  // observable decisions and contain no hand, deck, or private-prompt data.
+  var tutorPayload = TutorCoach.roomPayload(room.tutor && room.tutor[seat]);
+  if (tutorPayload.enabled) tutorPayload.allPlayers = !!room.tutorAllPlayers;
   return { state: v, version: room.version, jazz: roomJazz(room),
-    tutor: TutorCoach.roomPayload(room.tutor && room.tutor[seat]) };
+    analysis: analysisPayload(room, seat),
+    tutor: tutorPayload };
 }
 
 var saveTimer = null;
@@ -101,7 +108,9 @@ function persist() {
         var r = rooms[k];
         var s = JSON.parse(JSON.stringify(r.state));
         delete s.history;
-        out[k] = { state: s, tokens: r.tokens, version: r.version, names: r.names, cfg: r.cfg, jazz: roomJazz(r), tutor: TutorCoach.normalizeTutor(r.tutor) };
+        out[k] = { state: s, tokens: r.tokens, version: r.version, names: r.names, cfg: r.cfg, jazz: roomJazz(r),
+          tutor: TutorCoach.normalizeTutor(r.tutor), tutorOptOut: r.tutorOptOut || {}, tutorAllPlayers: !!r.tutorAllPlayers,
+          analysis: normalizedAnalysis(r.analysis), seatActive: r.seatActive || {} };
       });
       fs.writeFileSync(STORE, JSON.stringify(out));
     } catch (e) { console.error('persist:', e.message); }
@@ -123,8 +132,12 @@ function load() {
           cfg: r.cfg || {},
           jazz: normalizeJazz(r.jazz),
           tutor: TutorCoach.normalizeTutor(r.tutor),
+          tutorOptOut: r.tutorOptOut || {},
+          tutorAllPlayers: !!r.tutorAllPlayers,
+          analysis: normalizedAnalysis(r.analysis),
           seatActive: r.seatActive || {}
         };
+        ensureTutorSessions(rooms[k]);
       }
     });
     console.log('restored ' + Object.keys(rooms).length + ' room(s)');
@@ -155,6 +168,44 @@ function freshStartedState(room) {
   });
   engine.apply(fresh, { type: 'START' });
   return fresh;
+}
+
+function ensureAnalysis(room) {
+  if (!room.analysis || (room.state.phase === 'lobby' && room.analysis.configKey &&
+      room.analysis.configKey !== MatchAnalysis.configKey(room.state))) {
+    room.analysis = MatchAnalysis.createSession(room.state);
+  }
+  return room.analysis;
+}
+function analysisPayload(room, seat) {
+  try { return MatchAnalysis.roomPayload(ensureAnalysis(room), room.state, seat); }
+  catch (e) {
+    // Analysis is optional review metadata; never let a malformed legacy
+    // session prevent the underlying game state from being served.
+    console.error('match analysis payload:', e.message);
+    return { enabled: false };
+  }
+}
+function normalizedAnalysis(session) {
+  try { return MatchAnalysis.normalizeSession(session); }
+  catch (e) { return null; }
+}
+function ensureTutorSession(room, seat) {
+  seat = Number(seat);
+  room.tutor = room.tutor || {};
+  if (!room.tutor[seat] || !room.tutor[seat].enabled) {
+    room.tutor[seat] = TutorCoach.createSession(room.state, seat, { online: true });
+    if (room.state.gameover) room.tutor[seat].summary = TutorCoach.summarize(room.state, room.tutor[seat]);
+  }
+  return room.tutor[seat];
+}
+function ensureTutorSessions(room) {
+  // Room-wide observation is a creation-time default. Individual seats can
+  // still opt out through the existing endpoint; joining or resetting a room
+  // re-enables the default for seats that have not explicitly opted out.
+  if (!room.tutorAllPlayers) return;
+  room.tutorOptOut = room.tutorOptOut || {};
+  room.state.players.forEach(function (p, i) { if (room.tokens[i] && !room.tutorOptOut[i]) ensureTutorSession(room, i); });
 }
 
 function serveStatic(req, res, pathname) {
@@ -196,8 +247,12 @@ async function handleApi(req, res, url) {
     };
     var state = engine.newGame(cfg);
     var t = token();
-    var room = { code: c, state: state, tokens: { 0: t }, version: 1, names: { 0: data.name || 'Player 1' }, cfg: cfg, jazz: blankJazz(), tutor: {}, seatActive: { '0': Date.now() } };
+    var tutorAllPlayers = !!data.tutorAllPlayers;
+    var room = { code: c, state: state, tokens: { 0: t }, version: 1, names: { 0: data.name || 'Player 1' }, cfg: cfg,
+      jazz: blankJazz(), tutor: {}, tutorOptOut: {}, tutorAllPlayers: tutorAllPlayers,
+      analysis: MatchAnalysis.createSession(state), seatActive: { '0': Date.now() } };
     engine.apply(state, { type: 'SET_NAME', pid: 0, name: data.name || 'Player 1' });
+    if (tutorAllPlayers) ensureTutorSession(room, 0);
     rooms[c] = room;
     persist();
     return json(res, 200, Object.assign({ code: c, seat: 0, token: t }, publicRoom(room, 0)));
@@ -217,7 +272,10 @@ async function handleApi(req, res, url) {
     room.names[free] = data.name || ('Player ' + (free + 1));
     room.seatActive = room.seatActive || {};
     room.seatActive[String(free)] = Date.now();
+    room.tutorOptOut = room.tutorOptOut || {};
+    delete room.tutorOptOut[free];
     engine.apply(room.state, { type: 'SET_NAME', pid: free, name: data.name || ('Player ' + (free + 1)) });
+    if (room.tutorAllPlayers) ensureTutorSession(room, free);
     changed(room);
     return json(res, 200, Object.assign({ code: c2, seat: free, token: t2 }, publicRoom(room, free)));
   }
@@ -231,14 +289,15 @@ async function handleApi(req, res, url) {
   if (parts[3] === 'tutor' && req.method === 'POST') {
     if (typeof data.enabled !== 'boolean') return json(res, 400, { error: 'Tutor opt-in must be true or false.' });
     room.tutor = room.tutor || {};
+    room.tutorOptOut = room.tutorOptOut || {};
     if (data.enabled) {
-      if (!room.tutor[seat] || !room.tutor[seat].enabled) {
-        room.tutor[seat] = TutorCoach.createSession(room.state, seat, { online: true });
-        if (room.state.gameover) room.tutor[seat].summary = TutorCoach.summarize(room.state, room.tutor[seat]);
-      }
+      delete room.tutorOptOut[seat];
+      ensureTutorSession(room, seat);
     } else {
       // Opting out removes the seat's review events and summary as well as
-      // disabling future observation.
+      // disabling future observation. The room-wide default remains a default,
+      // not a way to override this seat's explicit opt-out.
+      room.tutorOptOut[seat] = true;
       delete room.tutor[seat];
     }
     changed(room);
@@ -269,6 +328,7 @@ async function handleApi(req, res, url) {
     if (!room.tokens[kickSeat]) return { status: 409, error: 'That seat is empty.' };
     delete room.tokens[kickSeat];
     if (room.tutor) delete room.tutor[kickSeat];
+    if (room.tutorOptOut) delete room.tutorOptOut[kickSeat];
     delete room.names[kickSeat];
     if (room.seatActive) delete room.seatActive[String(kickSeat)];
     engine.apply(room.state, { type: 'SET_NAME', pid: kickSeat, name: '' });
@@ -278,6 +338,11 @@ async function handleApi(req, res, url) {
   if (parts[3] === 'action' && req.method === 'POST') {
     if (Number(data.seat) !== seat) return json(res, 401, { error: 'Seat mismatch.' });
     var a = Object.assign({}, data.action || {});
+    var analysisBefore = null;
+    try {
+      ensureAnalysis(room);
+      analysisBefore = MatchAnalysis.capture(room.state, seat);
+    } catch (e) { console.error('match analysis capture:', e.message); }
     var tutorBefore = {};
     if (room.tutor) Object.keys(room.tutor).forEach(function (k) {
       if (room.tutor[k] && room.tutor[k].enabled) tutorBefore[k] = TutorCoach.capture(room.state, Number(k));
@@ -309,10 +374,16 @@ async function handleApi(req, res, url) {
         room.state = freshStartedState(room);
         tutorReset = true;
       }
-      if (tutorReset && room.tutor) {
+      if (tutorReset) {
+        room.tutor = room.tutor || {};
+        room.tutorOptOut = room.tutorOptOut || {};
         Object.keys(room.tutor).forEach(function (k) {
-          if (room.tutor[k] && room.tutor[k].enabled) room.tutor[k] = TutorCoach.createSession(room.state, Number(k), { online: true });
+          if (room.tutor[k] && room.tutor[k].enabled && !room.tutorOptOut[k]) {
+            room.tutor[k] = TutorCoach.createSession(room.state, Number(k), { online: true });
+          }
         });
+        ensureTutorSessions(room);
+        room.analysis = MatchAnalysis.createSession(room.state);
       }
       // A repeated START during an active turn is ignored, never replayed.
     } else if (a.type === 'KICK') {
@@ -328,16 +399,25 @@ async function handleApi(req, res, url) {
       for (var pid = n; pid < room.state.players.length; pid++) {
         delete room.tokens[pid];
         if (room.tutor) delete room.tutor[pid];
+        if (room.tutorOptOut) delete room.tutorOptOut[pid];
         delete room.names[pid];
         if (room.seatActive) delete room.seatActive[String(pid)];
       }
       engine.apply(room.state, { type: 'SET_CONFIG', cfg: nextCfg });
+      room.analysis = MatchAnalysis.createSession(room.state);
+      ensureTutorSessions(room);
     } else if ((String(a.type || '').indexOf('DM_') === 0 || a.type === 'UNDO') && seat !== 0) {
       return json(res, 403, { error: 'Only the host can do that.' });
     } else {
       a.seat = seat;
       var beforeVer = room.state.version;
       engine.apply(room.state, a);
+      if (room.state.version !== beforeVer) {
+        // The analysis recorder receives the transient full engine snapshots
+        // at the server boundary. Only its sanitized event is retained.
+        try { MatchAnalysis.recordAction(room.analysis, analysisBefore, room.state, a); }
+        catch (e) { console.error('match analysis:', e.message); }
+      }
       if (room.state.version !== beforeVer && room.tutor) {
         var tutorAfter = null;
         Object.keys(tutorBefore).forEach(function (k) {
@@ -357,6 +437,7 @@ async function handleApi(req, res, url) {
   if (parts[3] === 'leave' && req.method === 'POST') {
     var wasLobby = room.state.phase === 'lobby';
     if (room.tutor) delete room.tutor[seat];
+    if (room.tutorOptOut) delete room.tutorOptOut[seat];
     delete room.tokens[seat];
     if (room.seatActive) delete room.seatActive[String(seat)];
     if (wasLobby) {

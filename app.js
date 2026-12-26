@@ -4,6 +4,8 @@
   var E = window.VusalEngine, C = E.CARDS;
   var R = window.VusalTutorReview || null;
   var Coach = window.VusalTutorCoach || null;
+  var MoveRecognition = window.VusalMoveRecognition || null;
+  var MoveAnalysis = window.VusalMoveAnalysis || null;
   function $(s) { return document.querySelector(s); }
   function $$(s) { return Array.prototype.slice.call(document.querySelectorAll(s)); }
   function esc(s) {
@@ -20,13 +22,13 @@
     prevState: null, practiceBot: false, botBusy: false, botTimer: null,
     winScenario: null, winScenarioAttempted: false,
     tutorMode: false, practiceMode: 'bots', tutorNote: '', tutorNoteVersion: -1, tutorLesson: 0, tutorLessonManual: false,
-    tutorSession: null, tutorReview: null, tutorReviewOpen: false, drill: null,
+    tutorSession: null, tutorReview: null, tutorReviewOpen: false, drill: null, localAnalysis: null,
     onlineTutorNote: '', onlineTutorNoteVersion: -1, onlineTutorReviewOpen: false, onlineTutorLesson: 0, onlineTutorLessonManual: false,
     pawnPositions: {}, overlaySignature: '', cardBannerSignature: '',
     cardBannerQueue: [], logModalOpen: false, logFilter: 'All', logQuery: '',
     logReverse: true, highlightedCite: null, lastSeenLogN: 0
   };
-  var online = { code: '', seat: 0, token: '', version: 0, state: null, jazz: null, tutor: { enabled: false } };
+  var online = { code: '', seat: 0, token: '', version: 0, state: null, jazz: null, analysis: null, tutor: { enabled: false } };
   var pollGeneration = 0;
   var rendering = false;
 
@@ -734,6 +736,7 @@
     ui.tutorSession = null;
     ui.tutorReview = null;
     ui.tutorReviewOpen = false;
+    ui.localAnalysis = null; ui.analysisPreviewKey = ''; ui.analysisPreview = null;
     ui.tutorNote = ''; ui.tutorNoteVersion = -1;
     if (resume) {
       try {
@@ -766,6 +769,7 @@
     ui.privacySeat = ui.noPrivacy ? focusSeat() : null;
     ui.confirmCard = null;
     if (ui.practiceBot && ui.tutorMode) ensureTutorSession();
+    ensureLocalAnalysis();
     saveLocal();
     go('game');
   }
@@ -804,11 +808,13 @@
     ui.tutorSession = null;
     ui.tutorReview = null;
     ui.tutorReviewOpen = false;
+    ui.localAnalysis = null; ui.analysisPreviewKey = ''; ui.analysisPreview = null;
     if (tutor && R) {
       ui.localState.tutorReviewGameId = R.makeId();
       ui.tutorSession = R.createSession(ui.localState, ui.localState.tutorReviewGameId);
       saveTutorSession();
     }
+    ensureLocalAnalysis();
     saveLocal();
     go('game');
   }
@@ -826,9 +832,11 @@
     ui.drill = { id: drill.definition.id, roll: drill.definition.roll, used: false };
     ui.tutorLesson = Math.max(0, TUTOR_LESSONS.indexOf(drill.definition.lessonKey));
     ui.tutorLessonManual = false; ui.tutorNote = ''; ui.tutorNoteVersion = -1;
-    ui.tutorReview = null; ui.tutorReviewOpen = false;
+    ui.tutorReview = null; ui.tutorReviewOpen = false; ui.localAnalysis = null;
+    ui.analysisPreviewKey = ''; ui.analysisPreview = null;
     ui.localState.tutorReviewGameId = R.makeId();
     ui.tutorSession = R.createSession(ui.localState, ui.localState.tutorReviewGameId);
+    ensureLocalAnalysis();
     saveTutorSession(); saveLocal(); go('game');
     toast('DRILL: ' + drill.definition.title.toUpperCase());
   }
@@ -837,12 +845,22 @@
     var b = s.banners[0];
     return !b.pendingPids || b.pendingPids.indexOf(0) >= 0;
   }
+  function manualBotPrompt() {
+    if (!ui.tutorMode || !ui.practiceBot || ui.mode !== 'local' || ui.screen !== 'game' || !ui.localState) return false;
+    var v = ui.localState;
+    if (v.phase !== 'turn' || v.gameover || v.lastElimination || ui.confirmCard || ui.logModalOpen || hasBlockingBanner(v)) return false;
+    var actorSeat = focusSeat();
+    return actorSeat > 0 && !!v.players[actorSeat];
+  }
   function maybeBotTurn() {
     if (ui.botBusy || !ui.practiceBot || ui.mode !== 'local' || ui.screen !== 'game' || !ui.localState) return;
     var v = ui.localState;
     if (v.phase !== 'turn' || v.gameover || v.lastElimination || hasBlockingBanner(v) || ui.confirmCard || ui.logModalOpen) return;
     var actorSeat = focusSeat();
     if (actorSeat <= 0 || !v.players[actorSeat]) return;
+    // In tutor and drill modes the learner controls each bot action. This
+    // keeps the coaching text visible instead of racing through a turn.
+    if (ui.tutorMode) { ui.botBusy = false; return; }
     ui.botBusy = true;
     ui.botTimer = setTimeout(botAct, 900);
   }
@@ -877,6 +895,11 @@
       ui.botBusy = false;
       return;
     }
+    if (ui.tutorMode) {
+      ui.botBusy = false;
+      render();
+      return;
+    }
     ui.botTimer = setTimeout(function () {
       ui.botBusy = false;
       maybeBotTurn();
@@ -904,6 +927,31 @@
   }
   function writeTutorJSON(key, value) {
     try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
+  }
+  function saveLocalAnalysis() {
+    if (!MoveAnalysis || !ui.localAnalysis) return;
+    try { writeTutorJSON(MoveAnalysis.SESSION_KEY, MoveAnalysis.normalizeSession(ui.localAnalysis)); }
+    catch (e) { /* malformed analysis must not block the local game */ }
+  }
+  function ensureLocalAnalysis() {
+    if (!MoveAnalysis || !ui.localState) return null;
+    try {
+      var id = ui.localState.analysisGameId;
+      if (!id) {
+        id = MoveAnalysis.makeId();
+        ui.localState.analysisGameId = id;
+      }
+      if (!ui.localAnalysis || ui.localAnalysis.gameId !== id) {
+        var stored = readTutorJSON(MoveAnalysis.SESSION_KEY, null);
+        ui.localAnalysis = stored && stored.gameId === id ? MoveAnalysis.normalizeSession(stored) : null;
+        if (!ui.localAnalysis) ui.localAnalysis = MoveAnalysis.createSession(ui.localState, { gameId: id });
+        saveLocalAnalysis();
+      }
+      return ui.localAnalysis;
+    } catch (e) {
+      ui.localAnalysis = null;
+      return null;
+    }
   }
   function readTutorArchive() {
     var value = readTutorJSON(R ? R.ARCHIVE_KEY : '', []);
@@ -986,6 +1034,16 @@
     if (ui.tutorReview && ui.tutorReview.gameId === session.gameId && session.archived) return;
     var summary = R.summarize(ui.localState, session);
     if (!summary) return;
+    if (MoveRecognition) {
+      var recognition = MoveRecognition.summarize(ui.localState, session, 0);
+      if (recognition) summary.recognition = recognition;
+    }
+    if (MoveAnalysis) {
+      try {
+        var analysisSummary = MoveAnalysis.summarize(ui.localState, ensureLocalAnalysis());
+        if (analysisSummary) summary.analysis = MoveAnalysis.publicSummary(analysisSummary, { allMoves: true });
+      } catch (e) { /* keep the existing tutor review if analysis is unavailable */ }
+    }
     var existingArchive = readTutorArchive();
     var existingSummary = existingArchive.filter(function (s) { return s.gameId === summary.gameId; })[0];
     if (existingSummary && existingSummary.completedAt) summary.completedAt = existingSummary.completedAt;
@@ -1015,7 +1073,7 @@
     stopJazz();
     jazzShared = null;
     pollGeneration++;
-    online = { code: '', seat: 0, token: '', version: 0, state: null, jazz: null, tutor: { enabled: false } };
+    online = { code: '', seat: 0, token: '', version: 0, state: null, jazz: null, analysis: null, tutor: { enabled: false } };
     ui.mode = 'menu';
     ui.screen = 'setup';
     ui.prevState = null;
@@ -1059,7 +1117,15 @@
     }).join('');
     $('#startOnline').hidden = online.seat !== 0 || !seatsFull;
     var tutorOpt = $('#onlineTutorOptIn');
-    if (tutorOpt) tutorOpt.checked = !!(online.tutor && online.tutor.enabled);
+    var allPlayersTutor = !!(v.tutorAllPlayers || (online.tutor && online.tutor.allPlayers));
+    if (tutorOpt) {
+      tutorOpt.checked = !!(online.tutor && online.tutor.enabled);
+      tutorOpt.title = allPlayersTutor ? 'Room-wide tutor default; you can still opt out for this seat.' : 'Opt in for this seat.';
+    }
+    var tutorPrivacy = $('#roomCard .online-tutor-privacy');
+    if (tutorPrivacy) tutorPrivacy.textContent = allPlayersTutor
+      ? 'Room-wide tutor default is on. Opting out removes this seat’s observation and saved review. Private hands, decks, and other players’ private choices stay hidden.'
+      : 'Opt in for your seat to watch the match with tailored coaching. Private hands, decks, and other players’ private choices stay hidden.';
   }
   function isHosted() { return /^https?:$/.test(location.protocol); }
   function gameUrl() { return location.href.split('#')[0].split('?')[0]; }
@@ -1111,10 +1177,12 @@
     ui.onlinePlayers = selectedPlayers('#onlinePlayers');
     try {
       var d = await api('/api/rooms', {
-        name: name, players: ui.onlinePlayers, manualDice: $('#onlineManual').checked
+        name: name, players: ui.onlinePlayers, manualDice: $('#onlineManual').checked,
+        tutorAllPlayers: !!($('#onlineTutorAll') && $('#onlineTutorAll').checked)
       });
       if (d.error) { $('#onlineError').textContent = d.error; return; }
-      online = { code: d.code, seat: d.seat, token: d.token, version: d.version, state: d.state, jazz: d.jazz || null, tutor: d.tutor || { enabled: false } };
+      online = { code: d.code, seat: d.seat, token: d.token, version: d.version, state: d.state, jazz: d.jazz || null,
+        analysis: d.analysis || null, tutor: d.tutor || { enabled: false } };
       ui.mode = 'online';
       setRoomQuery(d.code);
       renderRoomCard(); applyOnlineJazz(d.jazz); startPoll();
@@ -1136,7 +1204,8 @@
     try {
       var d = await api('/api/rooms/' + code + '/join', { name: name });
       if (d.error) { $('#onlineError').textContent = d.error; return; }
-      online = { code: d.code, seat: d.seat, token: d.token, version: d.version, state: d.state, jazz: d.jazz || null, tutor: d.tutor || { enabled: false } };
+      online = { code: d.code, seat: d.seat, token: d.token, version: d.version, state: d.state, jazz: d.jazz || null,
+        analysis: d.analysis || null, tutor: d.tutor || { enabled: false } };
       ui.mode = 'online';
       setRoomQuery(d.code);
       renderRoomCard(); applyOnlineJazz(d.jazz); startPoll();
@@ -1153,6 +1222,7 @@
       if (d.error) { toast(d.error); render(); return; }
       online.version = d.version; online.state = d.state;
       online.jazz = d.jazz || online.jazz;
+      online.analysis = d.analysis || null;
       online.tutor = d.tutor || { enabled: false };
       if (!enabled) {
         forgetOnlineTutorReview(previousTutor);
@@ -1185,6 +1255,7 @@
           if (!online.state || (d.version >= requestVersion && d.version >= online.version)) {
             online.version = d.version; online.state = d.state;
             online.jazz = d.jazz || online.jazz;
+            online.analysis = d.analysis || null;
             if (d.tutor) online.tutor = d.tutor;
             rememberOnlineTutorReview(online.tutor);
             applyOnlineJazz(online.jazz);
@@ -1206,6 +1277,7 @@
       if (!online.state || d.version >= online.version) {
         online.version = d.version; online.state = d.state;
         online.jazz = d.jazz || online.jazz;
+        online.analysis = d.analysis || null;
         if (d.tutor) online.tutor = d.tutor;
         rememberOnlineTutorReview(online.tutor);
         applyOnlineJazz(online.jazz);
@@ -1271,16 +1343,28 @@
       if (ui.practiceBot && !fromBot && action && action.seat == null && action.type && action.type.indexOf('DM_') !== 0 && action.type !== 'UNDO') {
         action = Object.assign({ seat: 0 }, action);
       }
-      var reviewBefore = null;
+      var reviewBefore = null, recognitionBefore = null, analysisBefore = null;
+      if (MoveAnalysis) {
+        ensureLocalAnalysis();
+        var analysisSeat = action && action.seat != null ? Number(action.seat) : focusSeat();
+        analysisBefore = MoveAnalysis.capture(ui.localState, analysisSeat);
+      }
       if (tutorActive()) {
         ensureTutorSession();
         reviewBefore = R.capture(ui.localState);
+        if (MoveRecognition) recognitionBefore = MoveRecognition.capture(ui.localState);
       }
       E.apply(ui.localState, action);
+      if (analysisBefore && ui.localAnalysis) {
+        try { MoveAnalysis.recordAction(ui.localAnalysis, analysisBefore, ui.localState, action || {}); }
+        catch (e) { /* analysis must never block the engine action */ }
+        saveLocalAnalysis();
+      }
       if (ui.drill && action && action.type === 'ROLL') ui.drill.used = true;
       if (reviewBefore) {
         var reviewAfter = R.capture(ui.localState);
-        R.recordAction(ui.tutorSession, reviewBefore, reviewAfter, action || {});
+        var recognition = recognitionBefore ? MoveRecognition.classifyAction(recognitionBefore, action || {}, ui.localState) : null;
+        R.recordAction(ui.tutorSession, reviewBefore, reviewAfter, action || {}, recognition);
         if (action && action.type === 'UNDO') removeArchivedTutorGame();
         archiveTutorGame();
         saveTutorSession();
@@ -1503,7 +1587,8 @@
     var latestN = v.log && v.log.length ? v.log[v.log.length - 1].n : 0;
     var hasNew = latestN > ui.lastSeenLogN;
     var h = '<div class="mb-info"><b>' + esc(turnName) + '</b><span>TILE ' + (tile < 0 ? '−' + Math.abs(tile) : tile) + ' · R' + v.round + '</span></div>';
-    if (blocked) h += '<button class="mb-btn" disabled>CARD</button>';
+    if (manualBotPrompt()) h += '<button class="mb-btn primary" data-bot-next>PROMPT BOT</button>';
+    else if (blocked) h += '<button class="mb-btn" disabled>CARD</button>';
     else if (!isActor) h += '<button class="mb-btn" disabled>WAIT</button>';
     else if (!v.rolledThisTurn) h += '<button class="mb-btn primary" data-roll>ROLL</button>';
     else if (v.canEndTurn) h += '<button class="mb-btn primary" data-end>END TURN</button>';
@@ -1554,10 +1639,14 @@
     var isActor = v.yourSeat === v.turnIndex;
     var turnName = v.players[v.turnIndex] ? v.players[v.turnIndex].name : '—';
     var blocked = !!(v.reveal || v.prompt || v.waiting || v.banner || v.lastElimination);
+    var manualPrompt = manualBotPrompt();
     var h = '<h3>TURN</h3><div class="turn-line"><b>' + esc(turnName) + '</b><span>SEAT ' + (v.turnIndex + 1) + ' / TILE ' + (v.players[v.turnIndex] ? v.players[v.turnIndex].tile : '—') + '</span></div>';
     h += '<div class="die">' + (v.lastDieRaw == null ? '–' : v.lastDieRaw) + '</div>';
     if (v.lastDieRaw != null && v.lastDie !== v.lastDieRaw) h += '<p class="muted" style="margin-top:-8px">modified roll → ' + v.lastDie + '</p>';
-    if (v.phase === 'lobby') h += '<p class="muted">Waiting for the host to start.</p>';
+    if (manualPrompt) {
+      h += '<div class="waiting-note">' + esc(turnName) + ' is waiting for your prompt.</div>' +
+        '<button class="bigbtn secondary" data-bot-next>PROMPT TUTOR BOT</button>';
+    } else if (v.phase === 'lobby') h += '<p class="muted">Waiting for the host to start.</p>';
     else if (blocked) h += '<div class="waiting-note">' + (v.banner ? 'Waiting for banner confirmation…' : 'Resolving a card…') + '</div>';
     else if (!isActor) h += '<div class="waiting-note">Waiting for ' + esc(turnName) + '.</div>';
     else if (!v.rolledThisTurn) {
@@ -1633,6 +1722,26 @@
       (onlineMode ? '<button type="button" class="ghost small" data-online-tutor-off>OPT OUT</button>' : '') + '</div>' +
       (onlineMode ? '<p class="review-privacy">' + esc(g.privacy) + '</p>' : '');
   }
+  function recognitionPanelHtml() {
+    if (!MoveRecognition || ui.mode !== 'local' || !ui.tutorMode || !ui.localState) return '';
+    var moves = MoveRecognition.legalMoves(ui.localState, 0);
+    if (!moves.length) return '';
+    var labels = { random_roll: 'RANDOM ROLL', manual_roll: 'MANUAL ROLL', card_play: 'CARD PLAY', hold_turn: 'HOLD TURN', prompt_choice: 'PROMPT CHOICE', acknowledgment: 'CONTINUE', other: 'OTHER ACTION' };
+    var groups = {}, order = [];
+    moves.forEach(function (m) {
+      if (!groups[m.category]) { groups[m.category] = 0; order.push(m.category); }
+      groups[m.category]++;
+    });
+    var summary = order.map(function (key) { return (labels[key] || key) + ' ×' + groups[key]; }).join(' · ');
+    var examples = moves.filter(function (m) { return m.category !== 'manual_roll' && m.category !== 'random_roll'; }).slice(0, 3).map(function (m) { return m.label; });
+    var strategyMove = moves.find(function (m) {
+      return m.strategy && m.strategy.keys && m.strategy.keys.length > 1;
+    }) || moves[0];
+    var strategy = strategyMove && strategyMove.strategy ? strategyMove.strategy.text : '';
+    return '<div class="tutor-move move-recognition"><b>MOVE RECOGNITION · LOCAL HEURISTIC</b><p><strong>LEGAL NOW</strong> — ' + esc(summary) + '</p>' +
+      (examples.length ? '<p>' + esc(examples.join(' · ')) + '</p>' : '') + (strategy ? '<p>' + esc(strategy) + '</p>' : '') +
+      '<p class="muted">Random dice, board events, and card outcomes are review data—not automatic mistakes.</p></div>';
+  }
   function renderTutor(v) {
     var panel = $('#tutorPanel');
     if (!panel) return;
@@ -1652,7 +1761,8 @@
       }
       var onlineGuidance = coachGuidance(v);
       if (!onlineGuidance) { panel.hidden = true; panel.innerHTML = ''; return; }
-      panel.innerHTML = coachPanelHtml(onlineGuidance, ui.onlineTutorNote || onlineGuidance.note, true);
+      panel.innerHTML = coachPanelHtml(onlineGuidance, ui.onlineTutorNote || onlineGuidance.note, true) +
+        analysisPreviewPanelHtml(online.analysis && online.analysis.preview);
       return;
     }
     var active = ui.mode === 'local' && ui.practiceBot && ui.tutorMode && !!v;
@@ -1662,9 +1772,13 @@
       ui.tutorNote = '';
       ui.tutorNoteVersion = v.version;
     }
-    var guidance = coachGuidance(v);
-    if (!guidance) { panel.hidden = true; panel.innerHTML = ''; return; }
-    panel.innerHTML = coachPanelHtml(guidance, ui.tutorNote || guidance.note, false);
+    var guidance = coachGuidance(v), recognitionHtml = recognitionPanelHtml() + analysisPreviewPanelHtml(localAnalysisPreview());
+    if (!guidance) {
+      panel.hidden = !recognitionHtml;
+      panel.innerHTML = recognitionHtml;
+      return;
+    }
+    panel.innerHTML = coachPanelHtml(guidance, ui.tutorNote || guidance.note, false) + recognitionHtml;
   }
   function renderPlayers(v) {
     var now = v.serverNow || Date.now();
@@ -1927,6 +2041,104 @@
         '<button type="button" class="ghost" data-openlog>LOG</button></div>'
     };
   }
+  var ANALYSIS_TIER_ORDER = ['brilliant', 'good', 'forced', 'inaccuracy', 'mistake', 'blunder', 'unscored'];
+  var ANALYSIS_TIER_NAMES = {
+    brilliant: ['brilliant move', 'brilliant moves'], good: ['good move', 'good moves'],
+    forced: ['forced move', 'forced moves'], inaccuracy: ['inaccuracy', 'inaccuracies'],
+    mistake: ['mistake', 'mistakes'], blunder: ['blunder', 'blunders'], unscored: ['unscored', 'unscored']
+  };
+  function analysisTierLabel(tier) {
+    var names = ANALYSIS_TIER_NAMES[tier];
+    return names ? names[0].replace(/^./, function (c) { return c.toUpperCase(); }) : 'Unscored';
+  }
+  function analysisTierCountsText(counts) {
+    if (!counts || typeof counts !== 'object') return '';
+    return ANALYSIS_TIER_ORDER.map(function (tier) {
+      var n = Math.max(0, Number(counts[tier] || 0));
+      if (!n) return '';
+      var names = ANALYSIS_TIER_NAMES[tier];
+      return n + ' ' + (n === 1 ? names[0] : names[1]);
+    }).filter(function (text) { return !!text; }).join(' · ');
+  }
+  function analysisPreviewPanelHtml(preview) {
+    if (!preview || !Array.isArray(preview.moves) || !preview.moves.length) return '';
+    var reference = preview.referenceMove;
+    var referenceText = reference ? reference.label + (preview.referenceRating == null ? ' · unscored' : ' · ' + preview.referenceRating + '/100') +
+      (preview.referenceTierLabel ? ' · ' + preview.referenceTierLabel : '') : 'no rated alternative';
+    var moves = preview.moves.filter(function (m) { return m && typeof m === 'object'; }).slice(0, 8).map(function (m) {
+      var tier = m.tierLabel ? ' · ' + esc(m.tierLabel) : '';
+      return esc(m.label) + ' (' + (m.scored ? Number(m.rating) + '/100' : 'unscored') + tier + ')';
+    }).join(' · ');
+    return '<div class="tutor-move move-analysis"><b>REFERENCE COMPARISON · HEURISTIC</b>' +
+      '<p><strong>REFERENCE</strong> — ' + esc(referenceText) + '</p><p>' + moves + '</p>' +
+      '<p class="muted">Relative 0–100 heuristic scores, not win probabilities or proof of optimal play. Random dice and private choices are unscored.</p></div>';
+  }
+  function localAnalysisPreview() {
+    if (!MoveAnalysis || !ui.localState) return null;
+    try {
+      var key = Number(ui.localState.version || 0) + ':0';
+      if (ui.analysisPreviewKey !== key) {
+        ui.analysisPreview = MoveAnalysis.preview(ui.localState, 0);
+        ui.analysisPreviewKey = key;
+      }
+      return ui.analysisPreview;
+    } catch (e) { return null; }
+  }
+  function matchAnalysisHtmlUnsafe(payload, options) {
+    options = options || {};
+    if (payload && payload.enabled === false) return '';
+    var summary = payload && payload.summary ? payload.summary : payload;
+    if (!summary || typeof summary !== 'object') return '';
+    var rankings = (Array.isArray(summary.rankings) ? summary.rankings : []).filter(function (p) { return p && typeof p === 'object'; });
+    var players = (Array.isArray(summary.players) ? summary.players : []).filter(function (p) { return p && typeof p === 'object'; });
+    var overallTiers = analysisTierCountsText(summary.tiers);
+    var rankHtml = rankings.map(function (p) {
+      var strategy = p.strategy || {}, tierText = analysisTierCountsText(p.tierCounts);
+      return '<div class="analysis-rank"><b>#' + Number(p.rank || 0) + ' ' + esc(p.name) + '</b>' +
+        '<span>' + (p.rating == null ? 'unranked' : Number(p.rating) + '/100') + ' · ' + Number(p.scoredMoves || 0) + ' scored · ' +
+        Number(p.referenceMatches || 0) + ' reference match(es)</span>' +
+        (tierText ? '<p class="analysis-tier-counts">' + esc(tierText) + '</p>' : '') +
+        '<p><b>' + esc(strategy.title || 'Observable pattern') + '</b> — ' + esc(p.behavioralHypothesis || strategy.text || '') + '</p></div>';
+    }).join('');
+    if (!rankHtml) rankHtml = '<p class="muted">No scored decisions yet. Players are not ranked from random rolls, private choices, or resolutions alone.</p>';
+    var moves = (Array.isArray(summary.moves) ? summary.moves : []).filter(function (e) { return e && typeof e === 'object'; }).slice(options.compact ? -4 : -10);
+    var moveHtml = moves.map(function (e) {
+      var chosen = e.chosen && typeof e.chosen === 'object' ? e.chosen : {}, reference = e.referenceMove && typeof e.referenceMove === 'object' ? e.referenceMove : {};
+      var tierLabel = e.tierLabel || analysisTierLabel(e.tier);
+      var score = e.scored ? Number(e.rating) + '/100 vs reference ' + Number(e.referenceRating) + '/100' : 'unscored';
+      var deltaText = e.scored && e.ratingDelta != null ? ' · delta ' + (Number(e.ratingDelta) >= 0 ? '+' : '') + Number(e.ratingDelta) : '';
+      var tierReason = e.tierReason ? '<p class="analysis-tier-reason">' + esc(e.tierReason) + '</p>' : '';
+      var comparison = e.comparison === 'matches_reference' ? 'matches reference' :
+        (e.comparison === 'matches_reference_rating' ? 'same heuristic score' :
+          (e.comparison === 'better_than_reference' ? 'above reference' : (e.scored ? 'review' : 'not rated')));
+      var seatName = e.pid == null ? '' : ((players.filter(function (p) { return Number(p.seat) === Number(e.pid); })[0] || {}).name || ('Seat ' + (Number(e.pid) + 1)));
+      var cites = (Array.isArray(e.cites) ? e.cites : []).slice(0, 2).map(function (n) {
+        return '<button type="button" class="cite-pill" data-openlog-n="' + Number(n) + '">[' + Number(n) + ']</button>';
+      }).join('');
+      return '<div class="analysis-move"><b>' + esc(seatName) + ' · ' + esc(String(e.category || 'other').replace(/_/g, ' ').toUpperCase()) + '</b>' +
+        '<span class="analysis-tier">' + esc(tierLabel) + '</span>' +
+        '<span>' + esc(score + deltaText) + ' · ' + esc(comparison) + '</span>' + tierReason +
+        '<p>Chosen: ' + esc(chosen.label || 'other action') + ' → Reference: ' + esc(reference.label || 'no rated alternative') + '</p>' +
+        (cites ? '<div class="review-cites">MATCH LOG ' + cites + '</div>' : '') + '</div>';
+    }).join('');
+    return '<section class="match-analysis" aria-label="Match ratings and rankings"><div class="kicker">MATCH ANALYSIS · HEURISTIC REFERENCE</div>' +
+      '<h3>RATINGS &amp; RANKINGS</h3><div class="analysis-rankings">' + rankHtml + '</div>' +
+      (overallTiers ? '<p class="analysis-tier-counts analysis-overall-tiers">' + esc(overallTiers) + '</p>' : '') +
+      (moves.length ? '<details class="analysis-moves"' + (options.compact ? '' : ' open') + '><summary>MOVE COMPARISONS (' + moves.length + ' shown)</summary>' + moveHtml + '</details>' : '') +
+      '<p class="muted analysis-method">Relative 0–100 heuristic scores, not win probabilities or proof of optimal play. Named tiers use rating-delta thresholds; forced means only one legal strategic alternative. Random rolls, private choices, and resolutions are unscored. Rankings use observable scored decisions; behavioral text is a hypothesis, not a claim about private knowledge.</p></section>';
+  }
+  function matchAnalysisHtml(payload, options) {
+    try { return matchAnalysisHtmlUnsafe(payload, options); }
+    catch (e) { return ''; }
+  }
+  function matchConclusionAnalysisHtml(v) {
+    try {
+      if (ui.mode === 'online') return online.analysis ? matchAnalysisHtml(online.analysis, { compact: true }) : '';
+      if (ui.mode !== 'local' || !MoveAnalysis || !ui.localState) return '';
+      var summary = MoveAnalysis.summarize(ui.localState, ensureLocalAnalysis());
+      return summary ? matchAnalysisHtml(MoveAnalysis.publicSummary(summary, { allMoves: true }), { compact: true }) : '';
+    } catch (e) { return ''; }
+  }
   function onlineTutorReviewHtml(v) {
     if (!v || v.phase !== 'gameover' || !online.tutor || !online.tutor.enabled || !ui.onlineTutorReviewOpen) return '';
     var summary = online.tutor.review;
@@ -1947,9 +2159,27 @@
       esc(result.reason || '') + '<br>' + Number(summary.rounds || 0) + ' rounds · ' + Number(summary.turns || 0) + ' turns</p>' +
       '<div class="review-stats"><p><b>YOUR COUNTS</b><br>' + Number(counts.rolls || 0) + ' rolls · ' + Number(counts.snakes || 0) + ' snakes · ' +
       Number(counts.ladders || 0) + ' ladders · ' + Number(counts.nemoEntries || 0) + ' Point Nemo entries · ' + Number(counts.exactMisses || 0) + ' exact-finish misses</p></div>' +
+      matchAnalysisHtml(online.analysis, { compact: false }) +
       '<div class="review-signals">' + signals + '</div>' +
       '<div class="actions"><button type="button" class="ghost small" data-review-lesson="' + esc(summary.nextLesson || 'lesson6') + '">USE LESSON ' + esc(String(summary.nextLesson || 'lesson6').replace('lesson', '')) + '</button></div>' +
       '<p class="review-privacy">Individual to your opted-in seat. No other hand, deck, or private prompt choice is included.</p></section>';
+  }
+  function recognitionSummaryHtml(recognition) {
+    if (!recognition) return '';
+    var c = recognition.categories || {}, d = recognition.decisions || {}, o = recognition.opportunities || {}, b = recognition.board || {}, x = recognition.cardOutcomes || {};
+    var labels = { random_roll: 'random rolls', manual_roll: 'manual rolls', card_play: 'card plays', hold_turn: 'hold turns', prompt_choice: 'prompt choices', acknowledgment: 'resolutions' };
+    var counts = Object.keys(labels).map(function (key) { return Number(c[key] || 0) + ' ' + labels[key]; }).join(' · ');
+    var strategies = (recognition.strategies || []).slice(0, 4).map(function (s) {
+      return '<p><b>' + esc(s.title) + '</b> — ' + esc(s.text) + '</p>';
+    }).join('');
+    return '<div class="review-stats move-recognition"><p><b>MOVE RECOGNITION · LOCAL HEURISTIC</b><br>' + esc(counts) + '</p>' +
+      '<p>Opportunities: ' + Number(o.exactFinish || 0) + ' exact-finish · ' + Number(o.sequence || 0) + ' sequence · ' +
+      Number(o.nemoRolls || 0) + ' Nemo rolls · ' + Number(d.endWithPlayable || 0) + ' hold-with-playable-card</p>' +
+      '<p>Card observations: ' + Number(x.boardEffect || 0) + ' board-effect tags · ' + Number(x.defenseOrBlock || 0) + ' defense/block tags · ' +
+      Number(x.noTrackedMilestone || 0) + ' with no tracked milestone (not proof of no effect)</p>' +
+      '<p>Board outcomes: ' + Number(b.snakes || 0) + ' snakes · ' + Number(b.ladders || 0) + ' ladders · ' +
+      Number(b.exactMisses || 0) + ' exact-finish misses (not automatic mistakes)</p>' + strategies +
+      '<p class="muted">Heuristic review only; raw-roll matches and observed outcomes do not prove optimal play.</p></div>';
   }
   function tutorReviewHtml(v) {
     if (ui.mode === 'online') return onlineTutorReviewHtml(v);
@@ -1958,6 +2188,12 @@
     var summary = ui.tutorReview;
     if (!summary) summary = R.summarize(ui.localState, ui.tutorSession);
     if (!summary) return '';
+    if (!summary.analysis && MoveAnalysis) {
+      try {
+        var fallbackAnalysis = MoveAnalysis.summarize(ui.localState, ensureLocalAnalysis());
+        if (fallbackAnalysis) summary.analysis = MoveAnalysis.publicSummary(fallbackAnalysis, { allMoves: true });
+      } catch (e) { /* retain the non-analysis tutor review */ }
+    }
     var counts = summary.learnerCounts || {};
     var finalTiles = (summary.finalTiles || []).map(function (p) {
       return '<span><b>' + esc(p.name) + '</b> tile ' + esc(p.tile) + ' · sequence ' + Number(p.seq) + '/3</span>';
@@ -1996,7 +2232,8 @@
       '<h3>REVIEW &amp; HABIT SPOTTING</h3>' +
       '<p><b>' + esc(summary.result.headline) + '</b> — ' + esc(summary.result.path) + '<br>' +
       esc(summary.result.reason || 'The game has ended.') + '<br>' +
-      Number(summary.rounds) + ' rounds · ' + Number(summary.turns) + ' turns</p>' + stats +
+      Number(summary.rounds) + ' rounds · ' + Number(summary.turns) + ' turns</p>' + stats + recognitionSummaryHtml(summary.recognition) +
+      matchAnalysisHtml(summary.analysis ? { summary: summary.analysis } : null, { compact: false }) +
       '<div class="review-signals">' + signals + '</div>' + habitHtml +
       '<div class="actions"><button type="button" class="ghost small" data-review-lesson="' + esc(nextLesson) + '">USE LESSON ' + esc(nextLessonNumber) + '</button></div>' +
       '<p class="review-privacy">Saved only in this browser. No hands, deck contents, undo snapshots, or online data are included.</p>' +
@@ -2042,7 +2279,7 @@
       '<div class="seqbreak win-story">' +
       '<h3><span>' + esc(explainHeading) + '</span><button type="button" class="ghost small" data-openlog>FULL MATCH LOG</button></h3>' +
       seqExtra + partsHtml + citedHtml +
-      '</div>' + citeHelp + tutorReviewHtml(v) +
+      '</div>' + citeHelp + matchConclusionAnalysisHtml(v) + tutorReviewHtml(v) +
       '<div class="actions">' + newGameButton + reviewButton +
       '<button type="button" class="ghost" data-menu>BACK TO MENU</button></div>';
   }
@@ -2240,7 +2477,12 @@
         if (hp && hp.scrollIntoView) hp.scrollIntoView({ behavior: 'smooth', block: 'start' });
         return;
       }
-      if (b.dataset.roll !== undefined) act({ type: 'ROLL' });
+      if (b.dataset.botNext !== undefined) {
+        if (!manualBotPrompt()) return;
+        ui.botBusy = true;
+        botAct();
+      }
+      else if (b.dataset.roll !== undefined) act({ type: 'ROLL' });
       else if (b.dataset.manual) act({ type: 'ROLL', value: Number(b.dataset.manual) });
       else if (b.dataset.end !== undefined) act({ type: 'END_TURN' });
       else if (b.dataset.undo !== undefined) act({ type: 'UNDO' });

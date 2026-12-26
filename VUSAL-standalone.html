@@ -422,12 +422,35 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
 .tutor-move>b{font:800 9px/1.4 monospace;letter-spacing:.1em;color:var(--mute)}
 .tutor-move p{font-size:11px;line-height:1.45;margin:5px 0}
 .tutor-move strong{font:800 11px/1.4 monospace}
+.move-recognition{border-color:var(--line);background:var(--soft)}
+.move-recognition p:last-child{margin-bottom:0}
 .tutor-drills{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0 12px}
 .tutor-drills[hidden]{display:none}
 .drill-label{width:100%;font:800 9px/1.4 monospace;letter-spacing:.1em;color:var(--mute)}
 .tutor-drills button{font-size:9px;padding:6px 7px}
 .online-tutor-optin{margin:12px 0 5px}
 .online-tutor-privacy{font-size:10px;line-height:1.45;margin:0 0 12px}
+
+/* Transparent match analysis: ratings are review aids, not a rating ladder. */
+.move-analysis{border-color:var(--line2);background:var(--soft)}
+.match-analysis{border:1px solid var(--line2);padding:14px;margin:14px 0;background:var(--soft)}
+.match-analysis h3{margin:4px 0 10px}
+.analysis-rankings{display:grid;gap:8px}
+.analysis-rank{border-left:2px solid var(--line2);padding:4px 0 4px 9px}
+.analysis-rank>b{font:800 11px/1.4 monospace}
+.analysis-rank>span{display:block;font:700 10px/1.4 monospace;color:var(--mute);margin-top:2px}
+.analysis-rank p{font-size:11px;line-height:1.45;color:var(--mute);margin:4px 0 0}
+.analysis-moves{margin-top:12px;border-top:1px solid var(--line);padding-top:9px}
+.analysis-moves summary{cursor:pointer;font:800 10px/1.4 monospace;letter-spacing:.08em;color:var(--mute)}
+.analysis-move{border-bottom:1px solid var(--line);padding:8px 0}
+.analysis-move:last-child{border-bottom:0}
+.analysis-move>b{font:800 10px/1.4 monospace}
+.analysis-move>span{display:block;font:700 10px/1.4 monospace;color:var(--mute);margin-top:2px}
+.analysis-move>span.analysis-tier{display:inline-block;border:1px solid var(--line2);padding:1px 5px;margin:3px 0 2px;color:var(--ink);letter-spacing:.04em}
+.analysis-tier-counts{font:700 10px/1.45 monospace;color:var(--mute);margin:4px 0 0}
+.analysis-overall-tiers{border-top:1px solid var(--line);padding-top:7px}
+.analysis-move p{font-size:11px;line-height:1.4;margin:4px 0}
+.analysis-method{font-size:10px;line-height:1.45;margin:10px 0 0}
 
 /* Screen and overlay movement is intentionally small; content never jumps. */
 .screen.active{animation:screen-enter .22s ease-out both}
@@ -515,6 +538,8 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
               </label>
               <p class="muted" style="font-size:10px;margin:-4px 0 10px">Fill every seat before starting.</p>
               <label class="checkline"><input type="checkbox" id="onlineManual"> Manual dice</label>
+              <label class="checkline"><input type="checkbox" id="onlineTutorAll"> Tutor watches all players by default</label>
+              <p class="muted online-tutor-privacy">Room-wide default for every joined seat. Each seat can still opt out; only its own private data and move details are returned.</p>
               <button class="primary" id="createRoom">CREATE ROOM</button>
             </div>
             <div class="subpanel">
@@ -3722,6 +3747,7 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
     delete s.deck; delete s.discard; delete s.history; delete s.queue; delete s.curses; delete s.flags; delete s.watchers;
     delete s.nextUid; delete s.lastCard0; delete s.banners; delete s.milestones; delete s.nextLogN; delete s.lastTurnLogN;
     delete s.tutorReviewGameId;
+    delete s.analysisGameId;
     return s;
   }
 
@@ -3743,6 +3769,1502 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
 </script>
 
 <script>
+/* VUSAL — transparent per-match move comparison and observable-play rankings.
+ *
+ * This is a heuristic reference policy, not an optimal-play engine.  Engine
+ * states are used only at the action boundary to compare legal alternatives.
+ * Persisted events and API payloads are whitelisted; hands, decks, undo
+ * snapshots, private prompt options, and private choices are never persisted.
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./engine.js'));
+  else root.VusalMoveAnalysis = factory(root.VusalEngine);
+})(typeof self !== 'undefined' ? self : globalThis, function (E) {
+  'use strict';
+
+  var CATEGORIES = {
+    RANDOM_ROLL: 'random_roll', MANUAL_ROLL: 'manual_roll', CARD_PLAY: 'card_play',
+    HOLD_TURN: 'hold_turn', PROMPT_CHOICE: 'prompt_choice', ACKNOWLEDGMENT: 'acknowledgment',
+    UNDO: 'undo', ADMINISTRATIVE: 'administrative', OTHER: 'other'
+  };
+  var SESSION_KEY = 'vusal.matchAnalysis.session.v1';
+  var MAX_EVENTS = 2000;
+  var SEQ_TILES = [3, 7, 13];
+  var DEFENSE_CARDS = { gc8: true, gc11: true, gc13: true, gc15: true, gc20: true, gc21: true, gc24: true, gc33: true, vc25: true, vc32: true };
+  var SAFE_QUEUE_TYPES = { banner: true, apply: true, instant_win: true, draw: true, card: true, gc19_prompt: true };
+  var SAFE_TAGS = {
+    random_roll: true, manual_roll: true, modified_roll: true, exact_finish: true,
+    exact_finish_opportunity: true, exact_finish_chosen: true, sequence_opportunity: true,
+    sequence_chosen: true, sequence_planning: true, nemo_recovery: true,
+    nemo_exact_opportunity: true, nemo_exact_chosen: true, snake_risk: true,
+    snake_landing: true, ladder_opportunity: true, ladder_landing: true,
+    good_card: true, bad_card: true, vertigo_card: true, instant_win_card: true,
+    instant_win: true, defense_card: true, defense_timing: true, card_timing: true,
+    bad_card_resolution: true, vertigo_decision: true, holding_cards: true,
+    no_playable_card: true, public_choice: true, private_decision: true,
+    prompt_decision: true, resolution: true, extra_roll: true, board_movement: true
+  };
+  var COMPARISONS = { matches_reference: true, matches_reference_rating: true,
+    better_than_reference: true, review: true, unscored: true };
+  // Named tiers are deliberately derived from the same transparent comparison
+  // as the numeric rating.  They are review labels, not objective chess-like
+  // judgments: a small heuristic difference is not proof of a mistake.
+  var TIERS = {
+    BRILLIANT: 'brilliant', GOOD: 'good', FORCED: 'forced', INACCURACY: 'inaccuracy',
+    MISTAKE: 'mistake', BLUNDER: 'blunder', UNSCORED: 'unscored'
+  };
+  var TIER_LABELS = {
+    brilliant: 'Brilliant move', good: 'Good move', forced: 'Forced move',
+    inaccuracy: 'Inaccuracy', mistake: 'Mistake', blunder: 'Blunder', unscored: 'Unscored'
+  };
+  var TIER_THRESHOLDS = { brilliant: 15, mistake: 5, blunder: 15 };
+  var TIER_REASONS = {
+    brilliant: 'At least 15 points above the reference heuristic.',
+    good: 'Matches the reference or improves on it by less than 15 points.',
+    forced: 'Only one legal strategic alternative was available.',
+    inaccuracy: 'Between 1 and 4 points below the reference heuristic.',
+    mistake: 'Between 5 and 14 points below the reference heuristic.',
+    blunder: 'At least 15 points below the reference heuristic.',
+    unscored: 'No reliable scored comparison is available.'
+  };
+  function tierLabel(tier) { return TIER_LABELS[tier] || TIER_LABELS.unscored; }
+  function tierReason(tier) { return TIER_REASONS[tier] || TIER_REASONS.unscored; }
+  function tierForDelta(delta, scored, alternativeCount) {
+    if (!scored || delta == null || !isFinite(Number(delta))) return TIERS.UNSCORED;
+    delta = Number(delta);
+    // A forced label describes the lack of choice, not the quality of the
+    // outcome.  It is only applied to scored strategic decisions.
+    if (Number(alternativeCount) === 1) return TIERS.FORCED;
+    if (delta >= TIER_THRESHOLDS.brilliant) return TIERS.BRILLIANT;
+    if (delta >= 0) return TIERS.GOOD;
+    if (delta <= -TIER_THRESHOLDS.blunder) return TIERS.BLUNDER;
+    if (delta <= -TIER_THRESHOLDS.mistake) return TIERS.MISTAKE;
+    return TIERS.INACCURACY;
+  }
+  function tierMethod() {
+    return { source: 'rating delta versus the transparent reference; not an objective judgment',
+      referencePolicy: 'immediate-win and tactical priorities first, then position score; not optimal play',
+      brilliant: 'delta >= +15', good: 'delta >= 0 and < +15',
+      forced: 'only one legal strategic alternative', inaccuracy: 'delta -4 through -1',
+      mistake: 'delta -14 through -5', blunder: 'delta <= -15', unscored: 'no reliable scored comparison' };
+  }
+  function cleanTierCounts(counts) {
+    var out = {};
+    Object.keys(TIERS).forEach(function (k) {
+      var tier = TIERS[k];
+      out[tier] = Math.max(0, Math.round(number(counts && counts[tier], 0)));
+    });
+    return out;
+  }
+  // A capture is a redacted object.  The full engine clone used only for
+  // simulation is associated with it weakly and is never enumerable, JSON
+  // serializable, persisted, or returned to a browser.
+  var ENGINE_SNAPSHOTS = typeof WeakMap === 'function' ? new WeakMap() : null;
+
+  function number(value, fallback) {
+    var n = Number(value);
+    return isFinite(n) ? n : (fallback == null ? 0 : fallback);
+  }
+  function clamp(n, a, b) { return Math.max(a, Math.min(b, n)); }
+  function clone(value) { return JSON.parse(JSON.stringify(value)); }
+  function makeId() { return 'analysis-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8); }
+  function player(state, pid) { return state && state.players ? state.players[pid] : null; }
+  function samePid(a, b) { return a != null && b != null && Number(a) === Number(b); }
+  function configKey(state) {
+    var cfg = state && state.cfg ? state.cfg : {};
+    return JSON.stringify({ players: (state && state.players ? state.players.length : 0),
+      exactFinish: cfg.exactFinish !== false, sequenceWin: cfg.sequenceWin !== false,
+      manualDice: !!cfg.manualDice, online: !!cfg.online });
+  }
+  function isPrivatePrompt(prompt) {
+    if (!prompt) return false;
+    var data = prompt.data || {};
+    return !!(prompt.privateOptions || prompt.kind === 'cards' || prompt.peek ||
+      (data && (Array.isArray(data.cards) || data.card)));
+  }
+  function cardType(card) {
+    if (!card) return 'unknown';
+    var id = typeof card === 'string' ? card : card.id;
+    return E && E.CARDS && E.CARDS[id] && E.CARDS[id].type ? E.CARDS[id].type : (card.type || 'unknown');
+  }
+  function playableCards(p) {
+    return p && p.hand ? p.hand.filter(function (c) { return !c.sticky && !c.passive && c.playable !== false; }) : [];
+  }
+  function safeTag(tag) {
+    tag = String(tag || '');
+    return SAFE_TAGS[tag] ? tag : null;
+  }
+  function safeActionType(type) {
+    type = String(type || '');
+    return /^[A-Z][A-Z0-9_]*$/.test(type) ? type : '';
+  }
+  function safeCardId(id) {
+    id = String(id || '').toLowerCase();
+    return /^(bc|gc|vc)[0-9]+$/.test(id) ? id : null;
+  }
+  function safePromptOp(op) {
+    op = String(op || '');
+    return /^[a-z][a-z0-9_]*$/.test(op) ? op : null;
+  }
+  function safeName(name, seat) {
+    return String(name == null ? ('Player ' + (Number(seat) + 1)) : name).slice(0, 24);
+  }
+
+  function safeCard(card) {
+    return { uid: card.uid, id: String(card.id || ''), sticky: !!card.sticky,
+      passive: !!card.passive, playable: card.playable !== false };
+  }
+  function safeMilestone(m) {
+    if (!m) return null;
+    var out = { type: String(m.type || ''), n: number(m.n, 0), pid: m.pid == null ? null : Number(m.pid),
+      round: number(m.round, 0), turnCount: number(m.turnCount, 0) };
+    ['from', 'to', 'tile', 'step', 'raw', 'die', 'fromTile', 'toTile', 'target'].forEach(function (key) {
+      if (m[key] != null && isFinite(Number(m[key]))) out[key] = Number(m[key]);
+    });
+    return out;
+  }
+  function redactedPrompt(prompt, seat) {
+    if (!prompt || Number(prompt.forPid) !== Number(seat)) return null;
+    var privateOptions = isPrivatePrompt(prompt), data = prompt.data || {};
+    return { forPid: Number(seat), kind: String(prompt.kind || 'options'), privateOptions: privateOptions,
+      op: privateOptions ? null : safePromptOp(data.op),
+      options: privateOptions ? [] : (prompt.options || []).map(function (o) {
+        var value = o.value;
+        if (value != null && typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') value = null;
+        return { label: String(o.label || o.value || ''), value: value, disabled: !!o.disabled };
+      }) };
+  }
+
+  /* The returned object is whitelisted and contains no deck, discard, undo
+   * history, other players' hands, or private prompt options.  The weak side
+   * channel lets recordAction simulate alternatives without making that raw
+   * state part of the snapshot or any persisted/API payload. */
+  function capture(state, seat) {
+    if (!state) return null;
+    seat = seat == null ? null : Number(seat);
+    var out = {
+      version: number(state.version, 0), phase: String(state.phase || ''), gameover: !!state.gameover,
+      winner: state.winner == null ? null : Number(state.winner), endReason: String(state.endReason || ''),
+      cfg: { manualDice: !!(state.cfg && state.cfg.manualDice), exactFinish: !state.cfg || state.cfg.exactFinish !== false,
+        sequenceWin: !state.cfg || state.cfg.sequenceWin !== false, online: !!(state.cfg && state.cfg.online) },
+      round: number(state.round, 1), turnCount: number(state.turnCount, 0), turnIndex: number(state.turnIndex, 0),
+      nextLogN: number(state.nextLogN, 0), rolledThisTurn: !!state.rolledThisTurn, canEndTurn: !!state.canEndTurn,
+      lastDieRaw: state.lastDieRaw == null ? null : Number(state.lastDieRaw), lastDie: state.lastDie == null ? null : Number(state.lastDie),
+      historyLength: state.history ? state.history.length : 0,
+      players: (state.players || []).map(function (p, i) {
+        return { i: i, name: safeName(p.name, i), tile: number(p.tile, 0), alive: p.alive !== false,
+          seq: number(p.seq, 0), seqTurn: number(p.seqTurn, -1), handCount: p.hand ? p.hand.length : 0,
+          hand: seat != null && i === seat && p.hand ? p.hand.map(safeCard) : [] };
+      }),
+      prompt: seat == null ? null : redactedPrompt(state.prompt, seat),
+      reveal: state.reveal ? { pid: Number(state.reveal.pid), public: !!state.reveal.public } : null,
+      banners: (state.banners || []).map(function (b) {
+        return { id: b.id, kind: String(b.kind || ''), pendingPids: (b.pendingPids || []).map(Number) };
+      }),
+      queue: (state.queue || []).map(function (q) {
+        var type = String(q.t || '');
+        return { t: SAFE_QUEUE_TYPES[type] ? type : 'other', pid: q.pid != null && isFinite(Number(q.pid)) ? Number(q.pid) : null };
+      }),
+      lastElimination: state.lastElimination ? { pid: Number(state.lastElimination.pid) } : null,
+      milestones: (state.milestones || []).map(safeMilestone).filter(function (m) { return !!m; }),
+      // Log numbers are sufficient for validation.  Raw log text and card IDs
+      // are deliberately omitted because either can mention a private draw.
+      log: (state.log || []).map(function (l) { return { n: number(l.n, 0), cardId: null }; })
+    };
+    if (ENGINE_SNAPSHOTS) {
+      var full = clone(state);
+      full.historyLength = state.history ? state.history.length : 0;
+      delete full.history;
+      ENGINE_SNAPSHOTS.set(out, full);
+    }
+    return out;
+  }
+  function engineSnapshot(snapshot) {
+    return ENGINE_SNAPSHOTS && ENGINE_SNAPSHOTS.get(snapshot) ? ENGINE_SNAPSHOTS.get(snapshot) : snapshot;
+  }
+
+  function createSession(state, options) {
+    options = options || {};
+    return { gameId: String(options.gameId || makeId()), configKey: configKey(state),
+      events: [], checkpoints: [], createdAt: Date.now(), rebuilt: false, archived: false };
+  }
+
+  function actionPid(before, action) {
+    if (/^DM_/.test(String(action.type || '')) && action.pid != null) return Number(action.pid);
+    if (action.seat != null) return Number(action.seat);
+    if (action.pid != null) return Number(action.pid);
+    if (action.type === 'ANSWER' && before.prompt) return Number(before.prompt.forPid);
+    if (action.type === 'ACK' && before.reveal) return Number(before.reveal.pid);
+    if ((action.type === 'ACK_BANNER' || action.type === 'ACK_ELIM') && before.banners && before.banners.length) {
+      var pending = before.banners[0].pendingPids || [];
+      if (pending.length) return Number(pending[0]);
+    }
+    return Number(before.turnIndex);
+  }
+  function freshMilestones(before, after) {
+    if (!before || !after) return [];
+    var since = number(before.nextLogN, 0);
+    return (after.milestones || []).filter(function (m) { return number(m.n, 0) > since; });
+  }
+  function newLogs(before, after) {
+    var since = number(before.nextLogN, 0);
+    return (after.log || []).filter(function (l) { return number(l.n, 0) > since; });
+  }
+
+  function addCandidate(list, action, category, label, extra) {
+    var candidate = Object.assign({ action: action, category: category, label: label }, extra || {});
+    list.push(candidate);
+  }
+
+  /* Legal alternatives are generated from the real engine state.  In
+   * particular, a private prompt produces one generic candidate, never its
+   * options or values. */
+  function legalCandidates(state, seat, options) {
+    seat = Number(seat);
+    options = options || {};
+    if (!state || state.gameover || state.phase !== 'turn' || !player(state, seat)) return [];
+    var p = player(state, seat), out = [];
+    if (state.prompt) {
+      if (!samePid(state.prompt.forPid, seat)) return [];
+      if (isPrivatePrompt(state.prompt)) {
+        addCandidate(out, { type: 'ANSWER', seat: seat }, CATEGORIES.PROMPT_CHOICE, 'PRIVATE DECISION', { privateOptions: true });
+      } else {
+        (state.prompt.options || []).filter(function (o) { return !o.disabled; }).forEach(function (o) {
+          addCandidate(out, { type: 'ANSWER', value: o.value, seat: seat }, CATEGORIES.PROMPT_CHOICE,
+            'CHOOSE ' + String(o.label || o.value), { promptOp: state.prompt.data && state.prompt.data.op });
+        });
+      }
+      return out;
+    }
+    if (state.reveal) {
+      if (samePid(state.reveal.pid, seat)) addCandidate(out, { type: 'ACK', seat: seat }, CATEGORIES.ACKNOWLEDGMENT, 'CONTINUE');
+      return out;
+    }
+    if (state.banners && state.banners.length) {
+      var banner = state.banners[0];
+      if ((banner.pendingPids || []).some(function (pid) { return samePid(pid, seat); })) {
+        addCandidate(out, { type: 'ACK_BANNER', seat: seat }, CATEGORIES.ACKNOWLEDGMENT, 'CONTINUE');
+      }
+      return out;
+    }
+    if (state.lastElimination) {
+      addCandidate(out, { type: 'ACK_ELIM', seat: seat }, CATEGORIES.ACKNOWLEDGMENT, 'CONTINUE');
+      return out;
+    }
+    if (!p.alive) {
+      if (state.canEndTurn && Number(state.turnIndex) === seat && !(state.queue && state.queue.length)) {
+        addCandidate(out, { type: 'END_TURN', seat: seat }, CATEGORIES.HOLD_TURN, 'END TURN');
+      }
+      return out;
+    }
+    if ((state.queue && state.queue.length) || Number(state.turnIndex) !== seat) return [];
+    if (!state.rolledThisTurn) {
+      var status = p.status || {};
+      if (status.skipTurns > 0 || (status.skipUntilRound && state.round <= status.skipUntilRound)) return [];
+      var manual = !!(state.cfg && state.cfg.manualDice) || !!options.manualOverride;
+      if (manual) {
+        [1, 2, 3, 4, 5, 6].forEach(function (value) {
+          addCandidate(out, { type: 'ROLL', value: value, seat: seat }, CATEGORIES.MANUAL_ROLL, 'ROLL ' + value, { rollValue: value });
+        });
+      } else addCandidate(out, { type: 'ROLL', seat: seat }, CATEGORIES.RANDOM_ROLL, 'ROLL d6');
+      return out;
+    }
+    if (state.canEndTurn) {
+      playableCards(p).forEach(function (card) {
+        addCandidate(out, { type: 'PLAY_CARD', uid: card.uid, seat: seat }, CATEGORIES.CARD_PLAY,
+          'PLAY ' + String(card.id || '').toUpperCase(), { cardId: card.id, cardType: cardType(card) });
+      });
+      addCandidate(out, { type: 'END_TURN', seat: seat }, CATEGORIES.HOLD_TURN, 'END TURN', { eligibleCount: playableCards(p).length });
+    }
+    return out;
+  }
+
+  function signature(candidate) {
+    if (!candidate || !candidate.action) return '';
+    var a = candidate.action;
+    if (a.type === 'ROLL') return 'ROLL:' + (a.value == null || a.value === '' ? 'random' : Number(a.value));
+    if (a.type === 'PLAY_CARD') return 'PLAY_CARD:' + String(a.uid);
+    if (a.type === 'ANSWER') return candidate.privateOptions ? 'ANSWER:private' : 'ANSWER:' + String(a.value);
+    return String(a.type || '');
+  }
+  function findCandidate(candidates, action) {
+    if (!action) return null;
+    if (action.type === 'ANSWER' && candidates.some(function (c) { return c.privateOptions; })) {
+      return candidates.filter(function (c) { return c.privateOptions; })[0] || null;
+    }
+    var signatureWanted = signature({ action: action, privateOptions: false });
+    return candidates.filter(function (c) { return signature(c) === signatureWanted; })[0] || null;
+  }
+
+  function handValue(card) {
+    var id = String(card && card.id || '').toLowerCase(), type = cardType(card);
+    if (id === 'gc10' || id === 'vc34' || id === 'vc35') return 10;
+    if (DEFENSE_CARDS[id]) return 3;
+    if (type === 'Good') return 2;
+    if (type === 'Bad') return -2;
+    return 0;
+  }
+
+  /* A small, explicit position evaluation.  It is intentionally not a win
+   * probability: it only supplies a consistent reference for comparing the
+   * legal choices available at one engine boundary. */
+  function evaluateState(state, pid) {
+    if (!state || !state.players) return 50;
+    if (state.gameover) return samePid(state.winner, pid) ? 100 : 0;
+    var p = player(state, pid);
+    if (!p) return 50;
+    var tile = number(p.tile, 0), progress = clamp((tile + 9) / 109, 0, 1);
+    var score = 25 + progress * 50 + number(p.seq, 0) * 7 + (p.alive === false ? -35 : 5);
+    if (tile <= 0) score -= 8;
+    var hand = (p.hand || []).reduce(function (sum, c) { return sum + handValue(c); }, 0);
+    score += clamp(hand, -8, 16) * 0.25;
+    var otherTiles = state.players.filter(function (q) { return q && q.i !== pid && q.alive !== false; }).map(function (q) { return number(q.tile, 0); });
+    if (otherTiles.length) score += clamp((tile - Math.max.apply(Math, otherTiles)) * 0.08, -8, 8);
+    return clamp(Math.round(score), 0, 100);
+  }
+
+  function rollTags(before, pid, raw, candidate, out) {
+    var p = player(before, pid);
+    if (!p || raw == null) return;
+    var from = number(p.tile, 0), seq = number(p.seq, 0);
+    if (from <= 0) {
+      out.tags.push('nemo_recovery');
+      var nemoNeed = 2 - from;
+      if (nemoNeed >= 1 && nemoNeed <= 6) {
+        out.tags.push('nemo_exact_opportunity');
+        if (raw === nemoNeed) out.tags.push('nemo_exact_chosen');
+      }
+      return;
+    }
+    if (before.cfg && before.cfg.exactFinish !== false && 100 - from >= 1 && 100 - from <= 6) {
+      out.tags.push('exact_finish_opportunity');
+      if (raw === 100 - from) out.tags.push('exact_finish_chosen');
+      if (raw === 100 - from) out.tags.push('exact_finish');
+    }
+    var wanted = before.cfg && before.cfg.sequenceWin === false ? null : SEQ_TILES[seq];
+    if (wanted && wanted > from && wanted - from <= 6 && number(p.seqTurn, -1) !== number(before.turnCount, 0)) {
+      out.tags.push('sequence_opportunity');
+      if (raw === wanted - from) { out.tags.push('sequence_chosen'); out.tags.push('sequence_planning'); }
+    }
+    var landing = from + raw;
+    if (landing >= 1 && landing <= 100 && E) {
+      if (E.SNAKES && E.SNAKES[landing] != null) out.tags.push('snake_risk');
+      if (E.LADDERS && E.LADDERS[landing] != null) out.tags.push('ladder_opportunity');
+    }
+    if (!out.tags.length) out.tags.push('board_movement');
+  }
+
+  function tagsFor(before, candidate) {
+    var out = { tags: [] }, action = candidate.action || {}, p = player(before, actionPid(before, action));
+    function add(tag) { if (out.tags.indexOf(tag) < 0) out.tags.push(tag); }
+    if (action.type === 'ROLL') {
+      if (candidate.category === CATEGORIES.RANDOM_ROLL) add('random_roll');
+      else {
+        add('manual_roll');
+        rollTags(before, actionPid(before, action), Number(action.value), candidate, out);
+      }
+    } else if (action.type === 'PLAY_CARD') {
+      var card = p && p.hand ? p.hand.filter(function (c) { return c.uid === action.uid; })[0] : null;
+      var id = String(card && card.id || candidate.cardId || '').toLowerCase(), type = cardType(card || { id: id });
+      if (type === 'Good') add('good_card');
+      else if (type === 'Bad') add('bad_card');
+      else if (type === 'Vertigo') add('vertigo_card');
+      if (id === 'gc10' || id === 'vc34' || id === 'vc35') add('instant_win_card');
+      if (DEFENSE_CARDS[id]) add('defense_card');
+      add(type === 'Bad' ? 'bad_card_resolution' : (type === 'Vertigo' ? 'vertigo_decision' : 'card_timing'));
+    } else if (action.type === 'END_TURN') {
+      if (playableCards(p).length) add('holding_cards'); else add('no_playable_card');
+      if (p && p.status && number(p.status.extraRolls, 0) > 0) add('extra_roll');
+    } else if (action.type === 'ANSWER') {
+      if (candidate.privateOptions) add('private_decision'); else { add('public_choice'); add('prompt_decision'); }
+    } else if (candidate.category === CATEGORIES.ACKNOWLEDGMENT) add('resolution');
+    return out.tags.map(safeTag).filter(function (t) { return !!t; });
+  }
+
+  function tieBreak(before, candidate, simulated, pid) {
+    if (simulated.gameover && samePid(simulated.winner, pid)) return 1000;
+    var a = candidate.action || {}, p = player(before, pid);
+    if (a.type === 'ROLL' && a.value != null && p) {
+      var from = number(p.tile, 0), raw = Number(a.value), seq = number(p.seq, 0);
+      if (from <= 0 && raw === 2 - from) return 500;
+      if (before.cfg && before.cfg.exactFinish !== false && raw === 100 - from && raw >= 1 && raw <= 6) return 400;
+      var wanted = before.cfg && before.cfg.sequenceWin === false ? null : SEQ_TILES[seq];
+      if (wanted && raw === wanted - from && wanted > from && wanted - from <= 6) return 300;
+      if (E && E.LADDERS && E.LADDERS[from + raw] != null) return 100;
+    }
+    if (a.type === 'PLAY_CARD') {
+      var id = String(candidate.cardId || '').toLowerCase();
+      if (id === 'gc10' || id === 'vc34' || id === 'vc35') return 200;
+      if (cardType({ id: id }) === 'Good') return 50;
+    }
+    return 0;
+  }
+
+  function simulationRandom(key) {
+    var seed = 2166136261;
+    String(key || '').split('').forEach(function (ch) {
+      seed = (Math.imul ? Math.imul(seed ^ ch.charCodeAt(0), 16777619) : ((seed ^ ch.charCodeAt(0)) * 16777619)) >>> 0;
+    });
+    return function () {
+      seed = (Math.imul ? Math.imul(seed, 1664525) + 1013904223 : (seed * 1664525 + 1013904223)) >>> 0;
+      return seed / 4294967296;
+    };
+  }
+  function evaluateCandidate(before, candidate, pid) {
+    var out = { candidate: candidate, score: null, scored: false, tieBreak: 0 };
+    var a = candidate.action || {};
+    if (candidate.privateOptions || candidate.category === CATEGORIES.ACKNOWLEDGMENT ||
+        candidate.category === CATEGORIES.ADMINISTRATIVE || (a.type === 'ROLL' && (a.value == null || a.value === ''))) return out;
+    var simulated, oldRandom = Math.random;
+    try {
+      simulated = clone(before);
+      simulated.history = [];
+      // Engine card draws and shuffles use Math.random.  Isolate that stream
+      // so evaluating a hypothetical move cannot change the real match.
+      Math.random = simulationRandom(before.version + '|' + pid + '|' + signature(candidate) + '|' + (a.uid || a.value || ''));
+      E.apply(simulated, a);
+    } catch (e) { return out; }
+    finally { Math.random = oldRandom; }
+    if (!simulated) return out;
+    out.score = evaluateState(simulated, pid);
+    out.scored = true;
+    out.tieBreak = tieBreak(before, candidate, simulated, pid);
+    return out;
+  }
+
+  /* The reference is a heuristic policy, not the best possible simulation.
+   * Prefer an immediate win or the tactical priority already expressed by
+   * tieBreak, then use the position score to resolve ties.  Keeping this
+   * separate from the maximum score is important: a chosen move can improve
+   * on the policy (a brilliant move), while a lower-scoring choice is reviewable. */
+  function referenceEvaluation(evaluated) {
+    var scored = (evaluated || []).filter(function (e) { return e && e.scored; });
+    if (!scored.length) return (evaluated || [])[0] || null;
+    return scored.slice().sort(function (a, b) {
+      return (b.tieBreak - a.tieBreak) || (b.score - a.score) ||
+        (signature(a.candidate) < signature(b.candidate) ? -1 : (signature(a.candidate) > signature(b.candidate) ? 1 : 0));
+    })[0];
+  }
+
+  function genericLabel(category, type, cardId, manualValue) {
+    if (category === CATEGORIES.RANDOM_ROLL || (type === 'ROLL' && (manualValue == null || manualValue === ''))) return 'ROLL d6';
+    if (type === 'ROLL') return 'ROLL ' + Number(manualValue);
+    if (category === CATEGORIES.CARD_PLAY) return cardId ? 'PLAY ' + String(cardId).toUpperCase() : 'PLAY CARD';
+    if (category === CATEGORIES.HOLD_TURN || type === 'END_TURN') return 'END TURN';
+    if (category === CATEGORIES.PROMPT_CHOICE) return 'PUBLIC CHOICE';
+    if (category === CATEGORIES.ACKNOWLEDGMENT) return 'CONTINUE';
+    if (category === CATEGORIES.ADMINISTRATIVE) return 'TABLE ACTION';
+    return 'OTHER ACTION';
+  }
+  function moveView(candidate, reference) {
+    if (!candidate) return null;
+    var a = candidate.action || {}, cardId = safeCardId(candidate.cardId || (a.type === 'PLAY_CARD' ? '' : ''));
+    var manualValue = a.type === 'ROLL' && a.value != null && a.value !== '' ? Number(a.value) : null;
+    var label = candidate.label;
+    if (reference && candidate.category === CATEGORIES.CARD_PLAY) label = 'PLAY CARD';
+    if (reference && candidate.category === CATEGORIES.PROMPT_CHOICE) label = candidate.privateOptions ? 'PRIVATE DECISION' : 'PUBLIC CHOICE';
+    if (!label || candidate.category === CATEGORIES.PROMPT_CHOICE || candidate.category === CATEGORIES.CARD_PLAY) {
+      label = genericLabel(candidate.category, a.type, reference ? null : cardId, manualValue);
+    }
+    if (candidate.category === CATEGORIES.PROMPT_CHOICE && candidate.privateOptions) label = 'PRIVATE DECISION';
+    return { type: safeActionType(a.type) || 'OTHER', category: candidate.category, label: String(label).slice(0, 80) };
+  }
+
+  function validAction(before, after, action, pid, candidates) {
+    var type = String(action.type || ''), milestones = freshMilestones(before, after), logs = newLogs(before, after);
+    if (type === 'ROLL') {
+      var roll = milestones.filter(function (m) { return m.type === 'roll' && samePid(m.pid, pid); }).pop();
+      return !!roll || (!before.rolledThisTurn && !!after.rolledThisTurn && after.lastDieRaw != null);
+    }
+    if (type === 'PLAY_CARD') {
+      var p = player(before, pid), card = p && p.hand ? p.hand.filter(function (c) { return c.uid === action.uid; })[0] : null;
+      if (!card) return false;
+      var afterPlayer = player(after, pid), stillHeld = afterPlayer && afterPlayer.hand && afterPlayer.hand.some(function (c) { return c.uid === action.uid; });
+      var playLog = logs.filter(function (l) { return l.cardId === card.id && / plays /.test(l.text || ''); }).pop();
+      var legalCandidate = candidates.some(function (c) { return signature(c) === signature({ action: action, privateOptions: false }); });
+      return !stillHeld || !!playLog || (legalCandidate && after.version !== before.version);
+    }
+    if (type === 'END_TURN') {
+      var turned = after.turnCount > before.turnCount || after.turnIndex !== before.turnIndex || (!before.gameover && after.gameover);
+      var extraRoll = !!before.rolledThisTurn && after.turnCount === before.turnCount && after.rolledThisTurn === false;
+      return !!before.canEndTurn && (!!turned || extraRoll);
+    }
+    if (type === 'ANSWER') return !!before.prompt && action.value != null && !!findCandidate(candidates, action) &&
+      (!after.prompt || after.version !== before.version || milestones.length > 0 || logs.length > 0);
+    if (type === 'ACK') return !!before.reveal && samePid(before.reveal.pid, pid) && after.version !== before.version;
+    if (type === 'ACK_BANNER' || type === 'ACK_ELIM') {
+      var banner = (before.banners || []).filter(function (b) {
+        return (b.pendingPids || []).some(function (pendingPid) { return samePid(pendingPid, pid); }) && (type === 'ACK_BANNER' || b.kind === 'out');
+      })[0];
+      var eliminationCleared = type === 'ACK_ELIM' && before.lastElimination && !after.lastElimination;
+      var bannerCleared = false;
+      if (banner) {
+        var afterBanner = (after.banners || []).filter(function (b) { return b.id === banner.id; })[0];
+        bannerCleared = !afterBanner || !(afterBanner.pendingPids || []).some(function (pendingPid) { return samePid(pendingPid, pid); });
+      }
+      return !!((banner && bannerCleared) || eliminationCleared);
+    }
+    if (/^DM_/.test(type) || /^(START|SET_CONFIG|SET_NAME|RESET|LEAVE)$/.test(type)) return after.version !== before.version;
+    return false;
+  }
+
+  function sanitizeMoveView(view, fallbackType, fallbackCategory, cardId, manualValue) {
+    view = view || {};
+    var type = safeActionType(view.type) || safeActionType(fallbackType) || 'OTHER';
+    var category = CATEGORIES[String(view.category || fallbackCategory || '').toUpperCase()] || fallbackCategory || CATEGORIES.OTHER;
+    var allowed = Object.keys(CATEGORIES).map(function (k) { return CATEGORIES[k]; });
+    if (allowed.indexOf(category) < 0) category = CATEGORIES.OTHER;
+    var label = genericLabel(category, type, cardId || null, manualValue);
+    // A reference roll has its own value; do not regenerate its label from
+    // the chosen roll's manualValue.  Only accept the strict public ROLL
+    // spelling, never an arbitrary supplied label.
+    if (type === 'ROLL') {
+      var rollLabel = /^ROLL ([1-6])$/.exec(String(view.label || ''));
+      if (rollLabel && category === CATEGORIES.MANUAL_ROLL) label = 'ROLL ' + rollLabel[1];
+      else if (category === CATEGORIES.RANDOM_ROLL) label = 'ROLL d6';
+    }
+    return { type: type, category: category, label: label };
+  }
+
+  function reasonFor(category, comparison, scored, rating, referenceRating, privateOptions) {
+    if (privateOptions) return 'Private choice details are redacted; no rating or reference comparison is exposed.';
+    if (!scored && category === CATEGORIES.RANDOM_ROLL) return 'Rolling is a legal action, but the die result is random. The roll outcome is not scored as a mistake.';
+    if (!scored && category === CATEGORIES.ACKNOWLEDGMENT) return 'This is a resolution action, not a strategic move; it is not rated.';
+    if (!scored) return 'This action could not be compared reliably with the reference policy; it is left unscored.';
+    if (comparison === 'matches_reference') return 'Chosen action matches the transparent heuristic reference policy.';
+    if (comparison === 'matches_reference_rating') return 'Chosen action has the same heuristic score as the reference, but is a different legal action.';
+    if (comparison === 'better_than_reference') return 'Chosen action scored above the reference heuristic; this is still not proof of optimal play.';
+    return 'Chosen action scored ' + rating + '/100 versus reference ' + referenceRating + '/100. Review the decision; this is not a certain mistake.';
+  }
+
+  function sanitizeEvent(event, options) {
+    options = options || {};
+    if (!event || !event.actionType) return null;
+    var privateOptions = !!event.privateOptions ||
+      (String(event.actionType || '').toUpperCase() === 'ANSWER' && event.privateOptions == null);
+    var type = safeActionType(event.actionType), category = String(event.category || event.recognitionCategory || CATEGORIES.OTHER);
+    var allowed = Object.keys(CATEGORIES).map(function (k) { return CATEGORIES[k]; });
+    if (allowed.indexOf(category) < 0) category = CATEGORIES.OTHER;
+    var pid = event.pid == null && event.seat == null ? null : Number(event.pid != null ? event.pid : event.seat);
+    if (pid != null && !isFinite(pid)) pid = null;
+    // Null is missing data, not numeric zero.  A rated event must have both
+    // sides of the comparison; otherwise fail closed as unscored.
+    var rating = event.rating == null ? NaN : Number(event.rating);
+    var referenceRating = event.referenceRating == null ? NaN : Number(event.referenceRating);
+    var scored = event.scored === true && isFinite(rating) && isFinite(referenceRating) && !privateOptions;
+    if (scored) {
+      // Normalize before deriving the delta and tier so the displayed numbers
+      // and the named label can never disagree at a threshold boundary.
+      rating = clamp(Math.round(rating), 0, 100);
+      referenceRating = clamp(Math.round(referenceRating), 0, 100);
+    } else {
+      rating = null; referenceRating = null;
+    }
+    var comparison = COMPARISONS[event.comparison] ? String(event.comparison) : (scored ? 'review' : 'unscored');
+    if (!scored) comparison = 'unscored';
+    else if (rating > referenceRating) comparison = 'better_than_reference';
+    else if (rating < referenceRating) comparison = 'review';
+    else if (comparison !== 'matches_reference') comparison = 'matches_reference_rating';
+    var cardId = safeCardId(event.cardId), manualValue = event.manualValue == null ? null : Number(event.manualValue);
+    if (manualValue != null && (!isFinite(manualValue) || manualValue < 1 || manualValue > 6)) manualValue = null;
+    var chosen = sanitizeMoveView(event.chosen, type, category, cardId, manualValue);
+    var reference = sanitizeMoveView(event.referenceMove, type, category, null, manualValue);
+    if (privateOptions) {
+      chosen = { type: 'ANSWER', category: CATEGORIES.PROMPT_CHOICE, label: 'PRIVATE DECISION' };
+      reference = { type: 'ANSWER', category: CATEGORIES.PROMPT_CHOICE, label: 'PRIVATE DECISION' };
+      cardId = null; manualValue = null;
+    }
+    var rawTags = Array.isArray(event.tags) ? event.tags : (Array.isArray(event.recognitionTags) ? event.recognitionTags : []);
+    var tags = rawTags.map(safeTag).filter(function (t, i, a) { return t && a.indexOf(t) === i; }).slice(0, 24);
+    if (privateOptions) tags = [];
+    var logN = !privateOptions && event.logN != null && isFinite(Number(event.logN)) ? Number(event.logN) : null;
+    var rawCites = Array.isArray(event.cites) ? event.cites : [];
+    var cites = privateOptions ? [] : rawCites.map(Number).filter(function (n) { return isFinite(n) && n > 0; }).slice(0, 12);
+    var alternativeCount = !privateOptions && event.alternativeCount != null && isFinite(Number(event.alternativeCount))
+      ? clamp(Math.round(Number(event.alternativeCount)), 0, 100) : null;
+    var tier = scored && isFinite(rating) && isFinite(referenceRating)
+      ? tierForDelta(rating - referenceRating, true, alternativeCount) : TIERS.UNSCORED;
+    if (privateOptions) tier = TIERS.UNSCORED;
+    var out = { actionType: type || 'OTHER', pid: pid, seat: pid, category: category,
+      recognitionCategory: category, chosen: chosen, referenceMove: reference,
+      rating: scored ? rating : null,
+      referenceRating: scored ? referenceRating : null,
+      ratingDelta: scored ? rating - referenceRating : null,
+      comparison: comparison, scored: scored, privateOptions: privateOptions,
+      tier: tier, tierLabel: tierLabel(tier), tierReason: tierReason(tier), alternativeCount: alternativeCount,
+      tags: tags, cardId: cardId, manualValue: manualValue,
+      promptOp: !privateOptions ? safePromptOp(event.promptOp) : null,
+      logN: logN, cites: cites,
+      reason: reasonFor(category, comparison, scored, rating, referenceRating, privateOptions) };
+    if (privateOptions) {
+      out.rating = null; out.referenceRating = null; out.ratingDelta = null;
+      out.logN = null; out.cites = []; out.cardId = null; out.manualValue = null; out.promptOp = null;
+      out.tier = TIERS.UNSCORED; out.tierLabel = tierLabel(TIERS.UNSCORED); out.tierReason = tierReason(TIERS.UNSCORED);
+      out.alternativeCount = null;
+      out.reason = 'Private choice details are redacted; no rating or reference comparison is exposed.';
+    }
+    return out;
+  }
+
+  function makeEvent(before, after, action, pid, candidates, evaluated) {
+    var type = String(action.type || ''), chosen = findCandidate(candidates, action);
+    var category = chosen ? chosen.category : (/^DM_/.test(type) || /^(START|SET_CONFIG|SET_NAME|RESET|LEAVE)$/.test(type) ? CATEGORIES.ADMINISTRATIVE : CATEGORIES.OTHER);
+    if (!chosen && type === 'ROLL') {
+      var manualRoll = action.value != null && action.value !== '' ? true : !!(before.cfg && before.cfg.manualDice);
+      chosen = { action: action, category: manualRoll ? CATEGORIES.MANUAL_ROLL : CATEGORIES.RANDOM_ROLL,
+        label: action.value == null || action.value === '' ? 'ROLL d6' : 'ROLL ' + action.value };
+    }
+    if (!chosen && type === 'PLAY_CARD') {
+      var p = player(before, pid), card = p && p.hand ? p.hand.filter(function (c) { return c.uid === action.uid; })[0] : null;
+      chosen = { action: action, category: CATEGORIES.CARD_PLAY, cardId: card && card.id, label: card ? 'PLAY ' + String(card.id).toUpperCase() : 'PLAY CARD' };
+    }
+    if (!chosen && type === 'END_TURN') chosen = { action: action, category: CATEGORIES.HOLD_TURN, label: 'END TURN' };
+    if (!chosen && type === 'ANSWER') chosen = { action: action, category: CATEGORIES.PROMPT_CHOICE, privateOptions: isPrivatePrompt(before.prompt), label: isPrivatePrompt(before.prompt) ? 'PRIVATE DECISION' : 'PUBLIC CHOICE' };
+    if (!chosen && (type === 'ACK' || type === 'ACK_BANNER' || type === 'ACK_ELIM')) chosen = { action: action, category: CATEGORIES.ACKNOWLEDGMENT, label: 'CONTINUE' };
+    if (!chosen) chosen = { action: action, category: category, label: 'OTHER ACTION' };
+    category = chosen.category || category;
+    var referenceEval = referenceEvaluation(evaluated);
+    var reference = referenceEval ? referenceEval.candidate : chosen;
+    var chosenEval = evaluated.filter(function (e) { return signature(e.candidate) === signature(chosen); })[0] || null;
+    var privateOptions = !!chosen.privateOptions || (type === 'ANSWER' && isPrivatePrompt(before.prompt));
+    var scored = !!(chosenEval && chosenEval.scored && !privateOptions);
+    var rating = scored ? chosenEval.score : null, referenceRating = scored && referenceEval ? referenceEval.score : null;
+    var comparison = 'unscored';
+    if (scored && referenceEval) {
+      if (signature(chosen) === signature(reference)) comparison = 'matches_reference';
+      else if (rating > referenceRating) comparison = 'better_than_reference';
+      else if (rating === referenceRating) comparison = 'matches_reference_rating';
+      else comparison = 'review';
+    }
+    var alternativeCount = candidates.filter(function (c) { return !c.privateOptions; }).length;
+    var tier = tierForDelta(scored && isFinite(referenceRating) ? rating - referenceRating : null, scored, alternativeCount);
+    var reason;
+    if (privateOptions) reason = 'Private choice details are redacted; no rating or reference comparison is exposed.';
+    else if (!scored && chosen.category === CATEGORIES.RANDOM_ROLL) reason = 'Rolling is a legal action, but the die result is random. The roll outcome is not scored as a mistake.';
+    else if (!scored && chosen.category === CATEGORIES.ACKNOWLEDGMENT) reason = 'This is a resolution action, not a strategic move; it is not rated.';
+    else if (!scored) reason = 'This action could not be compared reliably with the reference policy; it is left unscored.';
+    else if (comparison === 'matches_reference') reason = 'Chosen action matches the transparent heuristic reference policy.';
+    else if (comparison === 'matches_reference_rating') reason = 'Chosen action has the same heuristic score as the reference, but is a different legal action.';
+    else if (comparison === 'better_than_reference') reason = 'Chosen action scored above the reference heuristic; this is still not proof of optimal play.';
+    else reason = 'Chosen action scored ' + rating + '/100 versus reference ' + referenceRating + '/100. Review the decision; this is not a certain mistake.';
+    var cardId = chosen.cardId || (action.type === 'PLAY_CARD' && player(before, pid) ? (player(before, pid).hand.filter(function (c) { return c.uid === action.uid; })[0] || {}).id : null);
+    var manualValue = action.type === 'ROLL' && action.value != null && action.value !== '' ? Number(action.value) : null;
+    var logs = newLogs(before, after), logN = null, cites = [];
+    if (!privateOptions) {
+      if (action.type === 'ROLL') {
+        var roll = freshMilestones(before, after).filter(function (m) { return m.type === 'roll' && samePid(m.pid, pid); }).pop();
+        if (roll) { logN = number(roll.n, null); cites = [logN]; }
+      } else if (logs.length) {
+        logN = number(logs[logs.length - 1].n, null);
+        cites = logs.slice(-2).map(function (l) { return number(l.n, 0); }).filter(function (n) { return n > 0; });
+      }
+    }
+    var event = { actionType: type || 'OTHER', pid: pid, seat: pid, category: category,
+      chosen: moveView(chosen, false), referenceMove: moveView(reference, true),
+      rating: rating, referenceRating: referenceRating, ratingDelta: scored && referenceRating != null ? rating - referenceRating : null,
+      comparison: comparison, scored: scored, privateOptions: privateOptions,
+      tier: tier, tierLabel: tierLabel(tier), tierReason: tierReason(tier), alternativeCount: alternativeCount,
+      tags: tagsFor(before, chosen), cardId: safeCardId(cardId), manualValue: manualValue,
+      promptOp: !privateOptions && before.prompt && before.prompt.data ? safePromptOp(before.prompt.data.op) : null,
+      logN: logN, cites: cites, reason: reason };
+    return sanitizeEvent(event, { detailed: true });
+  }
+
+  function handleUndo(session, before) {
+    var index = -1;
+    for (var i = (session.checkpoints || []).length - 1; i >= 0; i--) {
+      if (number(session.checkpoints[i].afterVersion, -1) === number(before.version, -2)) { index = i; break; }
+    }
+    if (index >= 0) {
+      var point = session.checkpoints[index];
+      session.events = session.events.slice(0, point.eventsLength);
+      session.checkpoints = session.checkpoints.slice(0, index + 1);
+      session.rebuilt = false;
+    } else {
+      // Without a matching checkpoint, retaining events could attribute an
+      // undone action to the wrong state.  Start a clean, explicitly marked
+      // analysis rather than guessing.
+      session.events = []; session.checkpoints = []; session.rebuilt = true;
+    }
+    session.archived = false;
+    return { undo: true };
+  }
+
+  function recordAction(session, before, after, action) {
+    if (!session || !before || !after || !action || !action.type) return null;
+    action = action || {};
+    if (!Array.isArray(session.events)) session.events = [];
+    if (!Array.isArray(session.checkpoints)) session.checkpoints = [];
+    if (action.type === 'OBSERVE') return null;
+    before = engineSnapshot(before);
+    if (action.type === 'UNDO') return handleUndo(session, before);
+    var pid = actionPid(before, action);
+    var candidates = legalCandidates(before, pid, { manualOverride: action.value != null && action.value !== '' });
+    if (!validAction(before, after, action, pid, candidates)) return null;
+    var evaluated = candidates.map(function (candidate) { return evaluateCandidate(before, candidate, pid); });
+    var event = makeEvent(before, after, action, pid, candidates, evaluated);
+    if (!event) return null;
+    if (!Array.isArray(session.events)) session.events = [];
+    if (!Array.isArray(session.checkpoints)) session.checkpoints = [];
+    session.checkpoints.push({ beforeVersion: number(before.version, 0), afterVersion: number(after.version, 0),
+      eventsLength: session.events.length });
+    if (session.checkpoints.length > 40) session.checkpoints.shift();
+    session.events.push(event);
+    if (session.events.length > MAX_EVENTS) {
+      session.events = session.events.slice(-MAX_EVENTS);
+      session.truncated = true;
+    }
+    session.archived = false;
+    return event;
+  }
+
+  function resultFor(state) {
+    var winner = state && state.winner != null ? Number(state.winner) : null;
+    var w = player(state, winner), reason = String(state && state.endReason || ''), path = 'in progress';
+    if (state && state.roomClosed) path = 'closed room';
+    else if (state && state.gameover && !w) path = /vc20/i.test(reason) ? 'no winner (VC20)' : 'no winner';
+    else if (w && (w.seq === 3 || /3 → 7 → 13/.test(reason))) path = '3 → 7 → 13';
+    else if (w && /gc10/i.test(reason)) path = 'GC10 card win';
+    else if (w && /vc34|vc35/i.test(reason)) path = 'VC34 + VC35 card win';
+    else if (w && /last player standing/i.test(reason)) path = 'last player standing';
+    else if (w && /tile 100|gc15|gc21/i.test(reason)) path = 'tile 100';
+    else if (w && /eliminat|tile −9|landed on/i.test(reason)) path = 'elimination';
+    else if (state && state.gameover) path = 'game over';
+    return { winner: winner, winnerName: w ? safeName(w.name, winner) : null, reason: reason,
+      path: path, headline: state && state.roomClosed ? 'ROOM CLOSED' : (!state || !state.gameover ? 'MATCH IN PROGRESS' : (w ? w.name + ' WINS' : 'NO ONE WINS')) };
+  }
+
+  function strategyFor(events) {
+    var scored = events.filter(function (e) { return e.scored; });
+    if (!scored.length) return { key: 'insufficient', title: 'Insufficient scored decisions',
+      text: 'No reliable reference comparison is available yet. Random rolls, private choices, and resolutions are not ranked as mistakes.' };
+    var counts = {}, reviews = 0, matches = 0, cards = 0, holds = 0;
+    scored.forEach(function (e) {
+      (e.tags || []).forEach(function (tag) { counts[tag] = (counts[tag] || 0) + 1; });
+      if (e.comparison === 'review') reviews++;
+      if (e.comparison === 'matches_reference' || e.comparison === 'matches_reference_rating' || e.comparison === 'better_than_reference') matches++;
+      if (e.category === CATEGORIES.CARD_PLAY) cards++;
+      if (e.category === CATEGORIES.HOLD_TURN) holds++;
+    });
+    var key = 'balanced', title = 'Mixed decision pattern', text = 'The recorded decisions contain a mixture of board, card, and turn choices. Review the individual comparisons rather than inferring a fixed playing style.';
+    function pick(candidateKey, candidateTitle, candidateText, threshold) {
+      if ((counts[candidateKey] || 0) >= (threshold || 1) && counts[candidateKey] >= 2) { key = candidateKey; title = candidateTitle; text = candidateText; return true; }
+      return false;
+    }
+    if (pick('exact_finish', 'Exact-finish pattern', 'Observable play includes repeated exact-finish or sequence opportunities. Hypothesis: exact-finish planning may be a useful review focus; this does not describe private intent.', 2)) {
+      // selected
+    } else if (pick('nemo_recovery', 'Point Nemo pattern', 'Observable play includes repeated Point Nemo recovery decisions. Hypothesis: recovery planning may be worth practicing; board luck and table rulings remain relevant.', 2)) {
+      // selected
+    } else if (pick('card_timing', 'Card-timing pattern', 'Observable play includes repeated card-play decisions. Hypothesis: card timing may be a useful review focus; this is a behavioral hypothesis, not a claim about private knowledge.', 2)) {
+      // selected
+    } else if (reviews > matches && holds > cards) {
+      key = 'cautious_hold_pattern'; title = 'Hold-turn review pattern';
+      text = 'More hold-turn decisions were marked for review than reference matches. Hypothesis: a more cautious card-holding pattern is possible; this is not a psychological diagnosis.';
+    } else if (cards > holds && matches >= cards * 0.5) {
+      key = 'active_card_pattern'; title = 'Active card-play pattern';
+      text = 'The recorded choices show more card plays than hold-turn decisions. Hypothesis: a more active card-play pattern is possible; card outcomes and randomness limit interpretation.';
+    }
+    return { key: key, title: title, text: text };
+  }
+
+  function summarize(state, session) {
+    if (!state) return null;
+    var events = (session && Array.isArray(session.events) ? session.events : []).map(function (e) { return sanitizeEvent(e, { detailed: true }); }).filter(function (e) { return !!e; });
+    var categories = {}, tiers = cleanTierCounts({});
+    Object.keys(CATEGORIES).forEach(function (k) { categories[CATEGORIES[k]] = 0; });
+    events.forEach(function (e) {
+      categories[e.category] = (categories[e.category] || 0) + 1;
+      if (tiers[e.tier] != null) tiers[e.tier]++;
+    });
+    var players = (state.players || []).map(function (p, i) {
+      var mine = events.filter(function (e) { return samePid(e.pid, i); });
+      var scored = mine.filter(function (e) { return e.scored; });
+      var average = scored.length ? scored.reduce(function (sum, e) { return sum + Number(e.rating); }, 0) / scored.length : null;
+      var matches = scored.filter(function (e) { return e.comparison === 'matches_reference' || e.comparison === 'matches_reference_rating' || e.comparison === 'better_than_reference'; }).length;
+      var reviews = scored.filter(function (e) { return e.comparison === 'review'; }).length;
+      var tierCounts = cleanTierCounts({});
+      mine.forEach(function (e) { if (tierCounts[e.tier] != null) tierCounts[e.tier]++; });
+      var strategy = strategyFor(mine);
+      return { seat: i, name: safeName(p.name, i), tile: number(p.tile, 0), alive: p.alive !== false,
+        seq: number(p.seq, 0), winner: samePid(state.winner, i), scoredMoves: scored.length,
+        unscoredMoves: mine.length - scored.length, rating: average == null ? null : Math.round(average),
+        averageRating: average == null ? null : Math.round(average * 10) / 10,
+        referenceMatches: matches, reviewMoves: reviews, tierCounts: tierCounts, strategy: strategy,
+        behavioralHypothesis: strategy.text,
+        confidence: scored.length < 3 ? 'insufficient' : (scored.length < 8 ? 'low' : 'moderate') };
+    });
+    var ranked = players.filter(function (p) { return p.scoredMoves > 0 && p.rating != null; }).sort(function (a, b) {
+      return (b.averageRating - a.averageRating) || (b.referenceMatches - a.referenceMatches) ||
+        (b.scoredMoves - a.scoredMoves) || (a.seat - b.seat);
+    });
+    var rankings = ranked.map(function (p, i) { return Object.assign({ rank: i + 1 }, p); });
+    return { gameId: session && session.gameId ? String(session.gameId) : '', completedAt: state.gameover ? Date.now() : 0,
+      configKey: configKey(state), config: { exactFinish: !state.cfg || state.cfg.exactFinish !== false,
+        sequenceWin: !state.cfg || state.cfg.sequenceWin !== false, manualDice: !!(state.cfg && state.cfg.manualDice), online: !!(state.cfg && state.cfg.online) },
+      result: resultFor(state), rounds: number(state.round, 1), turns: number(state.turnCount, 0),
+      players: players, rankings: rankings, moves: events, categories: categories, tiers: tiers,
+      method: { source: 'engine actions and observable match state', reference: 'transparent heuristic reference policy', moveTiers: tierMethod(),
+        ratingScale: '0–100 relative heuristic score; not a win probability', optimalPlay: false,
+        randomRolls: 'unscored as mistakes', privateChoices: 'redacted and unscored',
+        rankings: 'average rating among scored decisions; unranked players have no scored decisions',
+        behavioralHypotheses: 'observed patterns only; not claims about private knowledge or personality',
+        rebuilt: !!(session && session.rebuilt), truncated: !!(session && session.truncated) } };
+  }
+
+  function publicPlayer(p) {
+    return { seat: Number(p.seat), name: safeName(p.name, p.seat), tile: number(p.tile, 0), alive: !!p.alive,
+      seq: number(p.seq, 0), winner: !!p.winner, scoredMoves: number(p.scoredMoves, 0), unscoredMoves: number(p.unscoredMoves, 0),
+      rating: p.rating == null ? null : number(p.rating, 0), averageRating: p.averageRating == null ? null : number(p.averageRating, 0),
+      referenceMatches: number(p.referenceMatches, 0), reviewMoves: number(p.reviewMoves, 0),
+      tierCounts: cleanTierCounts(p.tierCounts),
+      strategy: p.strategy ? { key: String(p.strategy.key || 'balanced'), title: String(p.strategy.title || 'Mixed decision pattern'),
+        text: String(p.strategy.text || '') } : null,
+      behavioralHypothesis: String(p.behavioralHypothesis || ''), confidence: String(p.confidence || 'insufficient') };
+  }
+
+  function publicSummary(summary, options) {
+    options = options || {};
+    if (!summary) return null;
+    var seat = options.seat == null ? null : Number(options.seat);
+    var moves = (Array.isArray(summary.moves) ? summary.moves : []).map(function (e) { return sanitizeEvent(e, { detailed: false }); }).filter(function (e) { return !!e; });
+    if (!options.allMoves) {
+      if (seat != null && isFinite(seat)) moves = moves.filter(function (e) { return samePid(e.pid, seat); });
+      else moves = [];
+    }
+    var players = (Array.isArray(summary.players) ? summary.players : []).map(publicPlayer);
+    var rankings = (Array.isArray(summary.rankings) ? summary.rankings : []).map(function (p) { return Object.assign({ rank: number(p.rank, 0) }, publicPlayer(p)); });
+    return { gameId: String(summary.gameId || ''), completedAt: number(summary.completedAt, 0),
+      configKey: String(summary.configKey || ''), config: { exactFinish: !summary.config || summary.config.exactFinish !== false,
+        sequenceWin: !summary.config || summary.config.sequenceWin !== false, manualDice: !!(summary.config && summary.config.manualDice),
+        online: !!(summary.config && summary.config.online) },
+      result: summary.result ? { winner: summary.result.winner == null ? null : Number(summary.result.winner),
+        winnerName: summary.result.winnerName == null ? null : String(summary.result.winnerName), reason: String(summary.result.reason || ''),
+        path: String(summary.result.path || 'game over'), headline: String(summary.result.headline || '') } : null,
+      rounds: number(summary.rounds, 0), turns: number(summary.turns, 0), players: players, rankings: rankings,
+      tiers: cleanTierCounts(summary.tiers),
+      moves: moves.slice(-100), method: { source: 'observable engine actions', reference: 'transparent heuristic reference policy', moveTiers: tierMethod(),
+        ratingScale: '0–100 relative heuristic score; not a win probability', optimalPlay: false,
+        randomRolls: 'unscored as mistakes', privateChoices: 'redacted and unscored',
+        rankings: 'average rating among scored decisions; unranked players have no scored decisions',
+        behavioralHypotheses: 'observed patterns only; not claims about private knowledge or personality',
+        rebuilt: !!(summary.method && summary.method.rebuilt), truncated: !!(summary.method && summary.method.truncated) } };
+  }
+
+  function preview(state, seat) {
+    seat = Number(seat);
+    var candidates = legalCandidates(state, seat), evaluated = candidates.map(function (c) { return evaluateCandidate(state, c, seat); });
+    var reference = referenceEvaluation(evaluated);
+    var alternativeCount = candidates.filter(function (c) { return !c.privateOptions; }).length;
+    var referenceScore = reference && reference.scored ? reference.score : null;
+    var referenceTier = reference && reference.scored ? tierForDelta(0, true, alternativeCount) : TIERS.UNSCORED;
+    return { seat: seat, referenceMove: reference ? moveView(reference.candidate, true) : null,
+      referenceRating: referenceScore, referenceTier: referenceTier, referenceTierLabel: tierLabel(referenceTier),
+      moves: evaluated.map(function (e) {
+        var c = e.candidate, a = c.action || {};
+        var tier = tierForDelta(e.scored && referenceScore != null ? e.score - referenceScore : null, e.scored, alternativeCount);
+        return { actionType: safeActionType(a.type) || 'OTHER', category: c.category,
+          label: c.privateOptions ? 'PRIVATE DECISION' : String(c.label || genericLabel(c.category, a.type, c.cardId, a.value)).slice(0, 80),
+          rating: e.scored ? e.score : null, scored: e.scored, privateOptions: !!c.privateOptions,
+          tier: tier, tierLabel: tierLabel(tier), tierReason: tierReason(tier),
+          alternativeCount: c.privateOptions ? null : alternativeCount,
+          cardId: c.category === CATEGORIES.CARD_PLAY ? safeCardId(c.cardId) : null,
+          manualValue: a.type === 'ROLL' && a.value != null ? Number(a.value) : null };
+      }),
+      method: { reference: 'transparent heuristic reference policy', optimalPlay: false, moveTiers: tierMethod(),
+        randomRolls: 'unscored as mistakes', privateChoices: 'redacted and unscored' } };
+  }
+
+  function normalizeSession(session) {
+    if (!session) return null;
+    var events = (Array.isArray(session.events) ? session.events : []).map(function (e) { return sanitizeEvent(e, { detailed: false }); }).filter(function (e) { return !!e; }).slice(-MAX_EVENTS);
+    return { gameId: String(session.gameId || makeId()), configKey: String(session.configKey || ''),
+      events: events, createdAt: number(session.createdAt, Date.now()), rebuilt: !!session.rebuilt,
+      truncated: !!session.truncated, archived: !!session.archived };
+  }
+
+  function roomPayload(session, state, seat) {
+    if (!session) return { enabled: false };
+    var summary = summarize(state, session);
+    return { enabled: true, summary: publicSummary(summary, { seat: seat, includeMoves: true }),
+      preview: preview(state, seat) };
+  }
+
+  return { CATEGORIES: CATEGORIES, TIERS: TIERS, TIER_LABELS: TIER_LABELS, TIER_THRESHOLDS: TIER_THRESHOLDS,
+    SESSION_KEY: SESSION_KEY, MAX_EVENTS: MAX_EVENTS, tierForDelta: tierForDelta, tierMethod: tierMethod,
+    makeId: makeId, configKey: configKey, capture: capture, createSession: createSession,
+    legalCandidates: legalCandidates, evaluateState: evaluateState, recordAction: recordAction,
+    summarize: summarize, publicSummary: publicSummary, normalizeSession: normalizeSession,
+    preview: preview, roomPayload: roomPayload, sanitizeEvent: sanitizeEvent, isPrivatePrompt: isPrivatePrompt };
+});
+
+</script>
+<script>
+/* VUSAL — local move recognition and heuristic strategy measurements.
+ *
+ * This module recognizes actions at the engine boundary; it does not infer
+ * moves from pictures or expose another player's private information. Board
+ * events and card outcomes are measurements, never automatic judgements.
+ * It is intentionally local-only: online rooms use the existing public-view
+ * coach and its separate privacy boundary.
+ */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./engine.js'), require('./cards_data.js'));
+  else root.VusalMoveRecognition = factory(root.VusalEngine, root.VUSAL_CARDS);
+})(typeof self !== 'undefined' ? self : globalThis, function (E, CARDS) {
+  'use strict';
+
+  var CATEGORIES = {
+    RANDOM_ROLL: 'random_roll', MANUAL_ROLL: 'manual_roll', CARD_PLAY: 'card_play',
+    HOLD_TURN: 'hold_turn', PROMPT_CHOICE: 'prompt_choice', ACKNOWLEDGMENT: 'acknowledgment',
+    UNDO: 'undo', ADMINISTRATIVE: 'administrative', OTHER: 'other'
+  };
+  var SEQ_TILES = [3, 7, 13];
+  var DEFENSE_CARDS = { gc8: true, gc11: true, gc13: true, gc15: true, gc20: true, gc21: true, gc24: true, gc33: true, vc25: true, vc32: true };
+
+  function number(value, fallback) {
+    var n = Number(value);
+    return isFinite(n) ? n : (fallback == null ? 0 : fallback);
+  }
+  function player(state, pid) { return state && state.players ? state.players[pid] : null; }
+  function samePid(a, b) { return a != null && b != null && Number(a) === Number(b); }
+  function sequenceTurn(p) { return p && p.seqTurn != null ? number(p.seqTurn, -1) : -1; }
+  function playableCards(p) {
+    return p && p.hand ? p.hand.filter(function (c) { return !c.sticky && !c.passive && c.playable !== false; }) : [];
+  }
+  function cardType(card) {
+    if (!card) return 'unknown';
+    var id = typeof card === 'string' ? card : card.id;
+    return CARDS && CARDS[id] && CARDS[id].type ? CARDS[id].type : (card.type || 'unknown');
+  }
+  function isPrivatePrompt(prompt) {
+    if (!prompt) return false;
+    var data = prompt.data || {};
+    return !!(prompt.privateOptions || prompt.kind === 'cards' || prompt.peek ||
+      (data && (Array.isArray(data.cards) || data.card)));
+  }
+  function addTag(out, tag) { if (tag && out.tags.indexOf(tag) < 0) out.tags.push(tag); }
+  function safeMilestone(m) {
+    if (!m) return null;
+    var out = { type: String(m.type || ''), n: number(m.n, 0), pid: m.pid == null ? null : Number(m.pid),
+      round: number(m.round, 0), turnCount: number(m.turnCount, 0) };
+    ['from', 'to', 'tile', 'step', 'raw', 'die', 'fromTile', 'toTile', 'target'].forEach(function (key) {
+      if (m[key] != null && isFinite(Number(m[key]))) out[key] = Number(m[key]);
+    });
+    // Deliberately do not copy cardId, reason, logs, hands, or prompt data.
+    return out;
+  }
+
+  /* A transient, whitelisted snapshot for action classification. The app does
+   * not persist this object. In particular, private prompt options are never
+   * copied, even transiently, and no deck/discard/undo data is included. */
+  function capture(state) {
+    if (!state) return null;
+    var cfg = state.cfg || {};
+    var privatePrompt = isPrivatePrompt(state.prompt);
+    return {
+      version: number(state.version, 0), phase: String(state.phase || ''), gameover: !!state.gameover,
+      winner: state.winner == null ? null : Number(state.winner), endReason: String(state.endReason || ''),
+      cfg: { manualDice: !!cfg.manualDice, exactFinish: cfg.exactFinish !== false, sequenceWin: cfg.sequenceWin !== false },
+      round: number(state.round, 1), turnCount: number(state.turnCount, 0), turnIndex: number(state.turnIndex, 0),
+      nextLogN: number(state.nextLogN, 0), rolledThisTurn: !!state.rolledThisTurn, canEndTurn: !!state.canEndTurn,
+      lastDieRaw: state.lastDieRaw == null ? null : Number(state.lastDieRaw),
+      lastDie: state.lastDie == null ? null : Number(state.lastDie),
+      players: (state.players || []).map(function (p, i) {
+        return { i: i, tile: number(p.tile, 0), alive: p.alive !== false, seq: number(p.seq, 0), seqTurn: sequenceTurn(p),
+          hand: (p.hand || []).map(function (c) {
+            return { uid: c.uid, id: String(c.id || ''), sticky: !!c.sticky, passive: !!c.passive, playable: c.playable !== false };
+          }) };
+      }),
+      prompt: state.prompt ? {
+        forPid: number(state.prompt.forPid, number(state.turnIndex, 0)), kind: String(state.prompt.kind || 'options'),
+        privateOptions: privatePrompt, op: privatePrompt ? null : (state.prompt.data && state.prompt.data.op ? String(state.prompt.data.op) : null),
+        options: privatePrompt ? [] : (state.prompt.options || []).map(function (o) {
+          return { label: String(o.label || o.value || ''), value: o.value, disabled: !!o.disabled };
+        })
+      } : null,
+      reveal: state.reveal ? { pid: Number(state.reveal.pid) } : null,
+      banners: (state.banners || []).map(function (b) {
+        return { id: b.id, kind: String(b.kind || ''), pendingPids: (b.pendingPids || []).map(Number) };
+      }),
+      queue: (state.queue || []).map(function (q) { return { t: String(q.t || ''), pid: q.pid == null ? null : Number(q.pid) }; }),
+      lastElimination: state.lastElimination ? { pid: Number(state.lastElimination.pid) } : null,
+      milestones: (state.milestones || []).map(safeMilestone).filter(function (m) { return !!m; })
+    };
+  }
+
+  function actionPid(before, action) {
+    if (action.seat != null) return Number(action.seat);
+    if (action.pid != null) return Number(action.pid);
+    if (action.type === 'ANSWER' && before.prompt) return Number(before.prompt.forPid);
+    if (action.type === 'ACK' && before.reveal) return Number(before.reveal.pid);
+    if ((action.type === 'ACK_BANNER' || action.type === 'ACK_ELIM') && before.banners && before.banners.length) {
+      var pending = before.banners[0].pendingPids || [];
+      if (pending.length) return Number(pending[0]);
+    }
+    return Number(before.turnIndex);
+  }
+  function freshMilestones(before, after) {
+    if (!before || !after) return [];
+    var since = number(before.nextLogN, 0);
+    return (after.milestones || []).filter(function (m) { return number(m.n, 0) > since; });
+  }
+  function hasLogAfter(before, after) {
+    var since = number(before.nextLogN, 0);
+    return (after.log || []).some(function (l) { return number(l.n, 0) > since; });
+  }
+  function manualRoll(before, action) {
+    return !!(before.cfg && before.cfg.manualDice) || (action.value != null && action.value !== '');
+  }
+
+  function rollTags(before, pid, raw, die, fromTile, milestones, out) {
+    var p = player(before, pid);
+    if (!p) return;
+    var seq = number(p.seq, 0);
+    if (fromTile <= 0) {
+      addTag(out, 'nemo_recovery');
+      var nemoNeed = 2 - fromTile;
+      if (nemoNeed >= 1 && nemoNeed <= 6) {
+        addTag(out, 'nemo_exact_opportunity');
+        if (raw === nemoNeed) addTag(out, 'nemo_exact_chosen');
+      }
+    } else {
+      if (before.cfg && before.cfg.exactFinish !== false && 100 - fromTile >= 1 && 100 - fromTile <= 6) {
+        addTag(out, 'exact_finish_opportunity');
+        if (raw === 100 - fromTile) addTag(out, 'exact_finish_chosen');
+      }
+      var wanted = before.cfg && before.cfg.sequenceWin === false ? null : SEQ_TILES[seq];
+      if (wanted && wanted > fromTile && wanted - fromTile <= 6 && sequenceTurn(p) !== number(before.turnCount, 0)) {
+        addTag(out, 'sequence_opportunity');
+        if (raw === wanted - fromTile) addTag(out, 'sequence_chosen');
+      }
+      var landing = fromTile + die;
+      if (landing >= 1 && landing <= 100) {
+        // These are base-roll landing proxies, before card/status modifiers.
+        if (E && E.SNAKES && E.SNAKES[landing] != null) addTag(out, 'snake_landing');
+        if (E && E.LADDERS && E.LADDERS[landing] != null) addTag(out, 'ladder_landing');
+      }
+    }
+    if (raw !== die) addTag(out, 'modified_roll');
+    milestones.forEach(function (m) {
+      if (!samePid(m.pid, pid)) return;
+      if (m.type === 'snake') addTag(out, 'snake_outcome');
+      else if (m.type === 'ladder') addTag(out, 'ladder_outcome');
+      else if (m.type === 'nemo_in') addTag(out, 'nemo_entry');
+      else if (m.type === 'nemo_out') addTag(out, 'nemo_exit');
+      else if (m.type === 'exact_miss') addTag(out, 'exact_finish_miss');
+      else if (m.type === 'seq') addTag(out, 'sequence_progress');
+    });
+  }
+
+  function classifyAction(before, action, after) {
+    if (!before || !action || !action.type || !after) return null;
+    var type = String(action.type), pid = actionPid(before, action);
+    var out = { actionType: type, pid: pid, category: CATEGORIES.OTHER, tags: [], metrics: {}, applied: false };
+    var milestones = freshMilestones(before, after), p = player(before, pid);
+    if (before.banners && before.banners.length && ['ROLL', 'PLAY_CARD', 'END_TURN', 'ANSWER', 'ACK'].indexOf(type) >= 0) return null;
+
+    if (type === 'ROLL') {
+      var roll = milestones.filter(function (m) { return m.type === 'roll' && samePid(m.pid, pid); }).pop();
+      // A milestone is the normal evidence. The fallback covers a trimmed
+      // long-game milestone without mistaking an ignored roll for a real one.
+      var rolled = !!roll || (!before.rolledThisTurn && !!after.rolledThisTurn && after.lastDieRaw != null);
+      if (!rolled || !p) return null;
+      var raw = roll && roll.raw != null ? roll.raw : after.lastDieRaw;
+      var die = roll && roll.die != null ? roll.die : after.lastDie;
+      var fromTile = roll && roll.fromTile != null ? roll.fromTile : p.tile;
+      var afterPlayer = player(after, pid);
+      out.category = manualRoll(before, action) ? CATEGORIES.MANUAL_ROLL : CATEGORIES.RANDOM_ROLL;
+      out.applied = true;
+      out.metrics = { raw: raw == null ? null : Number(raw), die: die == null ? null : Number(die),
+        fromTile: Number(fromTile), toTile: afterPlayer ? Number(afterPlayer.tile) : null, manual: out.category === CATEGORIES.MANUAL_ROLL };
+      rollTags(before, pid, Number(raw), Number(die), Number(fromTile), milestones, out);
+    } else if (type === 'PLAY_CARD') {
+      var card = p && p.hand ? p.hand.find(function (c) { return c.uid === action.uid; }) : null;
+      if (!card) return null;
+      var cardId = card.id || action.cardId;
+      var afterPlayer2 = player(after, pid);
+      var stillHeld = afterPlayer2 && afterPlayer2.hand && afterPlayer2.hand.some(function (c) { return c.uid === action.uid; });
+      var playLog = (after.log || []).filter(function (l) {
+        return number(l.n, 0) > number(before.nextLogN, 0) && l.cardId === cardId && / plays /.test(l.text || '');
+      }).pop();
+      if (stillHeld && !playLog) return null;
+      var typeOfCard = cardType(card);
+      out.category = CATEGORIES.CARD_PLAY; out.applied = true;
+      out.metrics = { cardId: cardId || null, cardType: typeOfCard };
+      if (typeOfCard === 'Good') addTag(out, 'good_card');
+      else if (typeOfCard === 'Bad') addTag(out, 'bad_card');
+      else if (typeOfCard === 'Vertigo') addTag(out, 'vertigo_card');
+      if (String(cardId || '').toLowerCase() === 'gc10' || /^(vc34|vc35)$/i.test(String(cardId || ''))) addTag(out, 'instant_win_card');
+      if (DEFENSE_CARDS[String(cardId || '').toLowerCase()]) addTag(out, 'defense_card');
+      var observed = milestones.filter(function (m) { return m.type && m.type !== 'roll'; });
+      out.metrics.observedMilestones = observed.map(function (m) { return m.type; });
+      if (!observed.length) addTag(out, 'no_tracked_milestone');
+      observed.forEach(function (m) {
+        if (/gc13_save|snake_immune|snake_second_chance|snake_mirror|vc25_block|gc11_block|vc32_negate/.test(m.type)) addTag(out, 'defense_or_block');
+        if (/snake|ladder|nemo_in|nemo_out|warp|swap|seq|gc33|exact_miss|curse_hit|direction|reflect|clear/.test(m.type)) addTag(out, 'board_effect');
+        if (m.type === 'elim') addTag(out, 'elimination_effect');
+      });
+      if (after.gameover && samePid(after.winner, pid) && /gc10|vc34|vc35/i.test(after.endReason || '')) addTag(out, 'instant_win');
+    } else if (type === 'END_TURN') {
+      var eligible = playableCards(p).length;
+      var turned = after.turnCount > before.turnCount || after.turnIndex !== before.turnIndex || (!before.gameover && after.gameover);
+      var extraRoll = !!before.rolledThisTurn && after.turnCount === before.turnCount && after.rolledThisTurn === false;
+      if (!before.canEndTurn || (!turned && !extraRoll)) return null;
+      out.category = CATEGORIES.HOLD_TURN; out.applied = true;
+      out.metrics = { eligibleCount: eligible, handCount: p && p.hand ? p.hand.length : 0, extraRoll: extraRoll };
+      if (eligible > 0) addTag(out, 'held_playable_card');
+      if (extraRoll) addTag(out, 'extra_roll');
+    } else if (type === 'ANSWER') {
+      if (!before.prompt || action.value == null) return null;
+      var prompt = before.prompt, privateOptions = isPrivatePrompt(prompt);
+      var answered = after.version !== before.version || !after.prompt || milestones.length > 0 || hasLogAfter(before, after);
+      if (!answered) return null;
+      var op = prompt.op || (prompt.data && prompt.data.op);
+      out.category = CATEGORIES.PROMPT_CHOICE; out.applied = true;
+      out.privateOptions = privateOptions;
+      out.metrics = { promptOp: !privateOptions && op ? String(op) : null };
+      addTag(out, privateOptions ? 'private_choice' : 'public_choice');
+      // Never put a private choice, option list, prompt title, or card ID in
+      // the recognition payload. Public prompt operations remain measurable.
+      if (!privateOptions && op) addTag(out, 'prompt_' + String(op).replace(/[^a-z0-9_]/gi, '_'));
+    } else if (type === 'ACK') {
+      if (!before.reveal || !samePid(before.reveal.pid, pid) || after.version === before.version) return null;
+      out.category = CATEGORIES.ACKNOWLEDGMENT; out.applied = true; addTag(out, 'resolution');
+    } else if (type === 'ACK_BANNER' || type === 'ACK_ELIM') {
+      var banner = (before.banners || []).filter(function (b) {
+        return (b.pendingPids || []).some(function (pendingPid) { return samePid(pendingPid, pid); }) &&
+          (type === 'ACK_BANNER' || b.kind === 'out');
+      })[0];
+      var eliminationCleared = type === 'ACK_ELIM' && before.lastElimination && !after.lastElimination;
+      var bannerCleared = false;
+      if (banner) {
+        var afterBanner = (after.banners || []).filter(function (b) { return b.id === banner.id; })[0];
+        bannerCleared = !afterBanner || !(afterBanner.pendingPids || []).some(function (pendingPid) { return samePid(pendingPid, pid); });
+      }
+      if (!banner && !eliminationCleared) return null;
+      if (banner && !bannerCleared && !eliminationCleared) return null;
+      out.category = CATEGORIES.ACKNOWLEDGMENT; out.applied = true; addTag(out, 'resolution');
+    } else if (type === 'UNDO') {
+      out.category = CATEGORIES.UNDO; out.applied = after.version !== before.version;
+    } else if (/^DM_/.test(type) || /^(START|SET_CONFIG|SET_NAME|RESET|LEAVE)$/.test(type)) {
+      out.category = CATEGORIES.ADMINISTRATIVE; out.applied = true;
+    }
+    return out;
+  }
+
+  function strategyForMove(state, seat, move) {
+    if (!state || !move || !move.action) return { keys: [], lesson: 'lesson6', text: 'Review the available action.' };
+    var action = move.action, p = player(state, seat), keys = [], notes = [], lesson = 'lesson6';
+    if (action.type === 'ROLL') {
+      lesson = 'lesson3';
+      if (!state.cfg || !state.cfg.manualDice || action.value == null) {
+        keys.push('random_roll');
+        notes.push('Rolling is a player action, but the die result is random. Review the resulting board position; do not score the roll itself as a mistake.');
+      } else {
+        var tile = number(p && p.tile, 0), value = Number(action.value), seq = number(p && p.seq, 0);
+        if (tile <= 0) {
+          keys.push('nemo_recovery'); lesson = 'lesson4';
+          var nemoNeed = 2 - tile;
+          if (value === nemoNeed) { keys.push('nemo_exact'); notes.push('This is the exact roll to escape Point Nemo onto tile 1 after the turn-start drag.'); }
+          else notes.push('Point Nemo drags you back two tiles before movement; calculate the roll needed to reach tile 1.');
+        } else {
+          if (state.cfg.exactFinish !== false && 100 - tile >= 1 && 100 - tile <= 6) {
+            keys.push('exact_finish_opportunity'); lesson = 'lesson1';
+            if (value === 100 - tile) { keys.push('exact_finish'); notes.push('This is the exact roll needed for tile 100 under the current rule.'); }
+            if ((p.hand || []).some(function (c) { return String(c.id).toLowerCase() === 'gc33'; })) {
+              keys.push('gc33_possible'); notes.push('GC33 may remove the exact-roll requirement; this preview does not assume that it will be used.');
+            }
+          }
+          var wanted = state.cfg.sequenceWin === false ? null : SEQ_TILES[seq];
+          if (wanted && wanted > tile && wanted - tile <= 6 && sequenceTurn(p) !== number(state.turnCount, 0)) {
+            keys.push('sequence_opportunity'); lesson = 'lesson1';
+            if (value === wanted - tile) { keys.push('sequence_planning'); notes.push('This is the exact roll for the next separate-turn sequence step.'); }
+          }
+          var landing = tile + value;
+          if (landing >= 1 && landing <= 100) {
+            if (E && E.SNAKES && E.SNAKES[landing] != null) { keys.push('snake_risk'); lesson = 'lesson3'; notes.push('The base roll lands on a snake; compare a different roll or a defense card, without assuming the outcome.'); }
+            if (E && E.LADDERS && E.LADDERS[landing] != null) { keys.push('ladder_opportunity'); lesson = 'lesson3'; notes.push('The base roll reaches a ladder; card and status modifiers can still change the result.'); }
+          }
+        }
+        if (!keys.length) { keys.push('board_movement'); notes.push('Review the landing tile, snake/ladder risk, and any card modifiers.'); }
+      }
+    } else if (action.type === 'PLAY_CARD') {
+      var id = String(move.cardId || '').toLowerCase(), type = move.cardType || cardType({ id: id });
+      if (!id && p && p.hand) {
+        var chosen = p.hand.find(function (c) { return c.uid === action.uid; });
+        id = chosen ? String(chosen.id).toLowerCase() : ''; type = chosen ? cardType(chosen) : type;
+      }
+      lesson = 'lesson5';
+      if (id === 'gc10') { keys.push('instant_win'); notes.push('GC10 can win immediately unless a block or another rule changes the result.'); }
+      else if (id === 'vc34' || id === 'vc35') { keys.push('instant_win'); notes.push('Holding both VC34 and VC35 can create a card win; review the exact current hand before playing.'); }
+      else if (DEFENSE_CARDS[id]) { keys.push('defense_timing'); notes.push('Review the defensive timing; the card does not guarantee a particular later event.'); }
+      else if (type === 'Good') { keys.push('card_timing'); notes.push('Compare playing this Good card with holding it for a later decision.'); }
+      else if (type === 'Bad') { keys.push('bad_card_resolution'); notes.push('Resolving a Bad card may have a cost; review the text before choosing.'); }
+      else if (type === 'Vertigo') { keys.push('vertigo_decision'); notes.push('Vertigo effects are situation-dependent; compare the exact text and board position.'); }
+      else { keys.push('card_timing'); notes.push('Review the card text and current board position before choosing.'); }
+      notes.push('The resulting card/board outcome is an observation, not proof that the play was a mistake.');
+    } else if (action.type === 'END_TURN') {
+      lesson = 'lesson5';
+      if (playableCards(p).length) { keys.push('holding_cards'); notes.push('You may hold a playable card; compare its effect with ending the turn. Holding is a decision to review, not an automatic mistake.'); }
+      else { keys.push('no_playable_card'); notes.push('No playable card is available; ending the turn is the legal choice.'); }
+    } else if (action.type === 'ANSWER') {
+      keys.push('prompt_decision'); lesson = 'lesson6';
+      if (move.privateOptions || isPrivatePrompt(state.prompt)) { keys.push('private_decision'); notes.push('Make the private choice yourself; its options and choice are not exposed to the tutor.'); }
+      else { keys.push('public_choice'); notes.push('Compare the available public options and their consequences; no alternative is guaranteed to win.'); }
+    } else {
+      keys.push('resolution'); notes.push('This is a resolution action, not a strategic move.');
+    }
+    return { keys: keys.filter(function (k, i, a) { return a.indexOf(k) === i; }), lesson: lesson, text: notes.join(' ') || 'Compare the legal consequences.' };
+  }
+
+  function legalMoves(state, seat) {
+    seat = Number(seat);
+    if (!state || state.gameover || state.phase !== 'turn' || !player(state, seat)) return [];
+    var p = player(state, seat), moves = [];
+    function add(action, category, label, extra) {
+      var move = Object.assign({ action: action, category: category, label: label, strategic: category !== CATEGORIES.ACKNOWLEDGMENT }, extra || {});
+      move.strategy = strategyForMove(state, seat, move);
+      moves.push(move);
+    }
+    if (state.prompt) {
+      if (!samePid(state.prompt.forPid, seat)) return [];
+      if (isPrivatePrompt(state.prompt)) {
+        add({ type: 'ANSWER', seat: seat }, CATEGORIES.PROMPT_CHOICE, 'PRIVATE DECISION', { privateOptions: true, executable: false });
+      } else {
+        (state.prompt.options || []).filter(function (o) { return !o.disabled; }).forEach(function (o) {
+          add({ type: 'ANSWER', value: o.value, seat: seat }, CATEGORIES.PROMPT_CHOICE, 'CHOOSE ' + String(o.label || o.value), { promptOp: state.prompt.data && state.prompt.data.op });
+        });
+      }
+      return moves;
+    }
+    if (state.reveal) {
+      if (samePid(state.reveal.pid, seat)) add({ type: 'ACK', seat: seat }, CATEGORIES.ACKNOWLEDGMENT, 'CONTINUE');
+      return moves;
+    }
+    if (state.banners && state.banners.length) {
+      var banner = state.banners[0];
+      if ((banner.pendingPids || []).some(function (pid) { return samePid(pid, seat); })) add({ type: 'ACK_BANNER', seat: seat }, CATEGORIES.ACKNOWLEDGMENT, 'CONTINUE');
+      return moves;
+    }
+    if (state.lastElimination) {
+      add({ type: 'ACK_ELIM', seat: seat }, CATEGORIES.ACKNOWLEDGMENT, 'CONTINUE');
+      return moves;
+    }
+    if (!p.alive) {
+      if (state.canEndTurn && Number(state.turnIndex) === seat && !(state.queue && state.queue.length)) {
+        add({ type: 'END_TURN', seat: seat }, CATEGORIES.HOLD_TURN, 'END TURN');
+      }
+      return moves;
+    }
+    if ((state.queue && state.queue.length) || Number(state.turnIndex) !== seat) return [];
+    if (!state.rolledThisTurn) {
+      var status = p.status || {};
+      if (status.skipTurns > 0 || (status.skipUntilRound && state.round <= status.skipUntilRound)) return [];
+      if (state.cfg && state.cfg.manualDice) {
+        [1, 2, 3, 4, 5, 6].forEach(function (value) {
+          add({ type: 'ROLL', value: value, seat: seat }, CATEGORIES.MANUAL_ROLL, 'ROLL ' + value, { rollValue: value });
+        });
+      } else add({ type: 'ROLL', seat: seat }, CATEGORIES.RANDOM_ROLL, 'ROLL d6');
+      return moves;
+    }
+    if (state.canEndTurn) {
+      playableCards(p).forEach(function (card) {
+        add({ type: 'PLAY_CARD', uid: card.uid, seat: seat }, CATEGORIES.CARD_PLAY, 'PLAY ' + String(card.id).toUpperCase(),
+          { cardId: card.id, cardType: cardType(card) });
+      });
+      add({ type: 'END_TURN', seat: seat }, CATEGORIES.HOLD_TURN, 'END TURN', { eligibleCount: playableCards(p).length });
+    }
+    return moves;
+  }
+
+  function milestoneKey(m) { return [m.n, m.type, m.pid, m.from, m.to, m.tile, m.step].join('|'); }
+  function combinedMilestones(state, session) {
+    var seen = {}, out = [];
+    ((session && session.milestones) || []).concat((state && state.milestones) || []).forEach(function (m) {
+      if (!m) return;
+      var key = milestoneKey(m);
+      if (!seen[key]) { seen[key] = true; out.push(m); }
+    });
+    return out;
+  }
+  function cites(values, state) {
+    var known = {}, out = [], seen = {};
+    (state.log || []).forEach(function (l) { known[Number(l.n)] = true; });
+    (values || []).forEach(function (n) {
+      n = Number(n);
+      if (known[n] && !seen[n]) { seen[n] = true; out.push(n); }
+    });
+    return out;
+  }
+  function resultPath(state) {
+    if (!state || state.winner == null) return /vc20/i.test(state.endReason || '') ? 'no winner (VC20)' : 'no winner';
+    var w = player(state, state.winner), reason = state.endReason || '';
+    if (!w) return 'unknown';
+    if (w.seq === 3 || /3 → 7 → 13/.test(reason)) return '3 → 7 → 13';
+    if (/gc10/i.test(reason)) return 'GC10 card win';
+    if (/vc34|vc35/i.test(reason)) return 'VC34 + VC35 card win';
+    if (/last player standing/i.test(reason)) return 'last player standing';
+    if (/tile 100|gc15|gc21/i.test(reason)) return 'tile 100';
+    if (/eliminat|tile −9|landed on/i.test(reason)) return 'elimination';
+    return 'other win';
+  }
+  function signal(key, kind, title, text, count, lesson, citationValues, state) {
+    return { key: key, kind: kind, title: title, text: text, count: count || 1, lesson: lesson || 'lesson6', cites: cites(citationValues || [], state) };
+  }
+  function eventCategory(e, state) {
+    if (e.recognitionCategory) return String(e.recognitionCategory);
+    if (e.type === 'ROLL') return (e.manual != null ? !!e.manual : !!(state.cfg && state.cfg.manualDice)) ? CATEGORIES.MANUAL_ROLL : CATEGORIES.RANDOM_ROLL;
+    if (e.type === 'PLAY_CARD') return CATEGORIES.CARD_PLAY;
+    if (e.type === 'END_TURN') return CATEGORIES.HOLD_TURN;
+    if (e.type === 'ANSWER') return CATEGORIES.PROMPT_CHOICE;
+    if (e.type === 'ACK' || e.type === 'ACK_BANNER' || e.type === 'ACK_ELIM') return CATEGORIES.ACKNOWLEDGMENT;
+    return CATEGORIES.OTHER;
+  }
+
+  function summarize(state, session, seat) {
+    seat = Number(seat == null ? 0 : seat);
+    if (!state) return null;
+    var cfg = state.cfg || {};
+    var events = ((session && session.events) || []).filter(function (e) { return e && samePid(e.pid, seat); });
+    var categories = { random_roll: 0, manual_roll: 0, card_play: 0, hold_turn: 0, prompt_choice: 0, acknowledgment: 0, other: 0 };
+    var decisions = { manualRolls: 0, randomRolls: 0, cardPlays: 0, endTurns: 0, endWithPlayable: 0,
+      publicChoices: 0, privateChoices: 0, acknowledgments: 0, handBuckets: { '0': 0, '1': 0, '2': 0, '3': 0, '4': 0, '5+': 0 } };
+    var opportunities = { exactFinish: 0, exactFinishChosen: 0, sequence: 0, sequenceChosen: 0,
+      nemoRolls: 0, nemoExact: 0, nemoExactChosen: 0, snakeLandings: 0, ladderLandings: 0 };
+    var cardTypes = { Good: 0, Bad: 0, Vertigo: 0, unknown: 0 };
+    var cardOutcomes = { good: 0, bad: 0, vertigo: 0, boardEffect: 0, defenseOrBlock: 0, eliminationEffect: 0, instantWin: 0, noTrackedMilestone: 0 };
+    var citationValues = [];
+    events.forEach(function (e) {
+      var category = eventCategory(e, state), tags = Array.isArray(e.recognitionTags) ? e.recognitionTags : [];
+      if (categories[category] != null) categories[category]++;
+      if (e.type === 'ROLL') {
+        var manual = e.recognitionCategory ? category === CATEGORIES.MANUAL_ROLL :
+          (e.manual != null ? !!e.manual : !!cfg.manualDice);
+        if (manual) decisions.manualRolls++;
+        else decisions.randomRolls++;
+        var from = e.fromTile == null ? null : number(e.fromTile, 0), raw = e.raw == null ? null : number(e.raw, 0), die = e.die == null ? raw : number(e.die, raw);
+        var recognizedRoll = !!e.recognitionCategory;
+        if (recognizedRoll) {
+          if (tags.indexOf('nemo_recovery') >= 0) opportunities.nemoRolls++;
+          if (tags.indexOf('nemo_exact_opportunity') >= 0) opportunities.nemoExact++;
+          if (tags.indexOf('nemo_exact_chosen') >= 0) opportunities.nemoExactChosen++;
+          if (tags.indexOf('exact_finish_opportunity') >= 0) opportunities.exactFinish++;
+          if (tags.indexOf('exact_finish_chosen') >= 0) opportunities.exactFinishChosen++;
+          if (tags.indexOf('sequence_opportunity') >= 0) opportunities.sequence++;
+          if (tags.indexOf('sequence_chosen') >= 0) opportunities.sequenceChosen++;
+          if (tags.indexOf('snake_landing') >= 0) opportunities.snakeLandings++;
+          if (tags.indexOf('ladder_landing') >= 0) opportunities.ladderLandings++;
+        } else {
+          if (from != null && from <= 0) {
+            opportunities.nemoRolls++;
+            var nemoNeed = 2 - from;
+            if (nemoNeed >= 1 && nemoNeed <= 6) {
+              opportunities.nemoExact++;
+              if (raw === nemoNeed) opportunities.nemoExactChosen++;
+            }
+          }
+          if (from != null && cfg.exactFinish !== false && from > 0 && 100 - from >= 1 && 100 - from <= 6) {
+            opportunities.exactFinish++;
+            if (raw === 100 - from) opportunities.exactFinishChosen++;
+          }
+          var seq = e.seq == null ? null : number(e.seq, 0), wanted = seq == null || cfg.sequenceWin === false ? null : SEQ_TILES[seq];
+          if (from != null && wanted && wanted > from && wanted - from <= 6) {
+            opportunities.sequence++;
+            if (raw === wanted - from) opportunities.sequenceChosen++;
+          }
+          if (from != null && from > 0 && die != null) {
+            var landing = from + die;
+            if (landing >= 1 && landing <= 100) {
+              if (E && E.SNAKES && E.SNAKES[landing] != null) opportunities.snakeLandings++;
+              if (E && E.LADDERS && E.LADDERS[landing] != null) opportunities.ladderLandings++;
+            }
+          }
+        }
+        if (e.logN != null) citationValues.push(e.logN);
+      } else if (e.type === 'PLAY_CARD') {
+        decisions.cardPlays++;
+        var type = cardType({ id: e.cardId }); cardTypes[type] = (cardTypes[type] || 0) + 1;
+        if (type === 'Good' || tags.indexOf('good_card') >= 0) cardOutcomes.good++;
+        if (type === 'Bad' || tags.indexOf('bad_card') >= 0) cardOutcomes.bad++;
+        if (type === 'Vertigo' || tags.indexOf('vertigo_card') >= 0) cardOutcomes.vertigo++;
+        if (tags.indexOf('board_effect') >= 0) cardOutcomes.boardEffect++;
+        if (tags.indexOf('defense_or_block') >= 0) cardOutcomes.defenseOrBlock++;
+        if (tags.indexOf('elimination_effect') >= 0) cardOutcomes.eliminationEffect++;
+        if (tags.indexOf('instant_win') >= 0) cardOutcomes.instantWin++;
+        if (tags.indexOf('no_tracked_milestone') >= 0) cardOutcomes.noTrackedMilestone++;
+        if (e.logN != null) citationValues.push(e.logN);
+      } else if (e.type === 'END_TURN') {
+        decisions.endTurns++;
+        if (number(e.eligibleCount, 0) > 0) decisions.endWithPlayable++;
+        if (e.handCount != null) {
+          var hand = number(e.handCount, 0), bucket = hand >= 5 ? '5+' : String(hand);
+          if (decisions.handBuckets[bucket] != null) decisions.handBuckets[bucket]++;
+        }
+        if (e.logN != null) citationValues.push(e.logN); (e.cites || []).forEach(function (n) { citationValues.push(n); });
+      } else if (e.type === 'ANSWER') {
+        var isPrivate = !!e.privateOptions || tags.indexOf('private_choice') >= 0;
+        if (isPrivate) decisions.privateChoices++; else decisions.publicChoices++;
+        // Private answer logs can contain the hidden card/choice. Do not add
+        // their citations to the new recognition summary.
+        if (!isPrivate) {
+          if (e.logN != null) citationValues.push(e.logN);
+          (e.cites || []).forEach(function (n) { citationValues.push(n); });
+        }
+      } else if (category === CATEGORIES.ACKNOWLEDGMENT) decisions.acknowledgments++;
+    });
+    var board = { snakes: 0, ladders: 0, nemoEntries: 0, nemoExits: 0, exactMisses: 0, sequenceStep: 0, eliminations: 0, wins: 0, saves: 0, defenses: 0 };
+    var boardCites = { exact: [], sequence: [], nemo: [], saves: [], defenses: [] };
+    combinedMilestones(state, session).forEach(function (m) {
+      if (!samePid(m.pid, seat)) return;
+      if (m.type === 'snake') board.snakes++;
+      else if (m.type === 'ladder') board.ladders++;
+      else if (m.type === 'nemo_in') { board.nemoEntries++; boardCites.nemo.push(m.n); }
+      else if (m.type === 'nemo_out') { board.nemoExits++; boardCites.nemo.push(m.n); }
+      else if (m.type === 'exact_miss') { board.exactMisses++; boardCites.exact.push(m.n); }
+      else if (m.type === 'seq') { board.sequenceStep = Math.max(board.sequenceStep, number(m.step, 0)); boardCites.sequence.push(m.n); }
+      else if (m.type === 'elim') board.eliminations++;
+      else if (m.type === 'win') board.wins++;
+      else if (m.type === 'gc13_save') { board.saves++; boardCites.saves.push(m.n); }
+      else if (/snake_immune|snake_second_chance|snake_mirror|vc25_block|gc11_block|vc32_negate/.test(m.type)) { board.defenses++; boardCites.defenses.push(m.n); }
+    });
+    var strategies = [];
+    if (opportunities.exactFinish || board.exactMisses) strategies.push(signal('exact_finish', board.exactMisses ? 'review' : 'strength', 'Exact-finish recognition',
+      opportunities.exactFinish + ' exact-finish opportunity/opportunities; ' + opportunities.exactFinishChosen + ' raw-roll/target match(es); ' + board.exactMisses + ' exact-finish miss(es) recorded as board outcomes, not automatic mistakes.',
+      opportunities.exactFinish || board.exactMisses, 'lesson1', boardCites.exact, state));
+    if (opportunities.sequence || board.sequenceStep) strategies.push(signal('sequence_planning', 'review', 'Sequence recognition',
+      'Reached sequence step ' + board.sequenceStep + '/3; ' + opportunities.sequence + ' sequence opportunity/opportunities and ' + opportunities.sequenceChosen + ' raw-roll/target match(es). A match is not proof of a successful move.',
+      board.sequenceStep || opportunities.sequence, 'lesson1', boardCites.sequence, state));
+    if (board.nemoEntries || opportunities.nemoRolls) strategies.push(signal('nemo_recovery', board.nemoEntries ? 'review' : 'strength', 'Point Nemo recognition',
+      board.nemoEntries + ' Point Nemo entr' + (board.nemoEntries === 1 ? 'y' : 'ies') + ', ' + board.nemoExits + ' exit(s), and ' + opportunities.nemoRolls + ' roll(s) from a Nemo tile; ' + opportunities.nemoExactChosen + ' exact recovery roll match(es).',
+      board.nemoEntries || opportunities.nemoRolls, 'lesson4', boardCites.nemo, state));
+    if (decisions.endWithPlayable) strategies.push(signal('card_decision', 'review', 'Card-decision recognition',
+      'Ended ' + decisions.endWithPlayable + ' turn(s) with a playable card still available. Compare playing versus holding; this is not a certain mistake.',
+      decisions.endWithPlayable, 'lesson5', citationValues, state));
+    if (decisions.publicChoices || decisions.privateChoices) strategies.push(signal('prompt_decision', 'review', 'Prompt-decision recognition',
+      decisions.publicChoices + ' public choice(s) and ' + decisions.privateChoices + ' private choice(s) recognized. Private options, choices, and their raw log citations remain redacted.',
+      decisions.publicChoices + decisions.privateChoices, 'lesson6', citationValues, state));
+    if (cardOutcomes.boardEffect || cardOutcomes.defenseOrBlock || cardOutcomes.eliminationEffect || cardOutcomes.instantWin) strategies.push(signal('card_outcomes', 'review', 'Card-outcome recognition',
+      'Observed alongside card plays: ' + cardOutcomes.boardEffect + ' board-effect tag(s), ' + cardOutcomes.defenseOrBlock + ' defense/block tag(s), ' + cardOutcomes.eliminationEffect + ' elimination tag(s), and ' + cardOutcomes.instantWin + ' instant-win tag(s). Tags are observations, not proof of causation.',
+      cardOutcomes.boardEffect + cardOutcomes.defenseOrBlock + cardOutcomes.eliminationEffect + cardOutcomes.instantWin, 'lesson5', citationValues, state));
+    if (board.saves || board.defenses) strategies.push(signal('strength_defense', 'strength', 'Defense to reinforce',
+      board.saves + ' elimination save(s) and ' + board.defenses + ' defense/block event(s) recorded.',
+      board.saves + board.defenses, 'lesson5', boardCites.saves.concat(boardCites.defenses), state));
+    if (board.wins) strategies.push(signal('strength_win', 'strength', 'Winning path to reinforce',
+      'Completed a winning path: ' + resultPath(state) + '. Review the cited path and carry the strategy into the next game.',
+      board.wins, 'lesson6', [], state));
+    return {
+      categories: categories, decisions: decisions, opportunities: opportunities, cardTypes: cardTypes, cardOutcomes: cardOutcomes, board: board,
+      result: { path: resultPath(state), winner: state.winner == null ? null : Number(state.winner), rounds: number(state.round, 1), turns: number(state.turnCount, 0) },
+      strategies: strategies, method: { source: 'local engine actions and review events', strategy: 'heuristic, not optimal-play proof', privateChoices: 'redacted' }
+    };
+  }
+
+  return { CATEGORIES: CATEGORIES, capture: capture, classifyAction: classifyAction, legalMoves: legalMoves,
+    strategyForMove: strategyForMove, summarize: summarize, isPrivatePrompt: isPrivatePrompt, playableCards: playableCards };
+});
+
+</script>
+<script>
 /* VUSAL — local tutor review and habit spotting.
  * This module deliberately has no DOM or storage dependency. The UI keeps the
  * compact summaries in localStorage; raw hands, decks and undo data stay out.
@@ -3756,6 +5278,13 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
   var ARCHIVE_KEY = 'vusal.tutor.reviewArchive.v1';
   var SESSION_KEY = 'vusal.tutor.session.v1';
   var MAX_ARCHIVE = 50;
+  var RECOGNITION_CATEGORIES = {
+    random_roll: true, manual_roll: true, card_play: true, hold_turn: true,
+    prompt_choice: true, acknowledgment: true, undo: true, administrative: true, other: true
+  };
+  function safeRecognitionTag(tag) {
+    return typeof tag === 'string' && /^[a-z][a-z0-9_]*$/.test(tag);
+  }
 
   function clone(value) { return JSON.parse(JSON.stringify(value)); }
   function number(value, fallback) { var n = Number(value); return isFinite(n) ? n : (fallback || 0); }
@@ -3768,6 +5297,12 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
     return JSON.stringify({ exactFinish: cfg.exactFinish !== false, sequenceWin: cfg.sequenceWin !== false });
   }
   function player(state, pid) { return state && state.players ? state.players[pid] : null; }
+  function isPrivatePrompt(prompt) {
+    if (!prompt) return false;
+    var data = prompt.data || {};
+    return !!(prompt.privateOptions || prompt.kind === 'cards' || prompt.peek ||
+      (data && (Array.isArray(data.cards) || data.card)));
+  }
   function playerName(state, pid) {
     var p = player(state, pid);
     return p ? (p.name || ('Player ' + (pid + 1))) : 'Player ' + (pid + 1);
@@ -3782,10 +5317,10 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
   function sanitizeEvent(event) {
     if (!event || typeof event !== 'object') return null;
     var out = { type: String(event.type || '') };
-    ['pid', 'round', 'turnCount', 'logN', 'raw', 'die', 'fromTile', 'toTile', 'turnLogN', 'eligibleCount'].forEach(function (key) {
+    ['pid', 'round', 'turnCount', 'logN', 'raw', 'die', 'fromTile', 'toTile', 'turnLogN', 'eligibleCount', 'handCount', 'seq'].forEach(function (key) {
       if (event[key] != null && isFinite(Number(event[key]))) out[key] = Number(event[key]);
     });
-    ['cardId', 'prompt', 'chosen'].forEach(function (key) {
+    ['cardId', 'prompt', 'chosen', 'promptOp'].forEach(function (key) {
       if (event[key] != null) out[key] = String(event[key]);
     });
     // Fail closed for legacy answer events that predate the explicit flag.
@@ -3799,6 +5334,22 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
     if (Array.isArray(event.cites)) {
       out.cites = event.cites.map(Number).filter(function (n) { return isFinite(n); });
     }
+    if (event.manual != null) out.manual = !!event.manual;
+    if (RECOGNITION_CATEGORIES[event.recognitionCategory]) out.recognitionCategory = String(event.recognitionCategory);
+    if (Array.isArray(event.recognitionTags)) {
+      out.recognitionTags = event.recognitionTags.filter(safeRecognitionTag).slice(0, 24);
+    }
+    if (out.privateOptions) {
+      // Fail closed even if a caller supplied legacy or malformed fields.
+      out.prompt = 'Private card decision';
+      out.cardId = null;
+      out.promptOp = null;
+      out.chosen = 'Private card choice (details omitted)';
+      out.available = [];
+      out.cites = [];
+      out.logN = null;
+      out.recognitionTags = [];
+    }
     return out;
   }
 
@@ -3811,6 +5362,7 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
       cfg: {
         exactFinish: state.cfg ? state.cfg.exactFinish !== false : true,
         sequenceWin: state.cfg ? state.cfg.sequenceWin !== false : true,
+        manualDice: !!(state.cfg && state.cfg.manualDice),
         practiceBot: !!(state.cfg && state.cfg.practiceBot),
         tutorMode: !!(state.cfg && state.cfg.tutorMode),
         online: !!(state.cfg && state.cfg.online)
@@ -3818,7 +5370,12 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
       phase: state.phase, gameover: !!state.gameover, winner: state.winner == null ? null : state.winner,
       endReason: state.endReason || '', roomClosed: !!state.roomClosed,
       round: number(state.round, 1), turnCount: number(state.turnCount, 0), turnIndex: state.turnIndex,
-      canEndTurn: !!state.canEndTurn, nextLogN: number(state.nextLogN, 0),
+      canEndTurn: !!state.canEndTurn, rolledThisTurn: !!state.rolledThisTurn, nextLogN: number(state.nextLogN, 0),
+      reveal: state.reveal ? { pid: Number(state.reveal.pid) } : null,
+      banners: (state.banners || []).map(function (b) {
+        return { id: b.id, kind: String(b.kind || ''), pendingPids: (b.pendingPids || []).map(Number) };
+      }),
+      lastElimination: state.lastElimination ? { pid: Number(state.lastElimination.pid) } : null,
       lastDieRaw: state.lastDieRaw == null ? null : state.lastDieRaw,
       lastDie: state.lastDie == null ? null : state.lastDie,
       historyLength: state.history ? state.history.length : 0,
@@ -3832,14 +5389,18 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
       }),
       log: clone(state.log || []),
       milestones: clone(state.milestones || []),
-      prompt: state.prompt ? {
-        forPid: state.prompt.forPid, title: state.prompt.title || '', cardId: state.prompt.cardId || null,
-        kind: state.prompt.kind || 'options',
-        privateOptions: state.prompt.kind === 'cards' || !!(state.prompt.data && Array.isArray(state.prompt.data.cards)),
-        options: (state.prompt.options || []).map(function (o) {
-          return { label: o.label || String(o.value), value: o.value, disabled: !!o.disabled };
-        })
-      } : null
+      prompt: state.prompt ? (function () {
+        var privateOptions = isPrivatePrompt(state.prompt);
+        return {
+          forPid: state.prompt.forPid, title: privateOptions ? 'Private card decision' : (state.prompt.title || ''),
+          cardId: privateOptions ? null : (state.prompt.cardId || null),
+          kind: state.prompt.kind || 'options', op: privateOptions ? null : (state.prompt.data && state.prompt.data.op ? String(state.prompt.data.op) : null),
+          privateOptions: privateOptions,
+          options: privateOptions ? [] : (state.prompt.options || []).map(function (o) {
+            return { label: o.label || String(o.value), value: o.value, disabled: !!o.disabled };
+          })
+        };
+      })() : null
     };
   }
 
@@ -3890,10 +5451,15 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
   function actionPid(before, action) {
     if (action.seat != null) return Number(action.seat);
     if (action.pid != null) return Number(action.pid);
+    if (action.type === 'ANSWER' && before.prompt) return Number(before.prompt.forPid);
+    if (action.type === 'ACK' && before.reveal) return Number(before.reveal.pid);
+    if ((action.type === 'ACK_BANNER' || action.type === 'ACK_ELIM') && before.banners && before.banners.length && before.banners[0].pendingPids.length) {
+      return Number(before.banners[0].pendingPids[0]);
+    }
     return before.turnIndex;
   }
 
-  function recordAction(session, before, after, action) {
+  function recordAction(session, before, after, action, recognition) {
     if (!session || !before || !after || !action) return null;
     action = action || {};
     if (action.type === 'UNDO') {
@@ -3940,6 +5506,8 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
         event = {
           type: 'ROLL', pid: pid, round: roll.round, turnCount: roll.turnCount,
           raw: roll.raw, die: roll.die, fromTile: roll.fromTile,
+          manual: !!(before.cfg && before.cfg.manualDice) || (action.value != null && action.value !== ''),
+          seq: player(before, pid) ? player(before, pid).seq : 0,
           toTile: afterPlayer ? afterPlayer.tile : roll.fromTile,
           logN: roll.n, turnLogN: roll.turnLogN || null
         };
@@ -3959,7 +5527,8 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
         };
       }
     } else if (action.type === 'END_TURN') {
-      if (before.canEndTurn && (after.turnCount > before.turnCount || after.turnIndex !== before.turnIndex || after.gameover)) {
+      if (before.canEndTurn && (after.turnCount > before.turnCount || after.turnIndex !== before.turnIndex || after.gameover ||
+          (before.rolledThisTurn && after.turnCount === before.turnCount && after.rolledThisTurn === false))) {
         var pname = playerName(before, pid);
         var evidence = (before.log || []).filter(function (l) {
           var text = l.text || '';
@@ -3969,17 +5538,30 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
         event = {
           type: 'END_TURN', pid: pid, round: before.round, turnCount: before.turnCount,
           eligibleCount: eligibleCards(player(before, pid)).length,
+          handCount: player(before, pid) && player(before, pid).hand ? player(before, pid).hand.length : 0,
           logN: lastLogN(logs, before.nextLogN), cites: evidence
         };
       }
+    } else if (action.type === 'ACK' && before.reveal && !(before.banners && before.banners.length) && after.version !== before.version) {
+      event = { type: 'ACK', pid: pid, round: before.round, turnCount: before.turnCount, cites: [] };
+    } else if ((action.type === 'ACK_BANNER' || action.type === 'ACK_ELIM') && before.banners) {
+      var ackBanner = before.banners.filter(function (b) {
+        return (b.pendingPids || []).some(function (pendingPid) { return Number(pendingPid) === Number(pid); }) &&
+          (action.type === 'ACK_BANNER' || b.kind === 'out');
+      })[0];
+      var ackAfterBanner = ackBanner ? (after.banners || []).filter(function (b) { return b.id === ackBanner.id; })[0] : null;
+      var ackBannerCleared = !!ackBanner && (!ackAfterBanner || !(ackAfterBanner.pendingPids || []).some(function (pendingPid) { return Number(pendingPid) === Number(pid); }));
+      var ackElimCleared = action.type === 'ACK_ELIM' && before.lastElimination && !after.lastElimination;
+      if (ackBannerCleared || ackElimCleared) event = { type: action.type, pid: pid, round: before.round, turnCount: before.turnCount, cites: [] };
     } else if (action.type === 'ANSWER' && before.prompt && action.value != null) {
-      if (!after.prompt || logs.length || freshMilestones.length) {
+      if (!after.prompt || logs.length || freshMilestones.length || after.version !== before.version) {
         var options = before.prompt.options || [];
         var chosen = options.filter(function (o) { return String(o.value) === String(action.value); })[0];
-        var privateOptions = !!(before.prompt.privateOptions || before.prompt.kind === 'cards');
+        var privateOptions = !!(before.prompt.privateOptions || isPrivatePrompt(before.prompt));
         event = {
           type: 'ANSWER', pid: before.prompt.forPid, round: before.round, turnCount: before.turnCount,
           prompt: before.prompt.title, cardId: before.prompt.cardId,
+          promptOp: privateOptions ? null : before.prompt.op,
           chosen: privateOptions ? 'Private card choice (details omitted)' : (chosen ? chosen.label : String(action.value)),
           available: privateOptions ? [] : options.filter(function (o) { return !o.disabled; }).map(function (o) { return o.label; }),
           privateOptions: privateOptions,
@@ -3987,8 +5569,17 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
         };
       }
     }
-    if (event) session.events.push(sanitizeEvent(event));
-    return event || (freshMilestones.length ? { type: 'MILESTONES', count: freshMilestones.length } : null);
+    var cleanEvent = null;
+    if (event) {
+      cleanEvent = sanitizeEvent(event);
+      if (recognition && RECOGNITION_CATEGORIES[recognition.category]) {
+        cleanEvent.recognitionCategory = String(recognition.category);
+        cleanEvent.recognitionTags = (recognition.tags || []).filter(safeRecognitionTag).slice(0, 24);
+      }
+      if (cleanEvent.privateOptions) cleanEvent.recognitionTags = [];
+      session.events.push(cleanEvent);
+    }
+    return cleanEvent || (freshMilestones.length ? { type: 'MILESTONES', count: freshMilestones.length } : null);
   }
 
   function countData(milestones, events, pid) {
@@ -4915,6 +6506,8 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
   var E = window.VusalEngine, C = E.CARDS;
   var R = window.VusalTutorReview || null;
   var Coach = window.VusalTutorCoach || null;
+  var MoveRecognition = window.VusalMoveRecognition || null;
+  var MoveAnalysis = window.VusalMoveAnalysis || null;
   function $(s) { return document.querySelector(s); }
   function $$(s) { return Array.prototype.slice.call(document.querySelectorAll(s)); }
   function esc(s) {
@@ -4931,13 +6524,13 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
     prevState: null, practiceBot: false, botBusy: false, botTimer: null,
     winScenario: null, winScenarioAttempted: false,
     tutorMode: false, practiceMode: 'bots', tutorNote: '', tutorNoteVersion: -1, tutorLesson: 0, tutorLessonManual: false,
-    tutorSession: null, tutorReview: null, tutorReviewOpen: false, drill: null,
+    tutorSession: null, tutorReview: null, tutorReviewOpen: false, drill: null, localAnalysis: null,
     onlineTutorNote: '', onlineTutorNoteVersion: -1, onlineTutorReviewOpen: false, onlineTutorLesson: 0, onlineTutorLessonManual: false,
     pawnPositions: {}, overlaySignature: '', cardBannerSignature: '',
     cardBannerQueue: [], logModalOpen: false, logFilter: 'All', logQuery: '',
     logReverse: true, highlightedCite: null, lastSeenLogN: 0
   };
-  var online = { code: '', seat: 0, token: '', version: 0, state: null, jazz: null, tutor: { enabled: false } };
+  var online = { code: '', seat: 0, token: '', version: 0, state: null, jazz: null, analysis: null, tutor: { enabled: false } };
   var pollGeneration = 0;
   var rendering = false;
 
@@ -5645,6 +7238,7 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
     ui.tutorSession = null;
     ui.tutorReview = null;
     ui.tutorReviewOpen = false;
+    ui.localAnalysis = null; ui.analysisPreviewKey = ''; ui.analysisPreview = null;
     ui.tutorNote = ''; ui.tutorNoteVersion = -1;
     if (resume) {
       try {
@@ -5677,6 +7271,7 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
     ui.privacySeat = ui.noPrivacy ? focusSeat() : null;
     ui.confirmCard = null;
     if (ui.practiceBot && ui.tutorMode) ensureTutorSession();
+    ensureLocalAnalysis();
     saveLocal();
     go('game');
   }
@@ -5715,11 +7310,13 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
     ui.tutorSession = null;
     ui.tutorReview = null;
     ui.tutorReviewOpen = false;
+    ui.localAnalysis = null; ui.analysisPreviewKey = ''; ui.analysisPreview = null;
     if (tutor && R) {
       ui.localState.tutorReviewGameId = R.makeId();
       ui.tutorSession = R.createSession(ui.localState, ui.localState.tutorReviewGameId);
       saveTutorSession();
     }
+    ensureLocalAnalysis();
     saveLocal();
     go('game');
   }
@@ -5737,9 +7334,11 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
     ui.drill = { id: drill.definition.id, roll: drill.definition.roll, used: false };
     ui.tutorLesson = Math.max(0, TUTOR_LESSONS.indexOf(drill.definition.lessonKey));
     ui.tutorLessonManual = false; ui.tutorNote = ''; ui.tutorNoteVersion = -1;
-    ui.tutorReview = null; ui.tutorReviewOpen = false;
+    ui.tutorReview = null; ui.tutorReviewOpen = false; ui.localAnalysis = null;
+    ui.analysisPreviewKey = ''; ui.analysisPreview = null;
     ui.localState.tutorReviewGameId = R.makeId();
     ui.tutorSession = R.createSession(ui.localState, ui.localState.tutorReviewGameId);
+    ensureLocalAnalysis();
     saveTutorSession(); saveLocal(); go('game');
     toast('DRILL: ' + drill.definition.title.toUpperCase());
   }
@@ -5748,12 +7347,22 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
     var b = s.banners[0];
     return !b.pendingPids || b.pendingPids.indexOf(0) >= 0;
   }
+  function manualBotPrompt() {
+    if (!ui.tutorMode || !ui.practiceBot || ui.mode !== 'local' || ui.screen !== 'game' || !ui.localState) return false;
+    var v = ui.localState;
+    if (v.phase !== 'turn' || v.gameover || v.lastElimination || ui.confirmCard || ui.logModalOpen || hasBlockingBanner(v)) return false;
+    var actorSeat = focusSeat();
+    return actorSeat > 0 && !!v.players[actorSeat];
+  }
   function maybeBotTurn() {
     if (ui.botBusy || !ui.practiceBot || ui.mode !== 'local' || ui.screen !== 'game' || !ui.localState) return;
     var v = ui.localState;
     if (v.phase !== 'turn' || v.gameover || v.lastElimination || hasBlockingBanner(v) || ui.confirmCard || ui.logModalOpen) return;
     var actorSeat = focusSeat();
     if (actorSeat <= 0 || !v.players[actorSeat]) return;
+    // In tutor and drill modes the learner controls each bot action. This
+    // keeps the coaching text visible instead of racing through a turn.
+    if (ui.tutorMode) { ui.botBusy = false; return; }
     ui.botBusy = true;
     ui.botTimer = setTimeout(botAct, 900);
   }
@@ -5788,6 +7397,11 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
       ui.botBusy = false;
       return;
     }
+    if (ui.tutorMode) {
+      ui.botBusy = false;
+      render();
+      return;
+    }
     ui.botTimer = setTimeout(function () {
       ui.botBusy = false;
       maybeBotTurn();
@@ -5815,6 +7429,31 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
   }
   function writeTutorJSON(key, value) {
     try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {}
+  }
+  function saveLocalAnalysis() {
+    if (!MoveAnalysis || !ui.localAnalysis) return;
+    try { writeTutorJSON(MoveAnalysis.SESSION_KEY, MoveAnalysis.normalizeSession(ui.localAnalysis)); }
+    catch (e) { /* malformed analysis must not block the local game */ }
+  }
+  function ensureLocalAnalysis() {
+    if (!MoveAnalysis || !ui.localState) return null;
+    try {
+      var id = ui.localState.analysisGameId;
+      if (!id) {
+        id = MoveAnalysis.makeId();
+        ui.localState.analysisGameId = id;
+      }
+      if (!ui.localAnalysis || ui.localAnalysis.gameId !== id) {
+        var stored = readTutorJSON(MoveAnalysis.SESSION_KEY, null);
+        ui.localAnalysis = stored && stored.gameId === id ? MoveAnalysis.normalizeSession(stored) : null;
+        if (!ui.localAnalysis) ui.localAnalysis = MoveAnalysis.createSession(ui.localState, { gameId: id });
+        saveLocalAnalysis();
+      }
+      return ui.localAnalysis;
+    } catch (e) {
+      ui.localAnalysis = null;
+      return null;
+    }
   }
   function readTutorArchive() {
     var value = readTutorJSON(R ? R.ARCHIVE_KEY : '', []);
@@ -5897,6 +7536,16 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
     if (ui.tutorReview && ui.tutorReview.gameId === session.gameId && session.archived) return;
     var summary = R.summarize(ui.localState, session);
     if (!summary) return;
+    if (MoveRecognition) {
+      var recognition = MoveRecognition.summarize(ui.localState, session, 0);
+      if (recognition) summary.recognition = recognition;
+    }
+    if (MoveAnalysis) {
+      try {
+        var analysisSummary = MoveAnalysis.summarize(ui.localState, ensureLocalAnalysis());
+        if (analysisSummary) summary.analysis = MoveAnalysis.publicSummary(analysisSummary, { allMoves: true });
+      } catch (e) { /* keep the existing tutor review if analysis is unavailable */ }
+    }
     var existingArchive = readTutorArchive();
     var existingSummary = existingArchive.filter(function (s) { return s.gameId === summary.gameId; })[0];
     if (existingSummary && existingSummary.completedAt) summary.completedAt = existingSummary.completedAt;
@@ -5926,7 +7575,7 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
     stopJazz();
     jazzShared = null;
     pollGeneration++;
-    online = { code: '', seat: 0, token: '', version: 0, state: null, jazz: null, tutor: { enabled: false } };
+    online = { code: '', seat: 0, token: '', version: 0, state: null, jazz: null, analysis: null, tutor: { enabled: false } };
     ui.mode = 'menu';
     ui.screen = 'setup';
     ui.prevState = null;
@@ -5970,7 +7619,15 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
     }).join('');
     $('#startOnline').hidden = online.seat !== 0 || !seatsFull;
     var tutorOpt = $('#onlineTutorOptIn');
-    if (tutorOpt) tutorOpt.checked = !!(online.tutor && online.tutor.enabled);
+    var allPlayersTutor = !!(v.tutorAllPlayers || (online.tutor && online.tutor.allPlayers));
+    if (tutorOpt) {
+      tutorOpt.checked = !!(online.tutor && online.tutor.enabled);
+      tutorOpt.title = allPlayersTutor ? 'Room-wide tutor default; you can still opt out for this seat.' : 'Opt in for this seat.';
+    }
+    var tutorPrivacy = $('#roomCard .online-tutor-privacy');
+    if (tutorPrivacy) tutorPrivacy.textContent = allPlayersTutor
+      ? 'Room-wide tutor default is on. Opting out removes this seat’s observation and saved review. Private hands, decks, and other players’ private choices stay hidden.'
+      : 'Opt in for your seat to watch the match with tailored coaching. Private hands, decks, and other players’ private choices stay hidden.';
   }
   function isHosted() { return /^https?:$/.test(location.protocol); }
   function gameUrl() { return location.href.split('#')[0].split('?')[0]; }
@@ -6022,10 +7679,12 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
     ui.onlinePlayers = selectedPlayers('#onlinePlayers');
     try {
       var d = await api('/api/rooms', {
-        name: name, players: ui.onlinePlayers, manualDice: $('#onlineManual').checked
+        name: name, players: ui.onlinePlayers, manualDice: $('#onlineManual').checked,
+        tutorAllPlayers: !!($('#onlineTutorAll') && $('#onlineTutorAll').checked)
       });
       if (d.error) { $('#onlineError').textContent = d.error; return; }
-      online = { code: d.code, seat: d.seat, token: d.token, version: d.version, state: d.state, jazz: d.jazz || null, tutor: d.tutor || { enabled: false } };
+      online = { code: d.code, seat: d.seat, token: d.token, version: d.version, state: d.state, jazz: d.jazz || null,
+        analysis: d.analysis || null, tutor: d.tutor || { enabled: false } };
       ui.mode = 'online';
       setRoomQuery(d.code);
       renderRoomCard(); applyOnlineJazz(d.jazz); startPoll();
@@ -6047,7 +7706,8 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
     try {
       var d = await api('/api/rooms/' + code + '/join', { name: name });
       if (d.error) { $('#onlineError').textContent = d.error; return; }
-      online = { code: d.code, seat: d.seat, token: d.token, version: d.version, state: d.state, jazz: d.jazz || null, tutor: d.tutor || { enabled: false } };
+      online = { code: d.code, seat: d.seat, token: d.token, version: d.version, state: d.state, jazz: d.jazz || null,
+        analysis: d.analysis || null, tutor: d.tutor || { enabled: false } };
       ui.mode = 'online';
       setRoomQuery(d.code);
       renderRoomCard(); applyOnlineJazz(d.jazz); startPoll();
@@ -6064,6 +7724,7 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
       if (d.error) { toast(d.error); render(); return; }
       online.version = d.version; online.state = d.state;
       online.jazz = d.jazz || online.jazz;
+      online.analysis = d.analysis || null;
       online.tutor = d.tutor || { enabled: false };
       if (!enabled) {
         forgetOnlineTutorReview(previousTutor);
@@ -6096,6 +7757,7 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
           if (!online.state || (d.version >= requestVersion && d.version >= online.version)) {
             online.version = d.version; online.state = d.state;
             online.jazz = d.jazz || online.jazz;
+            online.analysis = d.analysis || null;
             if (d.tutor) online.tutor = d.tutor;
             rememberOnlineTutorReview(online.tutor);
             applyOnlineJazz(online.jazz);
@@ -6117,6 +7779,7 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
       if (!online.state || d.version >= online.version) {
         online.version = d.version; online.state = d.state;
         online.jazz = d.jazz || online.jazz;
+        online.analysis = d.analysis || null;
         if (d.tutor) online.tutor = d.tutor;
         rememberOnlineTutorReview(online.tutor);
         applyOnlineJazz(online.jazz);
@@ -6182,16 +7845,28 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
       if (ui.practiceBot && !fromBot && action && action.seat == null && action.type && action.type.indexOf('DM_') !== 0 && action.type !== 'UNDO') {
         action = Object.assign({ seat: 0 }, action);
       }
-      var reviewBefore = null;
+      var reviewBefore = null, recognitionBefore = null, analysisBefore = null;
+      if (MoveAnalysis) {
+        ensureLocalAnalysis();
+        var analysisSeat = action && action.seat != null ? Number(action.seat) : focusSeat();
+        analysisBefore = MoveAnalysis.capture(ui.localState, analysisSeat);
+      }
       if (tutorActive()) {
         ensureTutorSession();
         reviewBefore = R.capture(ui.localState);
+        if (MoveRecognition) recognitionBefore = MoveRecognition.capture(ui.localState);
       }
       E.apply(ui.localState, action);
+      if (analysisBefore && ui.localAnalysis) {
+        try { MoveAnalysis.recordAction(ui.localAnalysis, analysisBefore, ui.localState, action || {}); }
+        catch (e) { /* analysis must never block the engine action */ }
+        saveLocalAnalysis();
+      }
       if (ui.drill && action && action.type === 'ROLL') ui.drill.used = true;
       if (reviewBefore) {
         var reviewAfter = R.capture(ui.localState);
-        R.recordAction(ui.tutorSession, reviewBefore, reviewAfter, action || {});
+        var recognition = recognitionBefore ? MoveRecognition.classifyAction(recognitionBefore, action || {}, ui.localState) : null;
+        R.recordAction(ui.tutorSession, reviewBefore, reviewAfter, action || {}, recognition);
         if (action && action.type === 'UNDO') removeArchivedTutorGame();
         archiveTutorGame();
         saveTutorSession();
@@ -6414,7 +8089,8 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
     var latestN = v.log && v.log.length ? v.log[v.log.length - 1].n : 0;
     var hasNew = latestN > ui.lastSeenLogN;
     var h = '<div class="mb-info"><b>' + esc(turnName) + '</b><span>TILE ' + (tile < 0 ? '−' + Math.abs(tile) : tile) + ' · R' + v.round + '</span></div>';
-    if (blocked) h += '<button class="mb-btn" disabled>CARD</button>';
+    if (manualBotPrompt()) h += '<button class="mb-btn primary" data-bot-next>PROMPT BOT</button>';
+    else if (blocked) h += '<button class="mb-btn" disabled>CARD</button>';
     else if (!isActor) h += '<button class="mb-btn" disabled>WAIT</button>';
     else if (!v.rolledThisTurn) h += '<button class="mb-btn primary" data-roll>ROLL</button>';
     else if (v.canEndTurn) h += '<button class="mb-btn primary" data-end>END TURN</button>';
@@ -6465,10 +8141,14 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
     var isActor = v.yourSeat === v.turnIndex;
     var turnName = v.players[v.turnIndex] ? v.players[v.turnIndex].name : '—';
     var blocked = !!(v.reveal || v.prompt || v.waiting || v.banner || v.lastElimination);
+    var manualPrompt = manualBotPrompt();
     var h = '<h3>TURN</h3><div class="turn-line"><b>' + esc(turnName) + '</b><span>SEAT ' + (v.turnIndex + 1) + ' / TILE ' + (v.players[v.turnIndex] ? v.players[v.turnIndex].tile : '—') + '</span></div>';
     h += '<div class="die">' + (v.lastDieRaw == null ? '–' : v.lastDieRaw) + '</div>';
     if (v.lastDieRaw != null && v.lastDie !== v.lastDieRaw) h += '<p class="muted" style="margin-top:-8px">modified roll → ' + v.lastDie + '</p>';
-    if (v.phase === 'lobby') h += '<p class="muted">Waiting for the host to start.</p>';
+    if (manualPrompt) {
+      h += '<div class="waiting-note">' + esc(turnName) + ' is waiting for your prompt.</div>' +
+        '<button class="bigbtn secondary" data-bot-next>PROMPT TUTOR BOT</button>';
+    } else if (v.phase === 'lobby') h += '<p class="muted">Waiting for the host to start.</p>';
     else if (blocked) h += '<div class="waiting-note">' + (v.banner ? 'Waiting for banner confirmation…' : 'Resolving a card…') + '</div>';
     else if (!isActor) h += '<div class="waiting-note">Waiting for ' + esc(turnName) + '.</div>';
     else if (!v.rolledThisTurn) {
@@ -6544,6 +8224,26 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
       (onlineMode ? '<button type="button" class="ghost small" data-online-tutor-off>OPT OUT</button>' : '') + '</div>' +
       (onlineMode ? '<p class="review-privacy">' + esc(g.privacy) + '</p>' : '');
   }
+  function recognitionPanelHtml() {
+    if (!MoveRecognition || ui.mode !== 'local' || !ui.tutorMode || !ui.localState) return '';
+    var moves = MoveRecognition.legalMoves(ui.localState, 0);
+    if (!moves.length) return '';
+    var labels = { random_roll: 'RANDOM ROLL', manual_roll: 'MANUAL ROLL', card_play: 'CARD PLAY', hold_turn: 'HOLD TURN', prompt_choice: 'PROMPT CHOICE', acknowledgment: 'CONTINUE', other: 'OTHER ACTION' };
+    var groups = {}, order = [];
+    moves.forEach(function (m) {
+      if (!groups[m.category]) { groups[m.category] = 0; order.push(m.category); }
+      groups[m.category]++;
+    });
+    var summary = order.map(function (key) { return (labels[key] || key) + ' ×' + groups[key]; }).join(' · ');
+    var examples = moves.filter(function (m) { return m.category !== 'manual_roll' && m.category !== 'random_roll'; }).slice(0, 3).map(function (m) { return m.label; });
+    var strategyMove = moves.find(function (m) {
+      return m.strategy && m.strategy.keys && m.strategy.keys.length > 1;
+    }) || moves[0];
+    var strategy = strategyMove && strategyMove.strategy ? strategyMove.strategy.text : '';
+    return '<div class="tutor-move move-recognition"><b>MOVE RECOGNITION · LOCAL HEURISTIC</b><p><strong>LEGAL NOW</strong> — ' + esc(summary) + '</p>' +
+      (examples.length ? '<p>' + esc(examples.join(' · ')) + '</p>' : '') + (strategy ? '<p>' + esc(strategy) + '</p>' : '') +
+      '<p class="muted">Random dice, board events, and card outcomes are review data—not automatic mistakes.</p></div>';
+  }
   function renderTutor(v) {
     var panel = $('#tutorPanel');
     if (!panel) return;
@@ -6563,7 +8263,8 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
       }
       var onlineGuidance = coachGuidance(v);
       if (!onlineGuidance) { panel.hidden = true; panel.innerHTML = ''; return; }
-      panel.innerHTML = coachPanelHtml(onlineGuidance, ui.onlineTutorNote || onlineGuidance.note, true);
+      panel.innerHTML = coachPanelHtml(onlineGuidance, ui.onlineTutorNote || onlineGuidance.note, true) +
+        analysisPreviewPanelHtml(online.analysis && online.analysis.preview);
       return;
     }
     var active = ui.mode === 'local' && ui.practiceBot && ui.tutorMode && !!v;
@@ -6573,9 +8274,13 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
       ui.tutorNote = '';
       ui.tutorNoteVersion = v.version;
     }
-    var guidance = coachGuidance(v);
-    if (!guidance) { panel.hidden = true; panel.innerHTML = ''; return; }
-    panel.innerHTML = coachPanelHtml(guidance, ui.tutorNote || guidance.note, false);
+    var guidance = coachGuidance(v), recognitionHtml = recognitionPanelHtml() + analysisPreviewPanelHtml(localAnalysisPreview());
+    if (!guidance) {
+      panel.hidden = !recognitionHtml;
+      panel.innerHTML = recognitionHtml;
+      return;
+    }
+    panel.innerHTML = coachPanelHtml(guidance, ui.tutorNote || guidance.note, false) + recognitionHtml;
   }
   function renderPlayers(v) {
     var now = v.serverNow || Date.now();
@@ -6838,6 +8543,104 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
         '<button type="button" class="ghost" data-openlog>LOG</button></div>'
     };
   }
+  var ANALYSIS_TIER_ORDER = ['brilliant', 'good', 'forced', 'inaccuracy', 'mistake', 'blunder', 'unscored'];
+  var ANALYSIS_TIER_NAMES = {
+    brilliant: ['brilliant move', 'brilliant moves'], good: ['good move', 'good moves'],
+    forced: ['forced move', 'forced moves'], inaccuracy: ['inaccuracy', 'inaccuracies'],
+    mistake: ['mistake', 'mistakes'], blunder: ['blunder', 'blunders'], unscored: ['unscored', 'unscored']
+  };
+  function analysisTierLabel(tier) {
+    var names = ANALYSIS_TIER_NAMES[tier];
+    return names ? names[0].replace(/^./, function (c) { return c.toUpperCase(); }) : 'Unscored';
+  }
+  function analysisTierCountsText(counts) {
+    if (!counts || typeof counts !== 'object') return '';
+    return ANALYSIS_TIER_ORDER.map(function (tier) {
+      var n = Math.max(0, Number(counts[tier] || 0));
+      if (!n) return '';
+      var names = ANALYSIS_TIER_NAMES[tier];
+      return n + ' ' + (n === 1 ? names[0] : names[1]);
+    }).filter(function (text) { return !!text; }).join(' · ');
+  }
+  function analysisPreviewPanelHtml(preview) {
+    if (!preview || !Array.isArray(preview.moves) || !preview.moves.length) return '';
+    var reference = preview.referenceMove;
+    var referenceText = reference ? reference.label + (preview.referenceRating == null ? ' · unscored' : ' · ' + preview.referenceRating + '/100') +
+      (preview.referenceTierLabel ? ' · ' + preview.referenceTierLabel : '') : 'no rated alternative';
+    var moves = preview.moves.filter(function (m) { return m && typeof m === 'object'; }).slice(0, 8).map(function (m) {
+      var tier = m.tierLabel ? ' · ' + esc(m.tierLabel) : '';
+      return esc(m.label) + ' (' + (m.scored ? Number(m.rating) + '/100' : 'unscored') + tier + ')';
+    }).join(' · ');
+    return '<div class="tutor-move move-analysis"><b>REFERENCE COMPARISON · HEURISTIC</b>' +
+      '<p><strong>REFERENCE</strong> — ' + esc(referenceText) + '</p><p>' + moves + '</p>' +
+      '<p class="muted">Relative 0–100 heuristic scores, not win probabilities or proof of optimal play. Random dice and private choices are unscored.</p></div>';
+  }
+  function localAnalysisPreview() {
+    if (!MoveAnalysis || !ui.localState) return null;
+    try {
+      var key = Number(ui.localState.version || 0) + ':0';
+      if (ui.analysisPreviewKey !== key) {
+        ui.analysisPreview = MoveAnalysis.preview(ui.localState, 0);
+        ui.analysisPreviewKey = key;
+      }
+      return ui.analysisPreview;
+    } catch (e) { return null; }
+  }
+  function matchAnalysisHtmlUnsafe(payload, options) {
+    options = options || {};
+    if (payload && payload.enabled === false) return '';
+    var summary = payload && payload.summary ? payload.summary : payload;
+    if (!summary || typeof summary !== 'object') return '';
+    var rankings = (Array.isArray(summary.rankings) ? summary.rankings : []).filter(function (p) { return p && typeof p === 'object'; });
+    var players = (Array.isArray(summary.players) ? summary.players : []).filter(function (p) { return p && typeof p === 'object'; });
+    var overallTiers = analysisTierCountsText(summary.tiers);
+    var rankHtml = rankings.map(function (p) {
+      var strategy = p.strategy || {}, tierText = analysisTierCountsText(p.tierCounts);
+      return '<div class="analysis-rank"><b>#' + Number(p.rank || 0) + ' ' + esc(p.name) + '</b>' +
+        '<span>' + (p.rating == null ? 'unranked' : Number(p.rating) + '/100') + ' · ' + Number(p.scoredMoves || 0) + ' scored · ' +
+        Number(p.referenceMatches || 0) + ' reference match(es)</span>' +
+        (tierText ? '<p class="analysis-tier-counts">' + esc(tierText) + '</p>' : '') +
+        '<p><b>' + esc(strategy.title || 'Observable pattern') + '</b> — ' + esc(p.behavioralHypothesis || strategy.text || '') + '</p></div>';
+    }).join('');
+    if (!rankHtml) rankHtml = '<p class="muted">No scored decisions yet. Players are not ranked from random rolls, private choices, or resolutions alone.</p>';
+    var moves = (Array.isArray(summary.moves) ? summary.moves : []).filter(function (e) { return e && typeof e === 'object'; }).slice(options.compact ? -4 : -10);
+    var moveHtml = moves.map(function (e) {
+      var chosen = e.chosen && typeof e.chosen === 'object' ? e.chosen : {}, reference = e.referenceMove && typeof e.referenceMove === 'object' ? e.referenceMove : {};
+      var tierLabel = e.tierLabel || analysisTierLabel(e.tier);
+      var score = e.scored ? Number(e.rating) + '/100 vs reference ' + Number(e.referenceRating) + '/100' : 'unscored';
+      var deltaText = e.scored && e.ratingDelta != null ? ' · delta ' + (Number(e.ratingDelta) >= 0 ? '+' : '') + Number(e.ratingDelta) : '';
+      var tierReason = e.tierReason ? '<p class="analysis-tier-reason">' + esc(e.tierReason) + '</p>' : '';
+      var comparison = e.comparison === 'matches_reference' ? 'matches reference' :
+        (e.comparison === 'matches_reference_rating' ? 'same heuristic score' :
+          (e.comparison === 'better_than_reference' ? 'above reference' : (e.scored ? 'review' : 'not rated')));
+      var seatName = e.pid == null ? '' : ((players.filter(function (p) { return Number(p.seat) === Number(e.pid); })[0] || {}).name || ('Seat ' + (Number(e.pid) + 1)));
+      var cites = (Array.isArray(e.cites) ? e.cites : []).slice(0, 2).map(function (n) {
+        return '<button type="button" class="cite-pill" data-openlog-n="' + Number(n) + '">[' + Number(n) + ']</button>';
+      }).join('');
+      return '<div class="analysis-move"><b>' + esc(seatName) + ' · ' + esc(String(e.category || 'other').replace(/_/g, ' ').toUpperCase()) + '</b>' +
+        '<span class="analysis-tier">' + esc(tierLabel) + '</span>' +
+        '<span>' + esc(score + deltaText) + ' · ' + esc(comparison) + '</span>' + tierReason +
+        '<p>Chosen: ' + esc(chosen.label || 'other action') + ' → Reference: ' + esc(reference.label || 'no rated alternative') + '</p>' +
+        (cites ? '<div class="review-cites">MATCH LOG ' + cites + '</div>' : '') + '</div>';
+    }).join('');
+    return '<section class="match-analysis" aria-label="Match ratings and rankings"><div class="kicker">MATCH ANALYSIS · HEURISTIC REFERENCE</div>' +
+      '<h3>RATINGS &amp; RANKINGS</h3><div class="analysis-rankings">' + rankHtml + '</div>' +
+      (overallTiers ? '<p class="analysis-tier-counts analysis-overall-tiers">' + esc(overallTiers) + '</p>' : '') +
+      (moves.length ? '<details class="analysis-moves"' + (options.compact ? '' : ' open') + '><summary>MOVE COMPARISONS (' + moves.length + ' shown)</summary>' + moveHtml + '</details>' : '') +
+      '<p class="muted analysis-method">Relative 0–100 heuristic scores, not win probabilities or proof of optimal play. Named tiers use rating-delta thresholds; forced means only one legal strategic alternative. Random rolls, private choices, and resolutions are unscored. Rankings use observable scored decisions; behavioral text is a hypothesis, not a claim about private knowledge.</p></section>';
+  }
+  function matchAnalysisHtml(payload, options) {
+    try { return matchAnalysisHtmlUnsafe(payload, options); }
+    catch (e) { return ''; }
+  }
+  function matchConclusionAnalysisHtml(v) {
+    try {
+      if (ui.mode === 'online') return online.analysis ? matchAnalysisHtml(online.analysis, { compact: true }) : '';
+      if (ui.mode !== 'local' || !MoveAnalysis || !ui.localState) return '';
+      var summary = MoveAnalysis.summarize(ui.localState, ensureLocalAnalysis());
+      return summary ? matchAnalysisHtml(MoveAnalysis.publicSummary(summary, { allMoves: true }), { compact: true }) : '';
+    } catch (e) { return ''; }
+  }
   function onlineTutorReviewHtml(v) {
     if (!v || v.phase !== 'gameover' || !online.tutor || !online.tutor.enabled || !ui.onlineTutorReviewOpen) return '';
     var summary = online.tutor.review;
@@ -6858,9 +8661,27 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
       esc(result.reason || '') + '<br>' + Number(summary.rounds || 0) + ' rounds · ' + Number(summary.turns || 0) + ' turns</p>' +
       '<div class="review-stats"><p><b>YOUR COUNTS</b><br>' + Number(counts.rolls || 0) + ' rolls · ' + Number(counts.snakes || 0) + ' snakes · ' +
       Number(counts.ladders || 0) + ' ladders · ' + Number(counts.nemoEntries || 0) + ' Point Nemo entries · ' + Number(counts.exactMisses || 0) + ' exact-finish misses</p></div>' +
+      matchAnalysisHtml(online.analysis, { compact: false }) +
       '<div class="review-signals">' + signals + '</div>' +
       '<div class="actions"><button type="button" class="ghost small" data-review-lesson="' + esc(summary.nextLesson || 'lesson6') + '">USE LESSON ' + esc(String(summary.nextLesson || 'lesson6').replace('lesson', '')) + '</button></div>' +
       '<p class="review-privacy">Individual to your opted-in seat. No other hand, deck, or private prompt choice is included.</p></section>';
+  }
+  function recognitionSummaryHtml(recognition) {
+    if (!recognition) return '';
+    var c = recognition.categories || {}, d = recognition.decisions || {}, o = recognition.opportunities || {}, b = recognition.board || {}, x = recognition.cardOutcomes || {};
+    var labels = { random_roll: 'random rolls', manual_roll: 'manual rolls', card_play: 'card plays', hold_turn: 'hold turns', prompt_choice: 'prompt choices', acknowledgment: 'resolutions' };
+    var counts = Object.keys(labels).map(function (key) { return Number(c[key] || 0) + ' ' + labels[key]; }).join(' · ');
+    var strategies = (recognition.strategies || []).slice(0, 4).map(function (s) {
+      return '<p><b>' + esc(s.title) + '</b> — ' + esc(s.text) + '</p>';
+    }).join('');
+    return '<div class="review-stats move-recognition"><p><b>MOVE RECOGNITION · LOCAL HEURISTIC</b><br>' + esc(counts) + '</p>' +
+      '<p>Opportunities: ' + Number(o.exactFinish || 0) + ' exact-finish · ' + Number(o.sequence || 0) + ' sequence · ' +
+      Number(o.nemoRolls || 0) + ' Nemo rolls · ' + Number(d.endWithPlayable || 0) + ' hold-with-playable-card</p>' +
+      '<p>Card observations: ' + Number(x.boardEffect || 0) + ' board-effect tags · ' + Number(x.defenseOrBlock || 0) + ' defense/block tags · ' +
+      Number(x.noTrackedMilestone || 0) + ' with no tracked milestone (not proof of no effect)</p>' +
+      '<p>Board outcomes: ' + Number(b.snakes || 0) + ' snakes · ' + Number(b.ladders || 0) + ' ladders · ' +
+      Number(b.exactMisses || 0) + ' exact-finish misses (not automatic mistakes)</p>' + strategies +
+      '<p class="muted">Heuristic review only; raw-roll matches and observed outcomes do not prove optimal play.</p></div>';
   }
   function tutorReviewHtml(v) {
     if (ui.mode === 'online') return onlineTutorReviewHtml(v);
@@ -6869,6 +8690,12 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
     var summary = ui.tutorReview;
     if (!summary) summary = R.summarize(ui.localState, ui.tutorSession);
     if (!summary) return '';
+    if (!summary.analysis && MoveAnalysis) {
+      try {
+        var fallbackAnalysis = MoveAnalysis.summarize(ui.localState, ensureLocalAnalysis());
+        if (fallbackAnalysis) summary.analysis = MoveAnalysis.publicSummary(fallbackAnalysis, { allMoves: true });
+      } catch (e) { /* retain the non-analysis tutor review */ }
+    }
     var counts = summary.learnerCounts || {};
     var finalTiles = (summary.finalTiles || []).map(function (p) {
       return '<span><b>' + esc(p.name) + '</b> tile ' + esc(p.tile) + ' · sequence ' + Number(p.seq) + '/3</span>';
@@ -6907,7 +8734,8 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
       '<h3>REVIEW &amp; HABIT SPOTTING</h3>' +
       '<p><b>' + esc(summary.result.headline) + '</b> — ' + esc(summary.result.path) + '<br>' +
       esc(summary.result.reason || 'The game has ended.') + '<br>' +
-      Number(summary.rounds) + ' rounds · ' + Number(summary.turns) + ' turns</p>' + stats +
+      Number(summary.rounds) + ' rounds · ' + Number(summary.turns) + ' turns</p>' + stats + recognitionSummaryHtml(summary.recognition) +
+      matchAnalysisHtml(summary.analysis ? { summary: summary.analysis } : null, { compact: false }) +
       '<div class="review-signals">' + signals + '</div>' + habitHtml +
       '<div class="actions"><button type="button" class="ghost small" data-review-lesson="' + esc(nextLesson) + '">USE LESSON ' + esc(nextLessonNumber) + '</button></div>' +
       '<p class="review-privacy">Saved only in this browser. No hands, deck contents, undo snapshots, or online data are included.</p>' +
@@ -6953,7 +8781,7 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
       '<div class="seqbreak win-story">' +
       '<h3><span>' + esc(explainHeading) + '</span><button type="button" class="ghost small" data-openlog>FULL MATCH LOG</button></h3>' +
       seqExtra + partsHtml + citedHtml +
-      '</div>' + citeHelp + tutorReviewHtml(v) +
+      '</div>' + citeHelp + matchConclusionAnalysisHtml(v) + tutorReviewHtml(v) +
       '<div class="actions">' + newGameButton + reviewButton +
       '<button type="button" class="ghost" data-menu>BACK TO MENU</button></div>';
   }
@@ -7151,7 +8979,12 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
         if (hp && hp.scrollIntoView) hp.scrollIntoView({ behavior: 'smooth', block: 'start' });
         return;
       }
-      if (b.dataset.roll !== undefined) act({ type: 'ROLL' });
+      if (b.dataset.botNext !== undefined) {
+        if (!manualBotPrompt()) return;
+        ui.botBusy = true;
+        botAct();
+      }
+      else if (b.dataset.roll !== undefined) act({ type: 'ROLL' });
       else if (b.dataset.manual) act({ type: 'ROLL', value: Number(b.dataset.manual) });
       else if (b.dataset.end !== undefined) act({ type: 'END_TURN' });
       else if (b.dataset.undo !== undefined) act({ type: 'UNDO' });

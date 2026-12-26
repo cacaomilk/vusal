@@ -18,7 +18,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 CLOUD = HERE / "cloud"
-OUT_ZIP = HERE.parent / "VUSAL-cloud.zip"
+OUT_ZIP = HERE / "VUSAL-cloud.zip"
 CLOUD.mkdir(exist_ok=True)
 
 
@@ -72,6 +72,8 @@ assert "OFFLINE COPY (.ZIP)" in html
 assert "in the full-game ZIP" not in html
 assert '<script src=' not in html
 assert 'href="style.css"' not in html
+assert "VusalMoveRecognition" in html, "standalone must include local move recognition"
+assert "VusalMoveAnalysis" in html, "standalone must include match analysis"
 
 # A small ZIP served by the cloud app's OFFLINE COPY link.
 docs = cloud_read("DEPLOY-PHONE.md")
@@ -149,6 +151,20 @@ coach_bootstrap = (
     "\n  return module.exports;\n"
     "})();\n"
 )
+analysis_js = text("move_analysis.js").replace("require('./engine.js')", "require('engine.js')")
+analysis_bootstrap = (
+    "/* Inlined transparent match analysis; only sanitized events are retained. */\n"
+    "var MatchAnalysis = (function () {\n"
+    "  var module = { exports: {} };\n"
+    "  var exports = module.exports;\n"
+    "  function require(name) {\n"
+    "    if (name === './engine.js' || name === 'engine.js') return engine;\n"
+    "    throw new Error('Unknown inlined module: ' + name);\n"
+    "  }\n"
+    + analysis_js +
+    "\n  return module.exports;\n"
+    "})();\n"
+)
 
 # --- Transform the ordinary server into a one-file cloud server -------------
 server = text("server.js")
@@ -160,9 +176,11 @@ server = server.replace("var crypto = require('crypto');", "var crypto = require
 server = server.replace("var engine = require('./engine.js');", bootstrap)
 server = server.replace("var JAZZ_TRACKS = require('./jazz_data.js');", jazz_bootstrap)
 server = server.replace("var TutorCoach = require('./tutor_coach.js');", coach_bootstrap)
+server = server.replace("var MatchAnalysis = require('./move_analysis.js');", analysis_bootstrap)
 assert "require('./engine.js')" not in server
 assert "require('./jazz_data.js')" not in server
 assert "require('./tutor_coach.js')" not in server
+assert "require('./move_analysis.js')" not in server
 
 blob_js = (
     "function blob(s) { return zlib.gunzipSync(Buffer.from(s, 'base64')); }\n"

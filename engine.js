@@ -2336,6 +2336,7 @@
     delete s.deck; delete s.discard; delete s.history; delete s.queue; delete s.curses; delete s.flags; delete s.watchers;
     delete s.nextUid; delete s.lastCard0; delete s.banners; delete s.milestones; delete s.nextLogN; delete s.lastTurnLogN;
     delete s.tutorReviewGameId;
+    delete s.analysisGameId;
     return s;
   }
 

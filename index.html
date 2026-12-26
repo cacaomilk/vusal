@@ -76,6 +76,8 @@
               </label>
               <p class="muted" style="font-size:10px;margin:-4px 0 10px">Fill every seat before starting.</p>
               <label class="checkline"><input type="checkbox" id="onlineManual"> Manual dice</label>
+              <label class="checkline"><input type="checkbox" id="onlineTutorAll"> Tutor watches all players by default</label>
+              <p class="muted online-tutor-privacy">Room-wide default for every joined seat. Each seat can still opt out; only its own private data and move details are returned.</p>
               <button class="primary" id="createRoom">CREATE ROOM</button>
             </div>
             <div class="subpanel">
@@ -287,6 +289,8 @@
 </div>
 <script src="cards_data.js"></script>
 <script src="engine.js"></script>
+<script src="move_analysis.js"></script>
+<script src="move_recognition.js"></script>
 <script src="tutor_review.js"></script>
 <script src="tutor_coach.js"></script>
 <script src="jazz_data.js"></script>
