@@ -8,6 +8,7 @@ var fs = require('fs');
 var path = require('path');
 var crypto = require('crypto');
 var engine = require('./engine.js');
+var TutorCoach = require('./tutor_coach.js');
 var JAZZ_TRACKS = require('./jazz_data.js');
 
 var ROOT = __dirname;
@@ -84,7 +85,10 @@ function publicRoom(room, seat) {
   v.takenSeats = Object.keys(room.tokens).map(Number);
   v.seatActive = room.seatActive || {};
   v.serverNow = Date.now();
-  return { state: v, version: room.version, jazz: roomJazz(room) };
+  // Coaching is a separate, whitelisted payload. The browser never receives
+  // the raw room state or another seat's tutor session.
+  return { state: v, version: room.version, jazz: roomJazz(room),
+    tutor: TutorCoach.roomPayload(room.tutor && room.tutor[seat]) };
 }
 
 var saveTimer = null;
@@ -97,7 +101,7 @@ function persist() {
         var r = rooms[k];
         var s = JSON.parse(JSON.stringify(r.state));
         delete s.history;
-        out[k] = { state: s, tokens: r.tokens, version: r.version, names: r.names, cfg: r.cfg, jazz: roomJazz(r) };
+        out[k] = { state: s, tokens: r.tokens, version: r.version, names: r.names, cfg: r.cfg, jazz: roomJazz(r), tutor: TutorCoach.normalizeTutor(r.tutor) };
       });
       fs.writeFileSync(STORE, JSON.stringify(out));
     } catch (e) { console.error('persist:', e.message); }
@@ -118,6 +122,7 @@ function load() {
           names: r.names || {},
           cfg: r.cfg || {},
           jazz: normalizeJazz(r.jazz),
+          tutor: TutorCoach.normalizeTutor(r.tutor),
           seatActive: r.seatActive || {}
         };
       }
@@ -191,7 +196,7 @@ async function handleApi(req, res, url) {
     };
     var state = engine.newGame(cfg);
     var t = token();
-    var room = { code: c, state: state, tokens: { 0: t }, version: 1, names: { 0: data.name || 'Player 1' }, cfg: cfg, jazz: blankJazz(), seatActive: { '0': Date.now() } };
+    var room = { code: c, state: state, tokens: { 0: t }, version: 1, names: { 0: data.name || 'Player 1' }, cfg: cfg, jazz: blankJazz(), tutor: {}, seatActive: { '0': Date.now() } };
     engine.apply(state, { type: 'SET_NAME', pid: 0, name: data.name || 'Player 1' });
     rooms[c] = room;
     persist();
@@ -223,6 +228,23 @@ async function handleApi(req, res, url) {
   room.seatActive = room.seatActive || {};
   room.seatActive[String(seat)] = Date.now();
 
+  if (parts[3] === 'tutor' && req.method === 'POST') {
+    if (typeof data.enabled !== 'boolean') return json(res, 400, { error: 'Tutor opt-in must be true or false.' });
+    room.tutor = room.tutor || {};
+    if (data.enabled) {
+      if (!room.tutor[seat] || !room.tutor[seat].enabled) {
+        room.tutor[seat] = TutorCoach.createSession(room.state, seat, { online: true });
+        if (room.state.gameover) room.tutor[seat].summary = TutorCoach.summarize(room.state, room.tutor[seat]);
+      }
+    } else {
+      // Opting out removes the seat's review events and summary as well as
+      // disabling future observation.
+      delete room.tutor[seat];
+    }
+    changed(room);
+    return json(res, 200, publicRoom(room, seat));
+  }
+
   if (parts[3] === 'state' && req.method === 'GET') {
     var version = Number(url.searchParams.get('version') || 0);
     if (version !== room.version) return json(res, 200, publicRoom(room, seat));
@@ -246,6 +268,7 @@ async function handleApi(req, res, url) {
     if (kickSeat === 0) return { status: 403, error: 'Cannot kick the host.' };
     if (!room.tokens[kickSeat]) return { status: 409, error: 'That seat is empty.' };
     delete room.tokens[kickSeat];
+    if (room.tutor) delete room.tutor[kickSeat];
     delete room.names[kickSeat];
     if (room.seatActive) delete room.seatActive[String(kickSeat)];
     engine.apply(room.state, { type: 'SET_NAME', pid: kickSeat, name: '' });
@@ -255,6 +278,11 @@ async function handleApi(req, res, url) {
   if (parts[3] === 'action' && req.method === 'POST') {
     if (Number(data.seat) !== seat) return json(res, 401, { error: 'Seat mismatch.' });
     var a = Object.assign({}, data.action || {});
+    var tutorBefore = {};
+    if (room.tutor) Object.keys(room.tutor).forEach(function (k) {
+      if (room.tutor[k] && room.tutor[k].enabled) tutorBefore[k] = TutorCoach.capture(room.state, Number(k));
+    });
+    var tutorReset = false;
     if (a.type === 'JAZZ') {
       var previousJazz = normalizeJazz(room.jazz);
       var jazzOn = a.on !== false;
@@ -279,6 +307,12 @@ async function handleApi(req, res, url) {
       }
       if (a.type === 'RESET' || room.state.phase === 'lobby' || room.state.phase === 'gameover' || room.state.gameover) {
         room.state = freshStartedState(room);
+        tutorReset = true;
+      }
+      if (tutorReset && room.tutor) {
+        Object.keys(room.tutor).forEach(function (k) {
+          if (room.tutor[k] && room.tutor[k].enabled) room.tutor[k] = TutorCoach.createSession(room.state, Number(k), { online: true });
+        });
       }
       // A repeated START during an active turn is ignored, never replayed.
     } else if (a.type === 'KICK') {
@@ -293,6 +327,7 @@ async function handleApi(req, res, url) {
       room.cfg = nextCfg;
       for (var pid = n; pid < room.state.players.length; pid++) {
         delete room.tokens[pid];
+        if (room.tutor) delete room.tutor[pid];
         delete room.names[pid];
         if (room.seatActive) delete room.seatActive[String(pid)];
       }
@@ -303,6 +338,16 @@ async function handleApi(req, res, url) {
       a.seat = seat;
       var beforeVer = room.state.version;
       engine.apply(room.state, a);
+      if (room.state.version !== beforeVer && room.tutor) {
+        var tutorAfter = null;
+        Object.keys(tutorBefore).forEach(function (k) {
+          var session = room.tutor[k];
+          if (!session || !session.enabled) return;
+          if (!tutorAfter) tutorAfter = {};
+          tutorAfter[k] = TutorCoach.capture(room.state, Number(k));
+          TutorCoach.recordAction(session, tutorBefore[k], tutorAfter[k], Number(k) === seat ? a : { type: 'OBSERVE' });
+        });
+      }
       if (room.state.version === beforeVer) return json(res, 200, publicRoom(room, seat));
     }
     changed(room);
@@ -311,6 +356,7 @@ async function handleApi(req, res, url) {
 
   if (parts[3] === 'leave' && req.method === 'POST') {
     var wasLobby = room.state.phase === 'lobby';
+    if (room.tutor) delete room.tutor[seat];
     delete room.tokens[seat];
     if (room.seatActive) delete room.seatActive[String(seat)];
     if (wasLobby) {

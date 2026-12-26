@@ -140,6 +140,15 @@ jazz_bootstrap = (
     "\n  return module.exports;\n"
     "})();\n"
 )
+coach_bootstrap = (
+    "/* Inlined rule-based tutor coach; no browser globals or storage required. */\n"
+    "var TutorCoach = (function () {\n"
+    "  var module = { exports: {} };\n"
+    "  var exports = module.exports;\n"
+    + text("tutor_coach.js") +
+    "\n  return module.exports;\n"
+    "})();\n"
+)
 
 # --- Transform the ordinary server into a one-file cloud server -------------
 server = text("server.js")
@@ -150,8 +159,10 @@ server = server.replace(
 server = server.replace("var crypto = require('crypto');", "var crypto = require('crypto');\nvar zlib = require('zlib');")
 server = server.replace("var engine = require('./engine.js');", bootstrap)
 server = server.replace("var JAZZ_TRACKS = require('./jazz_data.js');", jazz_bootstrap)
+server = server.replace("var TutorCoach = require('./tutor_coach.js');", coach_bootstrap)
 assert "require('./engine.js')" not in server
 assert "require('./jazz_data.js')" not in server
+assert "require('./tutor_coach.js')" not in server
 
 blob_js = (
     "function blob(s) { return zlib.gunzipSync(Buffer.from(s, 'base64')); }\n"

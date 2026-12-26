@@ -3,6 +3,7 @@
   'use strict';
   var E = window.VusalEngine, C = E.CARDS;
   var R = window.VusalTutorReview || null;
+  var Coach = window.VusalTutorCoach || null;
   function $(s) { return document.querySelector(s); }
   function $$(s) { return Array.prototype.slice.call(document.querySelectorAll(s)); }
   function esc(s) {
@@ -18,13 +19,14 @@
     cardFilter: 'All', cardQuery: '', light: false, noPrivacy: false, toastTimer: null,
     prevState: null, practiceBot: false, botBusy: false, botTimer: null,
     winScenario: null, winScenarioAttempted: false,
-    tutorMode: false, practiceMode: 'bots', tutorNote: '', tutorNoteVersion: -1, tutorLesson: 0,
-    tutorSession: null, tutorReview: null, tutorReviewOpen: false,
+    tutorMode: false, practiceMode: 'bots', tutorNote: '', tutorNoteVersion: -1, tutorLesson: 0, tutorLessonManual: false,
+    tutorSession: null, tutorReview: null, tutorReviewOpen: false, drill: null,
+    onlineTutorNote: '', onlineTutorNoteVersion: -1, onlineTutorReviewOpen: false, onlineTutorLesson: 0, onlineTutorLessonManual: false,
     pawnPositions: {}, overlaySignature: '', cardBannerSignature: '',
     cardBannerQueue: [], logModalOpen: false, logFilter: 'All', logQuery: '',
     logReverse: true, highlightedCite: null, lastSeenLogN: 0
   };
-  var online = { code: '', seat: 0, token: '', version: 0, state: null, jazz: null };
+  var online = { code: '', seat: 0, token: '', version: 0, state: null, jazz: null, tutor: { enabled: false } };
   var pollGeneration = 0;
   var rendering = false;
 
@@ -84,6 +86,65 @@
     return match ? match[0].toUpperCase() : '';
   }
 
+  function naturalList(items) {
+    if (!items.length) return '';
+    if (items.length === 1) return items[0];
+    if (items.length === 2) return items[0] + ' and ' + items[1];
+    return items.slice(0, -1).join(', ') + ', and ' + items[items.length - 1];
+  }
+
+  function describeElimination(state, milestone) {
+    var player = state.players[milestone.pid];
+    var name = player ? player.name : 'A player';
+    var reason = stripLogCitations(milestone.reason || 'was eliminated');
+    if (/^chosen by /i.test(reason)) {
+      return name + ' was chosen by ' + reason.replace(/^chosen by /i, '') + ' to lose with them';
+    }
+    if (/^(bc|gc|vc)[0-9]+$/i.test(reason)) {
+      return name + ' was eliminated by ' + reason.toUpperCase();
+    }
+    return name + ' ' + reason;
+  }
+
+  function simulatedOutcome(state, elims, stats) {
+    var winner = state.players[state.winner];
+    if (!winner || !elims.length) return '';
+    var lead = 'In this simulated game, ';
+    if ((stats.turns[state.winner] || 0) === 0) lead += winner.name + ' never took a turn; ';
+    else if ((stats.rolls[state.winner] || 0) === 0) lead += winner.name + ' never rolled a die; ';
+    return lead + naturalList(elims.map(function (m) { return describeElimination(state, m); })) +
+      ', leaving ' + winner.name + ' as the last remaining player.';
+  }
+
+  function naturalScenarioExplanation(state, elims, stats, phrase, prefix, bc11Only) {
+    var winner = state.players[state.winner];
+    var turns = stats.turns[state.winner] || 0;
+    var rolls = stats.rolls[state.winner] || 0;
+    if (bc11Only && elims.length === 2 && state.players.length === 3) {
+      return (prefix || '') + "BC11 eliminates two players at once when drawn. Assuming you're in a three-player game, you would win if whoever drew the card chooses not to eliminate you.";
+    }
+    var outcome = simulatedOutcome(state, elims, stats);
+    if (!outcome || !winner) return '';
+    var opening;
+    if (turns === 0) {
+      opening = 'You could win without taking a turn if the other players were eliminated before you acted. ';
+    } else if (rolls === 0) {
+      opening = 'You could win without rolling a die if the other players were eliminated before you rolled. ';
+    } else if (phrase === 'outlasting everyone else’s bad luck.') {
+      opening = 'You could win by outlasting the other players’ bad luck. ';
+    } else if (phrase.indexOf('winning after just ') === 0) {
+      opening = 'You could win after only ' + rolls + ' roll' + (rolls === 1 ? '' : 's') +
+        ' if the other players were eliminated first. ';
+    } else if (phrase.indexOf('letting ') === 0) {
+      var card = phrase.match(/^letting ((?:bc|gc|vc)[0-9]+) clear the table\.$/i);
+      opening = 'You could win if ' + (card ? card[1].toUpperCase() : 'the cards') +
+        ' cleared the table for you. ';
+    } else {
+      opening = 'You could win if the other players were eliminated first. ';
+    }
+    return opening + outcome;
+  }
+
   function scenarioFromSimulation(state, stats) {
     // Ordinary board and instant-card wins are intentionally excluded. The
     // bizarre category is an elimination-driven last-player-standing game.
@@ -97,6 +158,9 @@
     var rolls = stats.rolls[state.winner] || 0;
     var turns = stats.turns[state.winner] || 0;
     var elims = (state.milestones || []).filter(function (m) { return m.type === 'elim'; });
+    var bc11Only = elims.length > 0 && elims.every(function (m) {
+      return /bc11|chosen by bc11/i.test(m.reason || '');
+    });
     var phrase, prefix = '';
     if (turns === 0) {
       phrase = 'never taking your turn';
@@ -104,7 +168,7 @@
     } else if (rolls === 0) {
       phrase = 'never rolling a die';
       prefix = winner.name + ' never rolled a die. ';
-    } else if (elims.length && elims.every(function (m) { return /bc11|chosen by bc11/i.test(m.reason || ''); })) {
+    } else if (bc11Only) {
       phrase = 'letting BC11 clear the table';
     } else {
       var cards = elims.map(function (m) { return eliminationCard(m.reason); });
@@ -124,9 +188,13 @@
         return null;
       }
     }
-    var summary = stripLogCitations(story.summary || story.parts.map(function (p) { return p.text; }).join(' '));
-    if (!summary) return null;
-    return { phrase: phrase + '.', explanation: 'Simulated game: ' + prefix + summary };
+    var explanation = naturalScenarioExplanation(state, elims, stats, phrase + '.', prefix, bc11Only);
+    if (!explanation) {
+      var summary = stripLogCitations(story.summary || story.parts.map(function (p) { return p.text; }).join(' '));
+      if (!summary) return null;
+      explanation = 'Simulated game: ' + prefix + summary;
+    }
+    return { phrase: phrase + '.', explanation: explanation };
   }
 
   function simulationCardUid(card) {
@@ -650,6 +718,13 @@
     if (help) help.textContent = tutor ? TUTOR_DIALOGUE.tutorSetup : TUTOR_DIALOGUE.botSetup;
     var start = $('#startPractice');
     if (start) start.textContent = tutor ? 'START TUTOR' : 'START PRACTICE';
+    var drills = $('#tutorDrills');
+    if (drills) {
+      drills.hidden = !tutor || !Coach;
+      drills.innerHTML = tutor && Coach ? '<span class="drill-label">GUIDED DRILLS</span>' + Coach.DRILLS.map(function (d) {
+        return '<button type="button" class="ghost small" data-drill="' + esc(d.id) + '" title="' + esc(d.instruction) + '">' + esc(d.title) + '</button>';
+      }).join('') : '';
+    }
   }
   function stopBots() {
     clearTimeout(ui.botTimer);
@@ -658,6 +733,7 @@
   }
   function startLocal(resume) {
     stopBots();
+    ui.drill = null;
     ui.prevState = null;
     clearCardBanners();
     ui.logModalOpen = false;
@@ -665,6 +741,7 @@
     ui.tutorSession = null;
     ui.tutorReview = null;
     ui.tutorReviewOpen = false;
+    ui.tutorNote = ''; ui.tutorNoteVersion = -1;
     if (resume) {
       try {
         var raw = localStorage.getItem('vusal.local');
@@ -701,6 +778,7 @@
   }
   function startPractice() {
     stopBots();
+    ui.drill = null;
     ui.prevState = null;
     clearCardBanners();
     ui.logModalOpen = false;
@@ -728,6 +806,8 @@
     ui.practiceBot = true;
     ui.tutorMode = tutor;
     ui.tutorLesson = 0;
+    ui.tutorLessonManual = false;
+    ui.tutorNote = ''; ui.tutorNoteVersion = -1;
     ui.tutorSession = null;
     ui.tutorReview = null;
     ui.tutorReviewOpen = false;
@@ -738,6 +818,26 @@
     }
     saveLocal();
     go('game');
+  }
+  function startDrill(id) {
+    if (!Coach || !R) return;
+    if (ui.mode === 'online') { toast('LEAVE THE ONLINE ROOM BEFORE STARTING A LOCAL DRILL'); return; }
+    var drill = Coach.createDrill(E, id);
+    if (!drill) { toast('DRILL NOT AVAILABLE'); return; }
+    stopBots();
+    clearCardBanners();
+    ui.localState = drill.state;
+    ui.mode = 'local'; ui.screen = 'game'; ui.practiceMode = 'tutor';
+    ui.practiceBot = true; ui.tutorMode = true; ui.noPrivacy = true; ui.privacySeat = null;
+    ui.prevState = null; ui.logModalOpen = false; ui.highlightedCite = null; ui.confirmCard = null;
+    ui.drill = { id: drill.definition.id, roll: drill.definition.roll, used: false };
+    ui.tutorLesson = Math.max(0, TUTOR_LESSONS.indexOf(drill.definition.lessonKey));
+    ui.tutorLessonManual = false; ui.tutorNote = ''; ui.tutorNoteVersion = -1;
+    ui.tutorReview = null; ui.tutorReviewOpen = false;
+    ui.localState.tutorReviewGameId = R.makeId();
+    ui.tutorSession = R.createSession(ui.localState, ui.localState.tutorReviewGameId);
+    saveTutorSession(); saveLocal(); go('game');
+    toast('DRILL: ' + drill.definition.title.toUpperCase());
   }
   function hasBlockingBanner(s) {
     if (!s || !s.banners || !s.banners.length) return false;
@@ -818,6 +918,27 @@
     return value.filter(function (s) {
       return s && s.gameId && s.result && Array.isArray(s.signals) && s.configKey;
     }).slice(-(R ? R.MAX_ARCHIVE : 50));
+  }
+  var ONLINE_TUTOR_ARCHIVE_KEY = 'vusal.onlineTutorArchive.v1';
+  function readOnlineTutorArchive() {
+    var value = readTutorJSON(ONLINE_TUTOR_ARCHIVE_KEY, []);
+    if (!Array.isArray(value)) return [];
+    return value.filter(function (s) {
+      return s && s.gameId && s.result && Array.isArray(s.signals) && s.configKey;
+    }).slice(-20);
+  }
+  function rememberOnlineTutorReview(payload) {
+    if (!payload || !payload.review || !payload.review.gameId || !payload.review.result) return;
+    var summary = Coach && Coach.publicSummary ? Coach.publicSummary(payload.review) : payload.review;
+    var archive = readOnlineTutorArchive().filter(function (s) { return s.gameId !== summary.gameId; });
+    archive.push(summary);
+    writeTutorJSON(ONLINE_TUTOR_ARCHIVE_KEY, archive.slice(-20));
+  }
+  function forgetOnlineTutorReview(payload) {
+    if (!payload || !payload.review || !payload.review.gameId) return;
+    var id = String(payload.review.gameId);
+    var archive = readOnlineTutorArchive().filter(function (s) { return String(s.gameId) !== id; });
+    writeTutorJSON(ONLINE_TUTOR_ARCHIVE_KEY, archive);
   }
   function cleanTutorEvents(events) {
     return (Array.isArray(events) ? events : []).map(function (e) { return R.sanitizeEvent(e); }).filter(function (e) { return !!e; });
@@ -901,12 +1022,14 @@
     stopJazz();
     jazzShared = null;
     pollGeneration++;
-    online = { code: '', seat: 0, token: '', version: 0, state: null, jazz: null };
+    online = { code: '', seat: 0, token: '', version: 0, state: null, jazz: null, tutor: { enabled: false } };
     ui.mode = 'menu';
     ui.screen = 'setup';
     ui.prevState = null;
     ui.practiceBot = false;
     ui.tutorMode = false;
+    ui.onlineTutorNote = ''; ui.onlineTutorNoteVersion = -1; ui.onlineTutorReviewOpen = false;
+    ui.onlineTutorLesson = 0; ui.onlineTutorLessonManual = false;
     clearCardBanners();
     ui.logModalOpen = false;
     ui.highlightedCite = null;
@@ -942,6 +1065,8 @@
       return '<li><b>' + (p.i + 1) + '</b><span>' + esc(p.name) + '</span><em>' + tag + '</em>' + kick + '</li>';
     }).join('');
     $('#startOnline').hidden = online.seat !== 0 || !seatsFull;
+    var tutorOpt = $('#onlineTutorOptIn');
+    if (tutorOpt) tutorOpt.checked = !!(online.tutor && online.tutor.enabled);
   }
   function isHosted() { return /^https?:$/.test(location.protocol); }
   function gameUrl() { return location.href.split('#')[0].split('?')[0]; }
@@ -996,7 +1121,7 @@
         name: name, players: ui.onlinePlayers, manualDice: $('#onlineManual').checked
       });
       if (d.error) { $('#onlineError').textContent = d.error; return; }
-      online = { code: d.code, seat: d.seat, token: d.token, version: d.version, state: d.state, jazz: d.jazz || null };
+      online = { code: d.code, seat: d.seat, token: d.token, version: d.version, state: d.state, jazz: d.jazz || null, tutor: d.tutor || { enabled: false } };
       ui.mode = 'online';
       setRoomQuery(d.code);
       renderRoomCard(); applyOnlineJazz(d.jazz); startPoll();
@@ -1018,12 +1143,31 @@
     try {
       var d = await api('/api/rooms/' + code + '/join', { name: name });
       if (d.error) { $('#onlineError').textContent = d.error; return; }
-      online = { code: d.code, seat: d.seat, token: d.token, version: d.version, state: d.state, jazz: d.jazz || null };
+      online = { code: d.code, seat: d.seat, token: d.token, version: d.version, state: d.state, jazz: d.jazz || null, tutor: d.tutor || { enabled: false } };
       ui.mode = 'online';
       setRoomQuery(d.code);
       renderRoomCard(); applyOnlineJazz(d.jazz); startPoll();
       toast('JOINED AS SEAT ' + (d.seat + 1));
     } catch (e) { $('#onlineError').textContent = 'Could not reach the server.'; }
+  }
+  async function setOnlineTutor(enabled) {
+    if (!online.token) return;
+    var gen = pollGeneration, code = online.code, seat = online.seat, token = online.token;
+    var previousTutor = online.tutor;
+    try {
+      var d = await api('/api/rooms/' + code + '/tutor', { seat: seat, token: token, enabled: !!enabled });
+      if (gen !== pollGeneration || ui.mode !== 'online' || online.code !== code || online.seat !== seat || online.token !== token) return;
+      if (d.error) { toast(d.error); render(); return; }
+      online.version = d.version; online.state = d.state;
+      online.jazz = d.jazz || online.jazz;
+      online.tutor = d.tutor || { enabled: false };
+      if (!enabled) {
+        forgetOnlineTutorReview(previousTutor);
+        ui.onlineTutorNote = ''; ui.onlineTutorNoteVersion = -1; ui.onlineTutorReviewOpen = false;
+      }
+      rememberOnlineTutorReview(online.tutor);
+      render();
+    } catch (e) { toast('COULD NOT UPDATE TUTOR OPT-IN'); }
   }
   function startPoll() {
     var gen = ++pollGeneration;
@@ -1048,6 +1192,8 @@
           if (!online.state || (d.version >= requestVersion && d.version >= online.version)) {
             online.version = d.version; online.state = d.state;
             online.jazz = d.jazz || online.jazz;
+            if (d.tutor) online.tutor = d.tutor;
+            rememberOnlineTutorReview(online.tutor);
             applyOnlineJazz(online.jazz);
             if (ui.screen === 'setup' && d.state.phase === 'lobby') renderRoomCard();
             else render();
@@ -1067,6 +1213,8 @@
       if (!online.state || d.version >= online.version) {
         online.version = d.version; online.state = d.state;
         online.jazz = d.jazz || online.jazz;
+        if (d.tutor) online.tutor = d.tutor;
+        rememberOnlineTutorReview(online.tutor);
         applyOnlineJazz(online.jazz);
         render();
       }
@@ -1136,6 +1284,7 @@
         reviewBefore = R.capture(ui.localState);
       }
       E.apply(ui.localState, action);
+      if (ui.drill && action && action.type === 'ROLL') ui.drill.used = true;
       if (reviewBefore) {
         var reviewAfter = R.capture(ui.localState);
         R.recordAction(ui.tutorSession, reviewBefore, reviewAfter, action || {});
@@ -1452,23 +1601,67 @@
     }
     return { key: 'resolving', vars: {} };
   }
+  function coachGuidance(v) {
+    if (!Coach) return null;
+    if (ui.mode === 'online') {
+      if (!v) return null;
+      var onlineHistory = readOnlineTutorArchive().filter(function (s) {
+        return Number(s.seat) === Number(online.seat);
+      });
+      if (online.tutor && online.tutor.review) onlineHistory = onlineHistory.concat([online.tutor.review]);
+      return Coach.guidance(v, online.seat, { history: onlineHistory,
+        lessonKey: ui.onlineTutorLessonManual ? TUTOR_LESSONS[ui.onlineTutorLesson % TUTOR_LESSONS.length] : null });
+    }
+    if (ui.mode !== 'local' || !ui.localState) return null;
+    return Coach.guidance(ui.localState, 0, { history: readTutorArchive(),
+      lessonKey: ui.tutorLessonManual ? TUTOR_LESSONS[ui.tutorLesson % TUTOR_LESSONS.length] : null,
+      drill: ui.drill, drillRoll: ui.drill && !ui.drill.used ? ui.drill.roll : null });
+  }
   function tutorHint(v) {
-    var g = tutorGuidance(v);
-    if (g.key === 'humanRoll') return tutorSay('hintRoll');
-    if (g.key === 'humanEnd') return tutorSay('hintEnd');
-    if (g.key === 'hintCard') return tutorSay('hintCard', g.vars);
-    if (g.key === 'win' || g.key === 'loss') return tutorSay('noHint');
-    return tutorSay('hintWait');
+    var g = coachGuidance(v);
+    return g ? g.hint : tutorSay('hintWait');
   }
   function tutorExplanation(v) {
-    var g = tutorGuidance(v);
-    if (g.key === 'humanRoll') return tutorSay('explainRoll', { tile: v.players[0].tile });
-    if (g.key === 'humanEnd' || g.key === 'hintCard') return tutorSay('explainEnd');
-    return tutorSay('explainWait');
+    var g = coachGuidance(v);
+    return g ? g.explanation : tutorSay('explainWait');
+  }
+  function coachPanelHtml(g, note, onlineMode) {
+    var lesson = g.lesson || Coach.LESSONS[0];
+    var move = g.move && g.move.action ? '<div class="tutor-move"><b>SUGGESTED MOVE</b><p><strong>' + esc(g.move.label) + '</strong> — ' + esc(g.move.reason) + '</p>' +
+      (g.canRecommend && (g.move.action.type !== 'ROLL' || g.move.action.value != null) ? '<button type="button" class="ghost small" data-tutor-use-move>USE SUGGESTION</button>' : '') + '</div>' : '';
+    var drill = !onlineMode && lesson.drillId ? '<button type="button" class="ghost small" data-tutor-drill="' + esc(lesson.drillId) + '">START DRILL</button>' : '';
+    return '<h3>TUTOR BOT' + (onlineMode ? ' · ONLINE' : '') + '</h3>' +
+      '<p class="tutor-copy">' + esc(note) + '</p>' + move +
+      '<div class="tutor-lesson"><b>LESSON ' + lesson.number + ' / ' + Coach.LESSONS.length + ' · ' + esc(lesson.title) + '</b><p>' + esc(lesson.text) + '</p>' + drill + '</div>' +
+      '<div class="row tutor-actions">' +
+      '<button type="button" class="ghost small" data-tutor-hint>HINT</button>' +
+      '<button type="button" class="ghost small" data-tutor-explain>EXPLAIN</button>' +
+      '<button type="button" class="ghost small" data-tutor-lesson>NEXT LESSON</button>' +
+      (onlineMode ? '<button type="button" class="ghost small" data-online-tutor-off>OPT OUT</button>' : '') + '</div>' +
+      (onlineMode ? '<p class="review-privacy">' + esc(g.privacy) + '</p>' : '');
   }
   function renderTutor(v) {
     var panel = $('#tutorPanel');
     if (!panel) return;
+    if (ui.mode === 'online') {
+      panel.hidden = !v;
+      if (!v) { panel.innerHTML = ''; return; }
+      var payload = online.tutor || { enabled: false };
+      if (!payload.enabled) {
+        panel.innerHTML = '<h3>TUTOR</h3><p class="tutor-copy">Opt in to watch this match with tailored coaching and legal move suggestions for your own turn.</p>' +
+          '<p class="review-privacy">Public views only. Private hands, decks, and other players’ private choices stay hidden.</p>' +
+          '<button type="button" class="ghost small" data-online-tutor>OPT IN</button>';
+        return;
+      }
+      if (ui.onlineTutorNoteVersion !== v.version) {
+        ui.onlineTutorNote = '';
+        ui.onlineTutorNoteVersion = v.version;
+      }
+      var onlineGuidance = coachGuidance(v);
+      if (!onlineGuidance) { panel.hidden = true; panel.innerHTML = ''; return; }
+      panel.innerHTML = coachPanelHtml(onlineGuidance, ui.onlineTutorNote || onlineGuidance.note, true);
+      return;
+    }
     var active = ui.mode === 'local' && ui.practiceBot && ui.tutorMode && !!v;
     panel.hidden = !active;
     if (!active) { panel.innerHTML = ''; ui.tutorNote = ''; return; }
@@ -1476,17 +1669,9 @@
       ui.tutorNote = '';
       ui.tutorNoteVersion = v.version;
     }
-    var guidance = tutorGuidance(v);
-    var note = ui.tutorNote || tutorSay(guidance.key, guidance.vars);
-    var lessonKey = TUTOR_LESSONS[ui.tutorLesson % TUTOR_LESSONS.length];
-    var lessonNumber = (ui.tutorLesson % TUTOR_LESSONS.length) + 1;
-    panel.innerHTML = '<h3>TUTOR BOT</h3>' +
-      '<p class="tutor-copy">' + esc(note) + '</p>' +
-      '<div class="tutor-lesson"><b>LESSON ' + lessonNumber + ' / ' + TUTOR_LESSONS.length + '</b><p>' + esc(tutorSay(lessonKey)) + '</p></div>' +
-      '<div class="row tutor-actions">' +
-      '<button type="button" class="ghost small" data-tutor-hint>HINT</button>' +
-      '<button type="button" class="ghost small" data-tutor-explain>EXPLAIN</button>' +
-      '<button type="button" class="ghost small" data-tutor-lesson>NEXT LESSON</button></div>';
+    var guidance = coachGuidance(v);
+    if (!guidance) { panel.hidden = true; panel.innerHTML = ''; return; }
+    panel.innerHTML = coachPanelHtml(guidance, ui.tutorNote || guidance.note, false);
   }
   function renderPlayers(v) {
     var now = v.serverNow || Date.now();
@@ -1749,7 +1934,32 @@
         '<button type="button" class="ghost" data-openlog>LOG</button></div>'
     };
   }
+  function onlineTutorReviewHtml(v) {
+    if (!v || v.phase !== 'gameover' || !online.tutor || !online.tutor.enabled || !ui.onlineTutorReviewOpen) return '';
+    var summary = online.tutor.review;
+    if (!summary) return '<section class="tutor-review"><div class="kicker">ONLINE TUTOR REVIEW</div><p>No redacted review is available for this seat.</p></section>';
+    var counts = summary.learnerCounts || {}, result = summary.result || {};
+    var signals = (summary.signals || []).slice(0, 8).map(function (signal) {
+      var cites = (signal.cites || []).map(function (n) {
+        return '<button type="button" class="cite-pill" data-openlog-n="' + Number(n) + '">[' + Number(n) + ']</button>';
+      }).join('');
+      var decisions = signal.decisions && signal.decisions.length ? '<div class="review-decisions">' + signal.decisions.map(function (d) {
+        return '<p><b>' + esc(d.prompt) + '</b><br>Chosen: ' + esc(d.chosen) + (d.available && d.available.length ? '<br>Available: ' + esc(d.available.join(' · ')) : '') + '</p>';
+      }).join('') + '</div>' : '';
+      return '<article class="review-signal review-' + esc(signal.kind) + '"><h4>' + esc(signal.title) + '</h4><p>' + esc(signal.text) + '</p>' + decisions +
+        (cites ? '<div class="review-cites">MATCH LOG ' + cites + '</div>' : '') + '</article>';
+    }).join('');
+    return '<section class="tutor-review" aria-label="Online tutor review"><div class="kicker">ONLINE TUTOR REVIEW · THIS SEAT</div>' +
+      '<h3>REVIEW &amp; NEXT LESSON</h3><p><b>' + esc(result.headline || 'GAME OVER') + '</b> — ' + esc(result.path || 'game over') + '<br>' +
+      esc(result.reason || '') + '<br>' + Number(summary.rounds || 0) + ' rounds · ' + Number(summary.turns || 0) + ' turns</p>' +
+      '<div class="review-stats"><p><b>YOUR COUNTS</b><br>' + Number(counts.rolls || 0) + ' rolls · ' + Number(counts.snakes || 0) + ' snakes · ' +
+      Number(counts.ladders || 0) + ' ladders · ' + Number(counts.nemoEntries || 0) + ' Point Nemo entries · ' + Number(counts.exactMisses || 0) + ' exact-finish misses</p></div>' +
+      '<div class="review-signals">' + signals + '</div>' +
+      '<div class="actions"><button type="button" class="ghost small" data-review-lesson="' + esc(summary.nextLesson || 'lesson6') + '">USE LESSON ' + esc(String(summary.nextLesson || 'lesson6').replace('lesson', '')) + '</button></div>' +
+      '<p class="review-privacy">Individual to your opted-in seat. No other hand, deck, or private prompt choice is included.</p></section>';
+  }
   function tutorReviewHtml(v) {
+    if (ui.mode === 'online') return onlineTutorReviewHtml(v);
     if (!R || !tutorActive() || !v || v.phase !== 'gameover' || !ui.tutorReviewOpen) return '';
     archiveTutorGame();
     var summary = ui.tutorReview;
@@ -1803,8 +2013,10 @@
     var w = v.winner == null ? null : v.players[v.winner];
     var story = v.winStory;
     if (tutorActive() && v.phase === 'gameover') archiveTutorGame();
-    var reviewButton = tutorActive()
-      ? '<button type="button" class="ghost" data-tutor-review>' + (ui.tutorReviewOpen ? 'HIDE TUTOR REVIEW' : 'TUTOR REVIEW') + '</button>'
+    var onlineTutor = ui.mode === 'online' && online.tutor && online.tutor.enabled;
+    var reviewOpen = ui.mode === 'online' ? ui.onlineTutorReviewOpen : ui.tutorReviewOpen;
+    var reviewButton = (tutorActive() || onlineTutor)
+      ? '<button type="button" class="ghost" data-tutor-review>' + (reviewOpen ? 'HIDE TUTOR REVIEW' : 'TUTOR REVIEW') + '</button>'
       : '';
     var partsHtml = story && story.parts
       ? '<p class="win-prose">' + story.parts.map(function (pt) { return renderStoryProse(pt.text); }).join(' ') + '</p>'
@@ -2000,11 +2212,15 @@
       renderPracticeMode();
     });
     $('#startPractice').addEventListener('click', function () { startPractice(); });
+    if ($('#tutorDrills')) $('#tutorDrills').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-drill]'); if (b) startDrill(b.dataset.drill);
+    });
     $('#leaveMatch').addEventListener('click', leaveMatch);
 
     // menu: online
     $('#createRoom').addEventListener('click', createRoom);
     $('#joinRoom').addEventListener('click', joinRoom);
+    if ($('#onlineTutorOptIn')) $('#onlineTutorOptIn').addEventListener('change', function () { setOnlineTutor(this.checked); });
     $('#startOnline').addEventListener('click', function () { postAction({ type: 'START' }); });
     $('#copyLink').addEventListener('click', function () { copyText(linkFor(online.code)); });
     $('#copyGameLink').addEventListener('click', function () { copyText(gameUrl()); });
@@ -2043,13 +2259,35 @@
       var b = e.target.closest('button'); if (!b) return;
       var v = currentView();
       if (!v) return;
-      if (b.dataset.tutorHint !== undefined) ui.tutorNote = tutorHint(v);
-      else if (b.dataset.tutorExplain !== undefined) ui.tutorNote = tutorExplanation(v);
-      else if (b.dataset.tutorLesson !== undefined) {
-        ui.tutorLesson = (ui.tutorLesson + 1) % TUTOR_LESSONS.length;
-        ui.tutorNote = '';
+      var onlineMode = ui.mode === 'online';
+      if (b.dataset.onlineTutor !== undefined) { setOnlineTutor(true); return; }
+      if (b.dataset.onlineTutorOff !== undefined) { setOnlineTutor(false); return; }
+      if (b.dataset.tutorDrill !== undefined) { startDrill(b.dataset.tutorDrill); return; }
+      if (b.dataset.tutorUseMove !== undefined) {
+        var suggested = coachGuidance(v);
+        if (!suggested || !suggested.move || !suggested.move.action) return;
+        if (suggested.move.action.type === 'ROLL' && suggested.move.action.value == null) {
+          toast('ROLL THE DIE YOURSELF, THEN REVIEW THE NEXT SUGGESTION'); return;
+        }
+        act(suggested.move.action);
+        return;
       }
-      ui.tutorNoteVersion = v.version;
+      if (b.dataset.tutorHint !== undefined) {
+        if (onlineMode) ui.onlineTutorNote = tutorHint(v); else ui.tutorNote = tutorHint(v);
+      } else if (b.dataset.tutorExplain !== undefined) {
+        if (onlineMode) ui.onlineTutorNote = tutorExplanation(v); else ui.tutorNote = tutorExplanation(v);
+      } else if (b.dataset.tutorLesson !== undefined) {
+        var current = coachGuidance(v), key = current && current.lesson ? current.lesson.key : TUTOR_LESSONS[0];
+        var index = TUTOR_LESSONS.indexOf(key); if (index < 0) index = 0;
+        if (onlineMode) {
+          ui.onlineTutorLesson = (index + 1) % TUTOR_LESSONS.length;
+          ui.onlineTutorLessonManual = true; ui.onlineTutorNote = '';
+        } else {
+          ui.tutorLesson = (index + 1) % TUTOR_LESSONS.length;
+          ui.tutorLessonManual = true; ui.tutorNote = '';
+        }
+      }
+      if (onlineMode) ui.onlineTutorNoteVersion = v.version; else ui.tutorNoteVersion = v.version;
       renderTutor(v);
     });
     var boardLogBtn = $('#boardLogBtn');
@@ -2132,17 +2370,25 @@
       var v = currentView();
       if (b.dataset.privacy !== undefined) { ui.privacySeat = focusSeat(); render(); }
       else if (b.dataset.tutorReview !== undefined) {
-        ui.tutorReviewOpen = !ui.tutorReviewOpen;
+        if (ui.mode === 'online') ui.onlineTutorReviewOpen = !ui.onlineTutorReviewOpen;
+        else ui.tutorReviewOpen = !ui.tutorReviewOpen;
         renderOverlay(v);
       }
       else if (b.dataset.reviewLesson !== undefined) {
         var reviewLesson = String(b.dataset.reviewLesson);
         var reviewLessonIndex = TUTOR_LESSONS.indexOf(reviewLesson);
-        ui.tutorLesson = reviewLessonIndex >= 0 ? reviewLessonIndex : 0;
-        ui.tutorNote = tutorSay(TUTOR_LESSONS[ui.tutorLesson]);
-        ui.tutorNoteVersion = v.version;
+        if (ui.mode === 'online') {
+          ui.onlineTutorLesson = reviewLessonIndex >= 0 ? reviewLessonIndex : 0;
+          ui.onlineTutorLessonManual = true; ui.onlineTutorNote = '';
+          ui.onlineTutorNoteVersion = v.version;
+        } else {
+          ui.tutorLesson = reviewLessonIndex >= 0 ? reviewLessonIndex : 0;
+          ui.tutorLessonManual = true;
+          ui.tutorNote = tutorSay(TUTOR_LESSONS[ui.tutorLesson]);
+          ui.tutorNoteVersion = v.version;
+        }
         renderTutor(v);
-        toast('LESSON ' + (ui.tutorLesson + 1) + ' SELECTED FOR THE NEXT PRACTICE GAME');
+        toast('LESSON ' + ((ui.mode === 'online' ? ui.onlineTutorLesson : ui.tutorLesson) + 1) + ' SELECTED' + (ui.mode === 'online' ? '' : ' FOR THE NEXT PRACTICE GAME'));
       }
       else if (b.dataset.openlogN !== undefined) { openLogModal(Number(b.dataset.openlogN)); }
       else if (b.dataset.openlog !== undefined) { openLogModal(); }
