@@ -108,3 +108,11 @@ Local, non-pass-and-play tutor practice does not affect pass-and-play games. Onl
 ## Review requested
 
 Point Nemo uses a two-tile turn-start dragback. The local tutor-review milestone, guided drills, move-specific coaching, and explicit opt-in online observation are implemented. Themed personas and unrelated later adaptations remain separate and are not included. Browser automation remains a useful final UI check; source, Node, HTTP, generated-artifact, and seeded simulation checks cover the implemented paths.
+
+## Local move-recognition prototype
+
+The current working branch adds a local-only heuristic recognition layer in `move_recognition.js`, integrated into the existing tutor panel and local review rather than a second coaching interface. It categorizes actions, measures roll/card/board observations, and provides legal-move strategy hints without changing engine rules or exposing private prompt choices. Online coaching remains governed by the separate explicit opt-in boundary above. See `MOVE-RECOGNITION.md` for the measurement definitions, privacy rules, simulation results, and limitations. The current learner-prompted tutor/drill bot controls are a separate UI behavior; ordinary practice bots retain their timers.
+
+## Engine-boundary ratings and room-wide tutor default
+
+`move_analysis.js` adds transparent legal-alternative comparisons, relative heuristic ratings, named move tiers (**brilliant, good, forced, inaccuracy, mistake, blunder, unscored**), tier counts, observable-play rankings, and behavioral-review hypotheses to local and online match conclusions and tutor reviews. It is not an optimal-play engine or a psychological diagnosis; random rolls, private choices, and resolutions are unscored. The online creation checkbox **Tutor watches all players by default** sets a room-wide tutor-observation default while preserving each seat’s explicit opt-in/out and private-data boundary. See `MOVE-ANALYSIS.md` for the method, API, storage rules, and the 1,000-game validation run.

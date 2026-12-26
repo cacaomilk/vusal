@@ -11,6 +11,13 @@
   var ARCHIVE_KEY = 'vusal.tutor.reviewArchive.v1';
   var SESSION_KEY = 'vusal.tutor.session.v1';
   var MAX_ARCHIVE = 50;
+  var RECOGNITION_CATEGORIES = {
+    random_roll: true, manual_roll: true, card_play: true, hold_turn: true,
+    prompt_choice: true, acknowledgment: true, undo: true, administrative: true, other: true
+  };
+  function safeRecognitionTag(tag) {
+    return typeof tag === 'string' && /^[a-z][a-z0-9_]*$/.test(tag);
+  }
 
   function clone(value) { return JSON.parse(JSON.stringify(value)); }
   function number(value, fallback) { var n = Number(value); return isFinite(n) ? n : (fallback || 0); }
@@ -23,6 +30,12 @@
     return JSON.stringify({ exactFinish: cfg.exactFinish !== false, sequenceWin: cfg.sequenceWin !== false });
   }
   function player(state, pid) { return state && state.players ? state.players[pid] : null; }
+  function isPrivatePrompt(prompt) {
+    if (!prompt) return false;
+    var data = prompt.data || {};
+    return !!(prompt.privateOptions || prompt.kind === 'cards' || prompt.peek ||
+      (data && (Array.isArray(data.cards) || data.card)));
+  }
   function playerName(state, pid) {
     var p = player(state, pid);
     return p ? (p.name || ('Player ' + (pid + 1))) : 'Player ' + (pid + 1);
@@ -37,10 +50,10 @@
   function sanitizeEvent(event) {
     if (!event || typeof event !== 'object') return null;
     var out = { type: String(event.type || '') };
-    ['pid', 'round', 'turnCount', 'logN', 'raw', 'die', 'fromTile', 'toTile', 'turnLogN', 'eligibleCount'].forEach(function (key) {
+    ['pid', 'round', 'turnCount', 'logN', 'raw', 'die', 'fromTile', 'toTile', 'turnLogN', 'eligibleCount', 'handCount', 'seq'].forEach(function (key) {
       if (event[key] != null && isFinite(Number(event[key]))) out[key] = Number(event[key]);
     });
-    ['cardId', 'prompt', 'chosen'].forEach(function (key) {
+    ['cardId', 'prompt', 'chosen', 'promptOp'].forEach(function (key) {
       if (event[key] != null) out[key] = String(event[key]);
     });
     // Fail closed for legacy answer events that predate the explicit flag.
@@ -54,6 +67,22 @@
     if (Array.isArray(event.cites)) {
       out.cites = event.cites.map(Number).filter(function (n) { return isFinite(n); });
     }
+    if (event.manual != null) out.manual = !!event.manual;
+    if (RECOGNITION_CATEGORIES[event.recognitionCategory]) out.recognitionCategory = String(event.recognitionCategory);
+    if (Array.isArray(event.recognitionTags)) {
+      out.recognitionTags = event.recognitionTags.filter(safeRecognitionTag).slice(0, 24);
+    }
+    if (out.privateOptions) {
+      // Fail closed even if a caller supplied legacy or malformed fields.
+      out.prompt = 'Private card decision';
+      out.cardId = null;
+      out.promptOp = null;
+      out.chosen = 'Private card choice (details omitted)';
+      out.available = [];
+      out.cites = [];
+      out.logN = null;
+      out.recognitionTags = [];
+    }
     return out;
   }
 
@@ -66,6 +95,7 @@
       cfg: {
         exactFinish: state.cfg ? state.cfg.exactFinish !== false : true,
         sequenceWin: state.cfg ? state.cfg.sequenceWin !== false : true,
+        manualDice: !!(state.cfg && state.cfg.manualDice),
         practiceBot: !!(state.cfg && state.cfg.practiceBot),
         tutorMode: !!(state.cfg && state.cfg.tutorMode),
         online: !!(state.cfg && state.cfg.online)
@@ -73,7 +103,12 @@
       phase: state.phase, gameover: !!state.gameover, winner: state.winner == null ? null : state.winner,
       endReason: state.endReason || '', roomClosed: !!state.roomClosed,
       round: number(state.round, 1), turnCount: number(state.turnCount, 0), turnIndex: state.turnIndex,
-      canEndTurn: !!state.canEndTurn, nextLogN: number(state.nextLogN, 0),
+      canEndTurn: !!state.canEndTurn, rolledThisTurn: !!state.rolledThisTurn, nextLogN: number(state.nextLogN, 0),
+      reveal: state.reveal ? { pid: Number(state.reveal.pid) } : null,
+      banners: (state.banners || []).map(function (b) {
+        return { id: b.id, kind: String(b.kind || ''), pendingPids: (b.pendingPids || []).map(Number) };
+      }),
+      lastElimination: state.lastElimination ? { pid: Number(state.lastElimination.pid) } : null,
       lastDieRaw: state.lastDieRaw == null ? null : state.lastDieRaw,
       lastDie: state.lastDie == null ? null : state.lastDie,
       historyLength: state.history ? state.history.length : 0,
@@ -87,14 +122,18 @@
       }),
       log: clone(state.log || []),
       milestones: clone(state.milestones || []),
-      prompt: state.prompt ? {
-        forPid: state.prompt.forPid, title: state.prompt.title || '', cardId: state.prompt.cardId || null,
-        kind: state.prompt.kind || 'options',
-        privateOptions: state.prompt.kind === 'cards' || !!(state.prompt.data && Array.isArray(state.prompt.data.cards)),
-        options: (state.prompt.options || []).map(function (o) {
-          return { label: o.label || String(o.value), value: o.value, disabled: !!o.disabled };
-        })
-      } : null
+      prompt: state.prompt ? (function () {
+        var privateOptions = isPrivatePrompt(state.prompt);
+        return {
+          forPid: state.prompt.forPid, title: privateOptions ? 'Private card decision' : (state.prompt.title || ''),
+          cardId: privateOptions ? null : (state.prompt.cardId || null),
+          kind: state.prompt.kind || 'options', op: privateOptions ? null : (state.prompt.data && state.prompt.data.op ? String(state.prompt.data.op) : null),
+          privateOptions: privateOptions,
+          options: privateOptions ? [] : (state.prompt.options || []).map(function (o) {
+            return { label: o.label || String(o.value), value: o.value, disabled: !!o.disabled };
+          })
+        };
+      })() : null
     };
   }
 
@@ -145,10 +184,15 @@
   function actionPid(before, action) {
     if (action.seat != null) return Number(action.seat);
     if (action.pid != null) return Number(action.pid);
+    if (action.type === 'ANSWER' && before.prompt) return Number(before.prompt.forPid);
+    if (action.type === 'ACK' && before.reveal) return Number(before.reveal.pid);
+    if ((action.type === 'ACK_BANNER' || action.type === 'ACK_ELIM') && before.banners && before.banners.length && before.banners[0].pendingPids.length) {
+      return Number(before.banners[0].pendingPids[0]);
+    }
     return before.turnIndex;
   }
 
-  function recordAction(session, before, after, action) {
+  function recordAction(session, before, after, action, recognition) {
     if (!session || !before || !after || !action) return null;
     action = action || {};
     if (action.type === 'UNDO') {
@@ -195,6 +239,8 @@
         event = {
           type: 'ROLL', pid: pid, round: roll.round, turnCount: roll.turnCount,
           raw: roll.raw, die: roll.die, fromTile: roll.fromTile,
+          manual: !!(before.cfg && before.cfg.manualDice) || (action.value != null && action.value !== ''),
+          seq: player(before, pid) ? player(before, pid).seq : 0,
           toTile: afterPlayer ? afterPlayer.tile : roll.fromTile,
           logN: roll.n, turnLogN: roll.turnLogN || null
         };
@@ -214,7 +260,8 @@
         };
       }
     } else if (action.type === 'END_TURN') {
-      if (before.canEndTurn && (after.turnCount > before.turnCount || after.turnIndex !== before.turnIndex || after.gameover)) {
+      if (before.canEndTurn && (after.turnCount > before.turnCount || after.turnIndex !== before.turnIndex || after.gameover ||
+          (before.rolledThisTurn && after.turnCount === before.turnCount && after.rolledThisTurn === false))) {
         var pname = playerName(before, pid);
         var evidence = (before.log || []).filter(function (l) {
           var text = l.text || '';
@@ -224,17 +271,30 @@
         event = {
           type: 'END_TURN', pid: pid, round: before.round, turnCount: before.turnCount,
           eligibleCount: eligibleCards(player(before, pid)).length,
+          handCount: player(before, pid) && player(before, pid).hand ? player(before, pid).hand.length : 0,
           logN: lastLogN(logs, before.nextLogN), cites: evidence
         };
       }
+    } else if (action.type === 'ACK' && before.reveal && !(before.banners && before.banners.length) && after.version !== before.version) {
+      event = { type: 'ACK', pid: pid, round: before.round, turnCount: before.turnCount, cites: [] };
+    } else if ((action.type === 'ACK_BANNER' || action.type === 'ACK_ELIM') && before.banners) {
+      var ackBanner = before.banners.filter(function (b) {
+        return (b.pendingPids || []).some(function (pendingPid) { return Number(pendingPid) === Number(pid); }) &&
+          (action.type === 'ACK_BANNER' || b.kind === 'out');
+      })[0];
+      var ackAfterBanner = ackBanner ? (after.banners || []).filter(function (b) { return b.id === ackBanner.id; })[0] : null;
+      var ackBannerCleared = !!ackBanner && (!ackAfterBanner || !(ackAfterBanner.pendingPids || []).some(function (pendingPid) { return Number(pendingPid) === Number(pid); }));
+      var ackElimCleared = action.type === 'ACK_ELIM' && before.lastElimination && !after.lastElimination;
+      if (ackBannerCleared || ackElimCleared) event = { type: action.type, pid: pid, round: before.round, turnCount: before.turnCount, cites: [] };
     } else if (action.type === 'ANSWER' && before.prompt && action.value != null) {
-      if (!after.prompt || logs.length || freshMilestones.length) {
+      if (!after.prompt || logs.length || freshMilestones.length || after.version !== before.version) {
         var options = before.prompt.options || [];
         var chosen = options.filter(function (o) { return String(o.value) === String(action.value); })[0];
-        var privateOptions = !!(before.prompt.privateOptions || before.prompt.kind === 'cards');
+        var privateOptions = !!(before.prompt.privateOptions || isPrivatePrompt(before.prompt));
         event = {
           type: 'ANSWER', pid: before.prompt.forPid, round: before.round, turnCount: before.turnCount,
           prompt: before.prompt.title, cardId: before.prompt.cardId,
+          promptOp: privateOptions ? null : before.prompt.op,
           chosen: privateOptions ? 'Private card choice (details omitted)' : (chosen ? chosen.label : String(action.value)),
           available: privateOptions ? [] : options.filter(function (o) { return !o.disabled; }).map(function (o) { return o.label; }),
           privateOptions: privateOptions,
@@ -242,8 +302,17 @@
         };
       }
     }
-    if (event) session.events.push(sanitizeEvent(event));
-    return event || (freshMilestones.length ? { type: 'MILESTONES', count: freshMilestones.length } : null);
+    var cleanEvent = null;
+    if (event) {
+      cleanEvent = sanitizeEvent(event);
+      if (recognition && RECOGNITION_CATEGORIES[recognition.category]) {
+        cleanEvent.recognitionCategory = String(recognition.category);
+        cleanEvent.recognitionTags = (recognition.tags || []).filter(safeRecognitionTag).slice(0, 24);
+      }
+      if (cleanEvent.privateOptions) cleanEvent.recognitionTags = [];
+      session.events.push(cleanEvent);
+    }
+    return cleanEvent || (freshMilestones.length ? { type: 'MILESTONES', count: freshMilestones.length } : null);
   }
 
   function countData(milestones, events, pid) {

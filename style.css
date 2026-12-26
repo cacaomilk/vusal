@@ -407,12 +407,35 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
 .tutor-move>b{font:800 9px/1.4 monospace;letter-spacing:.1em;color:var(--mute)}
 .tutor-move p{font-size:11px;line-height:1.45;margin:5px 0}
 .tutor-move strong{font:800 11px/1.4 monospace}
+.move-recognition{border-color:var(--line);background:var(--soft)}
+.move-recognition p:last-child{margin-bottom:0}
 .tutor-drills{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0 12px}
 .tutor-drills[hidden]{display:none}
 .drill-label{width:100%;font:800 9px/1.4 monospace;letter-spacing:.1em;color:var(--mute)}
 .tutor-drills button{font-size:9px;padding:6px 7px}
 .online-tutor-optin{margin:12px 0 5px}
 .online-tutor-privacy{font-size:10px;line-height:1.45;margin:0 0 12px}
+
+/* Transparent match analysis: ratings are review aids, not a rating ladder. */
+.move-analysis{border-color:var(--line2);background:var(--soft)}
+.match-analysis{border:1px solid var(--line2);padding:14px;margin:14px 0;background:var(--soft)}
+.match-analysis h3{margin:4px 0 10px}
+.analysis-rankings{display:grid;gap:8px}
+.analysis-rank{border-left:2px solid var(--line2);padding:4px 0 4px 9px}
+.analysis-rank>b{font:800 11px/1.4 monospace}
+.analysis-rank>span{display:block;font:700 10px/1.4 monospace;color:var(--mute);margin-top:2px}
+.analysis-rank p{font-size:11px;line-height:1.45;color:var(--mute);margin:4px 0 0}
+.analysis-moves{margin-top:12px;border-top:1px solid var(--line);padding-top:9px}
+.analysis-moves summary{cursor:pointer;font:800 10px/1.4 monospace;letter-spacing:.08em;color:var(--mute)}
+.analysis-move{border-bottom:1px solid var(--line);padding:8px 0}
+.analysis-move:last-child{border-bottom:0}
+.analysis-move>b{font:800 10px/1.4 monospace}
+.analysis-move>span{display:block;font:700 10px/1.4 monospace;color:var(--mute);margin-top:2px}
+.analysis-move>span.analysis-tier{display:inline-block;border:1px solid var(--line2);padding:1px 5px;margin:3px 0 2px;color:var(--ink);letter-spacing:.04em}
+.analysis-tier-counts{font:700 10px/1.45 monospace;color:var(--mute);margin:4px 0 0}
+.analysis-overall-tiers{border-top:1px solid var(--line);padding-top:7px}
+.analysis-move p{font-size:11px;line-height:1.4;margin:4px 0}
+.analysis-method{font-size:10px;line-height:1.45;margin:10px 0 0}
 
 /* Screen and overlay movement is intentionally small; content never jumps. */
 .screen.active{animation:screen-enter .22s ease-out both}

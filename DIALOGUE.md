@@ -52,6 +52,26 @@ These labels and templates belong to the optional game-over review, not to pass-
 - Review titles: **Exact-finish awareness**, **Board-risk review**, **Point Nemo recovery**, **Sequence planning**, **Card-decision review**, **Decision review**, and **Strength to reinforce**.
 - Review templates use neutral language: exact-finish and board events are “review situations,” not certain mistakes; prompt alternatives are not guaranteed to win. Habit templates report the number of comparable games and recommend the existing rule/lesson focus.
 
+### Local move-recognition copy (`app.js`, `move_recognition.js`)
+
+- Bot advancement controls: **PROMPT BOT**, **PROMPT TUTOR BOT**, and “{name} is waiting for your prompt.” Ordinary practice bots retain their automatic timers; tutor/drill bots use the learner-prompted controls in this working branch.
+- Live panel: **MOVE RECOGNITION · LOCAL HEURISTIC**, **LEGAL NOW**, **RANDOM ROLL**, **MANUAL ROLL**, **CARD PLAY**, **HOLD TURN**, **PROMPT CHOICE**, **CONTINUE**, and **OTHER ACTION**. The caveat is: "Random dice, board events, and card outcomes are review data—not automatic mistakes."
+- Private legal-move marker: **PRIVATE DECISION**. It does not list private options or a chosen card.
+- Review panel: **MOVE RECOGNITION · LOCAL HEURISTIC**, with count labels **random rolls**, **manual rolls**, **card plays**, **hold turns**, **prompt choices**, and **resolutions**.
+- Measurement labels: **Opportunities**, **exact-finish**, **sequence**, **Nemo rolls**, **hold-with-playable-card**, **Card observations**, **board-effect tags**, **defense/block tags**, **with no tracked milestone (not proof of no effect)**, **Board outcomes**, **snakes**, **ladders**, and **exact-finish misses (not automatic mistakes)**.
+- Review caveat: "Heuristic review only; raw-roll matches and observed outcomes do not prove optimal play."
+- Strategy text in `move_recognition.js` distinguishes random rolls from chosen manual rolls, exact-finish/sequence raw-roll matches, Point Nemo recovery, base-roll snake/ladder proxies, card timing, public prompt choices, and redacted private decisions. It explicitly says that card/board outcomes are observations, not proof of causation or mistakes.
+- Recognition review titles: **Exact-finish recognition**, **Sequence recognition**, **Point Nemo recognition**, **Card-decision recognition**, **Prompt-decision recognition**, **Card-outcome recognition**, **Defense to reinforce**, and **Winning path to reinforce**. Private prompt text says that private options, choices, and raw log citations remain redacted.
+
+### Match analysis and room-wide tutor copy (`move_analysis.js`, `app.js`, `server.js`)
+
+- Online creation option: **Tutor watches all players by default**. Its explanation says that each seat can still opt out and that only its own private data and move details are returned.
+- Live/reference label: **REFERENCE COMPARISON · HEURISTIC**. Ratings are described as relative 0–100 heuristic scores, not win probabilities or proof of optimal play; random dice and private choices are unscored.
+- Match conclusion/review label: **MATCH ANALYSIS · HEURISTIC REFERENCE**, **RATINGS & RANKINGS**, and **MOVE COMPARISONS**. Empty rankings say that players are not ranked from random rolls, private choices, or resolutions alone.
+- Comparison labels include **matches reference**, **same heuristic score**, **above reference**, **review**, and **not rated**. Behavioral text is presented as a hypothesis, not a claim about private knowledge.
+- Named move tiers are **Brilliant move**, **Good move**, **Forced move**, **Inaccuracy**, **Mistake**, **Blunder**, and **Unscored**. Tier counts appear beside rankings and in tutor review summaries; the method explains that forced means one legal strategic alternative and that tiers are heuristic review labels.
+- Private decisions use **PRIVATE DECISION** without options or chosen-card details. Public analysis is separate from tutor opt-in; opting out removes that seat’s coaching observation and saved review.
+
 ### Guided drills and online tutor copy (`tutor_coach.js`, `app.js`, `server.js`)
 
 - **GUIDED DRILLS** lists **Exact finish**, **Final sequence step**, **Point Nemo recovery**, **Instant card decision**, **Snake risk**, and **Decision review**. Each button starts a manual-dice local scenario with its own instruction and tailored lesson.
