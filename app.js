@@ -27,7 +27,7 @@
     tutorMode: false, practiceMode: 'bots', tutorNote: '', tutorNoteVersion: -1, tutorLesson: 0, tutorLessonManual: false,
     tutorialMode: false, tutorLevel: 'beginner', tutorExperience: '', tutorIntroDone: false, tutorial: null,
     tutorSession: null, tutorReview: null, tutorReviewOpen: false, drill: null, localAnalysis: null,
-    tutorWelcomeKey: '', tutorReactionAt: null, tutorAnimationTimer: null,
+    tutorWelcomeKey: '', tutorWelcomePending: false, tutorReactionAt: null, tutorAnimationTimer: null,
     onlineTutorNote: '', onlineTutorNoteVersion: -1, onlineTutorReviewOpen: false, onlineTutorLesson: 0, onlineTutorLessonManual: false,
     pawnPositions: {}, overlaySignature: '', cardBannerSignature: '',
     cardBannerQueue: [], logModalOpen: false, logFilter: 'All', logQuery: '',
@@ -374,7 +374,13 @@
         root: $('#tutorCompanion'),
         onTalk: function () {
           var v = currentView();
-          return { text: tutorHint(v), animation: currentTutorAnimation(v, { selector: '#turnPanel' }) };
+          var welcome = !!ui.tutorWelcomePending;
+          if (welcome) ui.tutorWelcomePending = false;
+          return {
+            text: welcome ? "Hi, I'm Tutor Bot! Call me if you need me!" : tutorHint(v),
+            animation: currentTutorAnimation(v, { selector: '#turnPanel' }),
+            autoHide: welcome ? 3500 : undefined
+          };
         },
         onAnimate: animateTutorBoard
       });
@@ -472,6 +478,7 @@
         ui.tutorExperience = result.experience || '';
         ui.tutorIntroDone = true;
         ui.tutorWelcomeKey = '';
+        ui.tutorWelcomePending = false;
         ui.tutorReactionAt = null;
         startPracticeGame(result.tutorial === 'yes', ui.tutorLevel);
       }
@@ -493,9 +500,14 @@
     else key = 'online:' + online.code + ':' + String(online.analysis && online.analysis.summary && online.analysis.summary.gameId || 'active');
     if (ui.tutorWelcomeKey === key) return false;
     ui.tutorWelcomeKey = key;
+    // Arm the welcome without speaking. The match starts with only the TB
+    // icon; the first icon click emits the exact compact welcome line.
+    ui.tutorWelcomePending = true;
     var companion = ensureTutorCompanion();
     if (!companion) return false;
-    return companion.say("Hi, I'm Tutor Bot! Call me if you need me!", { animation: currentTutorAnimation(v, null) });
+    companion.clearMessage();
+    companion.setVisible(true);
+    return true;
   }
   function renderTutorCompanion(v) {
     var companion = ensureTutorCompanion();
@@ -529,7 +541,7 @@
     ui.tutorReactionAt = now;
     var companion = ensureTutorCompanion();
     if (!companion) return false;
-    return companion.say(tutorReactionText(event), { animation: eventTutorAnimation(event, before, after, action) });
+    return companion.say(tutorReactionText(event), { animation: eventTutorAnimation(event, before, after, action), autoHide: 4500 });
   }
 
   /* ---------------- jazz playlist (optional) ---------------- */
@@ -918,7 +930,7 @@
   function startLocal(resume) {
     stopBots();
     stopTutorDialogue();
-    ui.tutorWelcomeKey = ''; ui.tutorReactionAt = null;
+    ui.tutorWelcomeKey = ''; ui.tutorWelcomePending = false; ui.tutorReactionAt = null;
     ui.tutorialMode = false;
     ui.tutorial = null;
     ui.drill = null;
@@ -977,7 +989,7 @@
   function startPracticeGame(tutorial, level) {
     stopBots();
     stopTutorDialogue();
-    ui.tutorWelcomeKey = ''; ui.tutorReactionAt = null;
+    ui.tutorWelcomeKey = ''; ui.tutorWelcomePending = false; ui.tutorReactionAt = null;
     ui.drill = null;
     ui.prevState = null;
     clearCardBanners();
@@ -1032,7 +1044,7 @@
     if (!drill) { toast('DRILL NOT AVAILABLE'); return; }
     stopBots();
     stopTutorDialogue();
-    ui.tutorWelcomeKey = ''; ui.tutorReactionAt = null;
+    ui.tutorWelcomeKey = ''; ui.tutorWelcomePending = false; ui.tutorReactionAt = null;
     ui.tutorialMode = false;
     ui.tutorial = null;
     clearCardBanners();
@@ -1050,8 +1062,7 @@
     ensureLocalAnalysis();
     saveTutorSession(); saveLocal(); go('game');
     toast('DRILL: ' + drill.definition.title.toUpperCase());
-    var drillLesson = Coach.lessonByKey(drill.definition.lessonKey);
-    openTutorMessage(drill.definition.instruction + (drillLesson ? ' ' + drillLesson.text : ''), { selector: '#turnPanel' }, 'coach');
+    showTutorMatchWelcome();
   }
   function hasBlockingBanner(s) {
     if (!s || !s.banners || !s.banners.length) return false;
@@ -1296,7 +1307,7 @@
   /* ---------------- online rooms ---------------- */
   function exitOnlineToMenu(errMsg) {
     stopTutorDialogue();
-    ui.tutorWelcomeKey = ''; ui.tutorReactionAt = null;
+    ui.tutorWelcomeKey = ''; ui.tutorWelcomePending = false; ui.tutorReactionAt = null;
     ui.tutorialMode = false;
     ui.tutorial = null;
     stopJazz();
@@ -1396,7 +1407,7 @@
   async function createRoom() {
     stopBots();
     stopTutorDialogue();
-    ui.tutorWelcomeKey = ''; ui.tutorReactionAt = null;
+    ui.tutorWelcomeKey = ''; ui.tutorWelcomePending = false; ui.tutorReactionAt = null;
     ui.tutorialMode = false;
     ui.tutorial = null;
     stopJazz();
@@ -1425,7 +1436,7 @@
   async function joinRoom() {
     stopBots();
     stopTutorDialogue();
-    ui.tutorWelcomeKey = ''; ui.tutorReactionAt = null;
+    ui.tutorWelcomeKey = ''; ui.tutorWelcomePending = false; ui.tutorReactionAt = null;
     ui.tutorialMode = false;
     ui.tutorial = null;
     stopJazz();
@@ -1536,7 +1547,7 @@
   async function postAction(action) {
     if (!online.token) return;
     if (action && (action.type === 'START' || action.type === 'RESET')) {
-      ui.tutorWelcomeKey = ''; ui.tutorReactionAt = null;
+      ui.tutorWelcomeKey = ''; ui.tutorWelcomePending = false; ui.tutorReactionAt = null;
     }
     var gen = pollGeneration, code = online.code, seat = online.seat, token = online.token;
     var beforeState = online.state, beforeAnalysis = online.analysis;
