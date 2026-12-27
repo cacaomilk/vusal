@@ -28,7 +28,7 @@ def data_uri_raw(data, mime):
 def main():
     html = read("index.html")
     css = read("style.css")
-    js = {n: read(n) for n in ("cards_data.js", "engine.js", "move_analysis.js", "move_recognition.js", "tutor_review.js", "tutor_coach.js", "tutor_dialogue.js", "jazz_data.js", "app.js")}
+    js = {n: read(n) for n in ("cards_data.js", "engine.js", "move_analysis.js", "move_recognition.js", "tutor_review.js", "tutor_lessons.js", "tutor_coach.js", "tutor_dialogue.js", "jazz_data.js", "app.js")}
 
     cards = {}
     folder = os.path.join(HERE, "assets", "cards")
@@ -61,6 +61,7 @@ def main():
     html = html.replace('<script src="move_analysis.js"></script>', "<script>\n" + js["move_analysis.js"] + "\n</script>")
     html = html.replace('<script src="move_recognition.js"></script>', "<script>\n" + js["move_recognition.js"] + "\n</script>")
     html = html.replace('<script src="tutor_review.js"></script>', "<script>\n" + js["tutor_review.js"] + "\n</script>")
+    html = html.replace('<script src="tutor_lessons.js"></script>', "<script>\n" + js["tutor_lessons.js"] + "\n</script>")
     html = html.replace('<script src="tutor_coach.js"></script>', "<script>\n" + js["tutor_coach.js"] + "\n</script>")
     html = html.replace('<script src="tutor_dialogue.js"></script>', "<script>\n" + js["tutor_dialogue.js"] + "\n</script>")
     html = html.replace('<script src="jazz_data.js"></script>', "<script>\n" + js["jazz_data.js"] + "\n</script>")
