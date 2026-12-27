@@ -28,7 +28,7 @@ def data_uri_raw(data, mime):
 def main():
     html = read("index.html")
     css = read("style.css")
-    js = {n: read(n) for n in ("cards_data.js", "engine.js", "move_analysis.js", "move_recognition.js", "tutor_review.js", "tutor_lessons.js", "tutor_coach.js", "tutor_dialogue.js", "jazz_data.js", "app.js")}
+    js = {n: read(n) for n in ("cards_data.js", "engine.js", "move_analysis.js", "move_recognition.js", "tutor_review.js", "tutor_lessons.js", "tutor_coach.js", "tutor_onboarding.js", "tutor_dialogue.js", "jazz_data.js", "app.js")}
 
     cards = {}
     folder = os.path.join(HERE, "assets", "cards")
@@ -63,6 +63,7 @@ def main():
     html = html.replace('<script src="tutor_review.js"></script>', "<script>\n" + js["tutor_review.js"] + "\n</script>")
     html = html.replace('<script src="tutor_lessons.js"></script>', "<script>\n" + js["tutor_lessons.js"] + "\n</script>")
     html = html.replace('<script src="tutor_coach.js"></script>', "<script>\n" + js["tutor_coach.js"] + "\n</script>")
+    html = html.replace('<script src="tutor_onboarding.js"></script>', "<script>\n" + js["tutor_onboarding.js"] + "\n</script>")
     html = html.replace('<script src="tutor_dialogue.js"></script>', "<script>\n" + js["tutor_dialogue.js"] + "\n</script>")
     html = html.replace('<script src="jazz_data.js"></script>', "<script>\n" + js["jazz_data.js"] + "\n</script>")
     html = html.replace('<script src="app.js"></script>', "<script>\n" + js["app.js"] + "\n</script>")
@@ -71,6 +72,7 @@ def main():
     assert 'href="style.css"' not in html, "external stylesheet left in standalone build"
     assert 'id="tutorDialogue"' in html, "Tutor introduction missing from standalone build"
     assert 'id="tutorCompanion"' in html, "Tutor match companion missing from standalone build"
+    assert "VusalTutorOnboarding" in html, "Tutor onboarding controller missing from standalone build"
     assert "VusalTutorDialogue" in html, "Tutor dialogue controller missing from standalone build"
     assert "createCompanion" in html, "Compact Tutor companion controller missing from standalone build"
     # Card artwork is embedded. Jazz is intentionally external: the 19 MP3s

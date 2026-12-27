@@ -522,3 +522,76 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
 }
+
+/* ---------- modal Tutor Bot onboarding and guided tutorial ---------- */
+.tutor-dialogue[hidden]{display:none!important}
+.tutor-dialogue{position:fixed;inset:0;z-index:1200;display:flex;align-items:flex-end;justify-content:center;padding:18px;background:rgba(0,0,0,.58);cursor:pointer;color:var(--ink)}
+.tutor-dialogue-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.28);pointer-events:none}
+.tutor-modal-card{position:relative;z-index:2;width:min(760px,100%);max-height:92vh;overflow:auto;padding:18px;background:var(--paper);border:2px solid var(--ink);box-shadow:0 12px 40px rgba(0,0,0,.35);cursor:default;overflow-wrap:anywhere;animation:tutor-modal-enter .35s ease-in-out both}
+.tutor-modal-card:focus{outline:3px solid var(--ink);outline-offset:3px}
+.tutor-dialogue-speaker{flex-wrap:nowrap}
+.tutor-dialogue-identity small{color:var(--mute)}
+.tutor-dialogue-toolbar{display:flex;flex-wrap:wrap;gap:5px;margin:0 0 10px}
+.tutor-dialogue-toolbar button{font-size:9px;padding:5px 7px}
+.tutor-dialogue-illustration{max-height:150px;margin:0 0 10px;color:var(--ink)}
+.tutor-illustration{width:100%;max-width:320px;margin:0 auto}
+.tutor-illustration-svg{display:block;width:100%;height:auto;max-height:130px}
+.tutor-dialogue-text{min-height:54px;margin:0 0 12px;font-size:16px;line-height:1.5;white-space:pre-wrap}
+.tutor-dialogue-text.typing::after{content:"▸";display:inline-block;margin-left:5px;animation:tutor-caret-pulse 1.2s ease-in-out infinite}
+.tutor-dialogue-options{display:flex;flex-direction:column;gap:7px;margin:0 0 12px}
+.tutor-dialogue-options[hidden],.tutor-dialogue-history[hidden],.tutor-dialogue-glossary[hidden],.tutor-dialogue-settings[hidden],.tutor-dialogue-pause[hidden]{display:none!important}
+.tutor-dialogue-option{min-height:46px;border:1px solid var(--line2);background:var(--soft);padding:10px 12px;text-align:left;font-size:14px;font-weight:700;overflow-wrap:anywhere;animation:tutor-option-float .32s cubic-bezier(.2,.8,.3,1.15) both;animation-delay:calc(120ms + var(--option-index) * 60ms)}
+.tutor-dialogue-option:hover,.tutor-dialogue-option:focus{border-color:var(--ink);background:var(--ink);color:var(--paper);outline:3px solid var(--paper);outline-offset:2px}
+.tutor-dialogue-footer{align-items:flex-start;gap:10px}
+.tutor-dialogue-footer .row{justify-content:flex-end;flex-wrap:wrap}
+.tutor-dialogue-footer button{font-size:9px}
+.tutor-dialogue-history,.tutor-dialogue-glossary,.tutor-dialogue-settings,.tutor-dialogue-pause{margin:10px 0;padding:10px;border:1px solid var(--line2);background:var(--soft);font-size:12px;line-height:1.45}
+.tutor-dialogue-history>b,.tutor-dialogue-glossary>b,.tutor-dialogue-settings>b,.tutor-dialogue-pause>b{display:block;margin-bottom:7px;font:800 10px/1.4 monospace;letter-spacing:.08em}
+.tutor-dialogue-history p{margin:5px 0}
+.tutor-dialogue-history p span{font:800 9px/1.4 monospace;color:var(--mute)}
+.tutor-dialogue-pause .row{margin-top:8px}
+.tutor-setting-check,.tutor-setting-range,.tutor-setting-select{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:7px 0;font-size:11px}
+.tutor-setting-range input[type="range"]{flex:1;min-width:120px}
+.tutor-setting-range output{min-width:70px;font:700 10px/1.4 monospace}
+.tutor-setting-select select{max-width:100%;padding:4px;background:var(--paper);color:var(--ink);border:1px solid var(--line2)}
+.tutor-accessibility{margin:10px 0;border:1px solid var(--line2);padding:8px;background:var(--soft)}
+.tutor-accessibility summary{cursor:pointer;font:800 9px/1.4 monospace;letter-spacing:.06em}
+.tutor-accessibility[hidden]{display:none!important}
+.tutorial-controls{margin:0 0 10px;padding:8px;border:1px solid var(--line2);background:var(--soft)}
+.tutorial-controls>b{display:block;font:800 9px/1.4 monospace;letter-spacing:.08em}
+.tutorial-controls>span{display:block;margin:3px 0 7px;font:700 9px/1.4 monospace;color:var(--mute)}
+.tutorial-controls .row{gap:5px}
+.tutorial-controls button{font-size:8px;padding:5px 6px}
+.sr-only{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
+.tutorial-focus-active .tutor-dialogue-backdrop{background:rgba(0,0,0,.52)}
+.tutorial-focus-target{outline:3px solid var(--ink)!important;outline-offset:3px;box-shadow:0 0 0 6px var(--paper),0 0 0 9px var(--ink)!important}
+#board{transition:transform .35s ease-in-out}
+body.tutor-reduced-motion #board{transition:none!important;transform:none!important}
+body.tutor-reduced-motion .tutor-modal-card,body.tutor-reduced-motion .tutor-dialogue-option,body.tutor-reduced-motion .tutor-dialogue-text.typing::after{animation:none!important}
+body.tutor-reduced-motion .tutorial-focus-target{outline-style:solid!important;box-shadow:0 0 0 3px var(--ink)!important;animation:none!important}
+body.tutor-reduced-motion .tile.tutor-tile-glow,body.tutor-reduced-motion .pawn.tutor-pawn-glide,body.tutor-reduced-motion .tutor-element-glow{animation:none!important;transform:none!important}
+body.tutor-high-contrast .tutor-modal-card,body.tutor-high-contrast .tutor-dialogue-history,body.tutor-high-contrast .tutor-dialogue-glossary,body.tutor-high-contrast .tutor-dialogue-settings,body.tutor-high-contrast .tutor-dialogue-pause{border-color:#000;background:#fff;color:#000}
+body.tutor-high-contrast .tutor-dialogue-option{border:2px solid #000;background:#fff;color:#000}
+body.tutor-high-contrast .tutor-dialogue-option:focus{background:#000;color:#fff;outline-color:#000}
+body.tutor-font-small .tutor-dialogue-text{font-size:14px}
+body.tutor-font-large .tutor-dialogue-text{font-size:20px}
+body.tutor-font-large .tutor-dialogue-option{font-size:17px}
+body.tutor-font-small .tutor-dialogue-history,body.tutor-font-small .tutor-dialogue-glossary,body.tutor-font-small .tutor-dialogue-settings,body.tutor-font-small .tutor-dialogue-pause,body.tutor-font-small .tutorial-controls{font-size:11px}
+body.tutor-font-large .tutor-dialogue-history,body.tutor-font-large .tutor-dialogue-glossary,body.tutor-font-large .tutor-dialogue-settings,body.tutor-font-large .tutor-dialogue-pause,body.tutor-font-large .tutorial-controls{font-size:18px}
+body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tutor-dialogue-text,body.tutor-dyslexia-friendly .tutor-dialogue-option,body.tutor-dyslexia-friendly .tutor-dialogue-history,body.tutor-dyslexia-friendly .tutor-dialogue-glossary,body.tutor-dyslexia-friendly .tutor-dialogue-settings,body.tutor-dyslexia-friendly .tutor-dialogue-pause{font-family:Verdana,Trebuchet MS,sans-serif;letter-spacing:.015em}
+@keyframes tutor-modal-enter{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:translateY(0)}}
+@keyframes tutor-option-float{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+@keyframes tutor-caret-pulse{0%,100%{opacity:.35}50%{opacity:1}}
+@media(max-width:720px){
+  .tutor-dialogue{padding:8px;align-items:flex-end}
+  .tutor-modal-card{max-height:96vh;padding:12px}
+  .tutor-dialogue-text{font-size:15px;min-height:48px}
+  .tutor-dialogue-footer .row{justify-content:flex-start}
+  .tutor-dialogue-option{min-height:48px;font-size:14px}
+  .tutor-dialogue-illustration{max-height:110px}
+}
+@media(prefers-reduced-motion:reduce){
+  .tutor-modal-card,.tutor-dialogue-option,.tutor-dialogue-text.typing::after,.tile.tutor-tile-glow,.pawn.tutor-pawn-glide,.tutor-element-glow{animation:none!important}
+  #board{transition:none!important;transform:none!important}
+  .pawn.tutor-pawn-glide{transform:none!important}
+}
