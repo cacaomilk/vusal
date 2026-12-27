@@ -76,6 +76,7 @@ assert "VusalMoveRecognition" in html, "standalone must include local move recog
 assert "VusalMoveAnalysis" in html, "standalone must include match analysis"
 assert 'id="tutorDialogue"' in html, "rebuild standalone before cloud: Tutor introduction missing"
 assert 'id="tutorCompanion"' in html, "rebuild standalone before cloud: Tutor match companion missing"
+assert "VusalTutorOnboarding" in html, "rebuild standalone before cloud: Tutor onboarding controller missing"
 assert "VusalTutorDialogue" in html, "rebuild standalone before cloud: Tutor dialogue controller missing"
 assert "createCompanion" in html, "rebuild standalone before cloud: Compact Tutor companion controller missing"
 
