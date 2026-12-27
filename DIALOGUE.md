@@ -9,7 +9,7 @@ This file is an editing inventory for the runtime interface, rules engine, onlin
 These are the editable `TUTOR_DIALOGUE` values. The tutor uses them for setup help, contextual hints, explanations, lessons, and leave feedback.
 
 - **botSetup** (`app.js`) — "Computer opponents."
-- **tutorSetup** (`app.js`) — "You vs Tutor Bot · hints and lessons."
+- **tutorSetup** (`app.js`) — "You vs Tutor Bot · hints, lessons, and answer drills."
 - **humanRoll** (`app.js:32`) — "Your turn. You are on tile {tile}. Roll the die to move forward."
 - **humanEnd** (`app.js:33`) — "Your roll was {roll}. You can play an eligible card from your hand or end your turn."
 - **botTurn** (`app.js:34`) — "{name} is taking their turn. Watch the pawn and the public log; prompt me if you want an explanation."
@@ -29,12 +29,12 @@ These are the editable `TUTOR_DIALOGUE` values. The tutor uses them for setup he
 - **explainRoll** (`app.js:48`) — "You can reach tile 100, or complete 3 → 7 → 13 on separate turns. Your current tile is {tile}."
 - **explainEnd** (`app.js:49`) — "After rolling, you may play one eligible card or end your turn. Ongoing and passive cards stay in your hand."
 - **explainWait** (`app.js:50`) — "Snakes move you backward and ladders move you forward. Cards can also move you, so read the latest log entry."
-- **lesson1** (`app.js:51`) — "Lesson 1: Reach tile 100, or land on 3, then 7, then 13 on separate turns."
-- **lesson2** (`app.js:52`) — "Lesson 2: Even-numbered tiles normally draw a card. Bad cards resolve immediately; Good cards usually stay in your hand."
-- **lesson3** (`app.js:53`) — "Lesson 3: Snakes move you backward and ladders move you forward. They do not chain unless a card says otherwise."
-- **lesson4** (`app.js:54`) — "Lesson 4: Point Nemo is below tile 1. At the start of each turn there, you are dragged back two tiles; from 0 you go to −2 and need a 2 to escape onto tile 1. Landing on −9 loses."
-- **lesson5** (`app.js:55`) — "Lesson 5: Ongoing and passive cards remain in your hand. Other playable cards resolve when you play them."
-- **lesson6** (`app.js:56`) — "Lesson 6: Use the log to review rolls, movement, cards, and the exact reason a game ended."
+- **lesson1** (`app.js`) — "Lesson 1: Map all six die faces before rolling. Win by tile 100, a card win, last player standing, or 3 → 7 → 13 on separate turns."
+- **lesson2** (`app.js`) — "Lesson 2: Even positive tiles normally draw after landing resolution. Compare playing, holding for defence, and holding for a future line."
+- **lesson3** (`app.js`) — "Lesson 3: Snakes and ladders resolve once and do not chain. From tile 10, roll 3 hits the snake at 13; roll 4 takes the ladder to 40."
+- **lesson4** (`app.js`) — "Lesson 4: Point Nemo includes 0. In this engine the drag happens during roll resolution; from 0, roll 2 escapes to tile 1. Flag the rules-text timing difference."
+- **lesson5** (`app.js`) — "Lesson 5: Compare play, hold, and counter-play. GC11, GC13, and VC25 have defensive uses, but holding has a cost; restricted cards stay paused."
+- **lesson6** (`app.js`) — "Lesson 6: Separate public knowledge, inference, and unknown hidden hands. Review process separately from outcome and keep table play respectful."
 - **leftLocal** (`app.js:57`) — "You left the match. Your local game is saved and can be resumed from the menu."
 - **leaveError** (`app.js:58`) — "Could not leave the match. Check your connection and try again."
 
@@ -89,8 +89,9 @@ These labels and templates belong to the optional game-over review, not to pass-
 
 ### Guided drills and online tutor copy (`tutor_coach.js`, `app.js`, `server.js`)
 
-- **GUIDED DRILLS** lists **Exact finish**, **Final sequence step**, **Point Nemo recovery**, **Instant card decision**, **Snake risk**, and **Decision review**. Each button starts a manual-dice local scenario with its own instruction and tailored lesson.
-- **SUGGESTED MOVE** and **USE SUGGESTION** provide a concrete legal action when one is available. A random die roll remains the player’s action; the tutor does not invent a roll result.
+- **GUIDED DRILLS** retains the original **Exact finish**, **Final sequence step**, **Point Nemo recovery**, **Instant card decision**, **Snake risk**, and **Decision review** play scenarios, and adds interactive **Six-face map**, **Endgame winning face**, **Endgame snake face**, **Escape from tile 0**, **Nemo survival arithmetic**, **One sequence step per turn**, **Public information ledger**, **Process over outcome**, **Respectful table play**, **Play versus hold**, and **Defence has a cost** drills. Each starts a local scenario with its own instruction and tailored lesson.
+- Interactive drills show **LESSON DRILL**, the evidence label, answer buttons, **Sources**, and **RESET ANSWER**. An incorrect answer returns “Not quite. Re-read the question and try again.” A correct answer reveals the rule explanation. Answer keys are not included in public drill payloads. Until an assessment drill is completed, the turn panel asks the learner to answer in Tutor Bot rather than rolling.
+- **SUGGESTED MOVE** and **USE SUGGESTION** provide a concrete legal action when one is available outside an answer drill. A random die roll remains the player’s action; the tutor does not invent a roll result. Card-specific recommendations are paused for U/A/D restricted cards.
 - **HINT**, **EXPLAIN**, **NEXT LESSON**, and **START DRILL** are the local tutor controls. Online matches use the same controls only after explicit opt-in.
 - During another seat’s turn, **Latest public event:** introduces only conservative roll, movement, tile, snake, ladder, Point Nemo, elimination, or round log text; card, hand, secret, and private-choice entries are skipped.
 - **Tutor observation (public views only)** is the lobby checkbox. The in-game privacy copy is: "Public views only. Private hands, decks, and other players’ private choices stay hidden."

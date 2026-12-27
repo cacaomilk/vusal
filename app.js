@@ -40,7 +40,7 @@
   // Tutor copy lives here so it can be rewritten without touching game logic.
   var TUTOR_DIALOGUE = {
     botSetup: 'Computer opponents.',
-    tutorSetup: 'You vs Tutor Bot · hints and lessons.',
+    tutorSetup: 'You vs Tutor Bot · hints, lessons, and answer drills.',
     humanRoll: 'Your turn. You are on tile {tile}. Roll the die to move forward.',
     humanEnd: 'Your roll was {roll}. You can play an eligible card from your hand or end your turn.',
     botTurn: '{name} is taking their turn. Watch the pawn and the public log; prompt me if you want an explanation.',
@@ -60,12 +60,12 @@
     explainRoll: 'You can reach tile 100, or complete 3 → 7 → 13 on separate turns. Your current tile is {tile}.',
     explainEnd: 'After rolling, you may play one eligible card or end your turn. Ongoing and passive cards stay in your hand.',
     explainWait: 'Snakes move you backward and ladders move you forward. Cards can also move you, so read the latest log entry.',
-    lesson1: 'Lesson 1: Reach tile 100, or land on 3, then 7, then 13 on separate turns.',
-    lesson2: 'Lesson 2: Even-numbered tiles normally draw a card. Bad cards resolve immediately; Good cards usually stay in your hand.',
-    lesson3: 'Lesson 3: Snakes move you backward and ladders move you forward. They do not chain unless a card says otherwise.',
-    lesson4: 'Lesson 4: Point Nemo is below tile 1. At the start of each turn there, you are dragged back two tiles; from 0 you go to −2 and need a 2 to escape onto tile 1. Landing on −9 loses.',
-    lesson5: 'Lesson 5: Ongoing and passive cards remain in your hand. Other playable cards resolve when you play them.',
-    lesson6: 'Lesson 6: Use the log to review rolls, movement, cards, and the exact reason a game ended.',
+    lesson1: 'Lesson 1: Map all six die faces before rolling. Win by tile 100, a card win, last player standing, or 3 → 7 → 13 on separate turns.',
+    lesson2: 'Lesson 2: Even positive tiles normally draw after landing resolution. Compare playing, holding for defence, and holding for a future line.',
+    lesson3: 'Lesson 3: Snakes and ladders resolve once and do not chain. From tile 10, roll 3 hits the snake at 13; roll 4 takes the ladder to 40.',
+    lesson4: 'Lesson 4: Point Nemo includes 0. In this engine the drag happens during roll resolution; from 0, roll 2 escapes to tile 1. Flag the rules-text timing difference.',
+    lesson5: 'Lesson 5: Compare play, hold, and counter-play. GC11, GC13, and VC25 have defensive uses, but holding has a cost; restricted cards stay paused.',
+    lesson6: 'Lesson 6: Separate public knowledge, inference, and unknown hidden hands. Review process separately from outcome and keep table play respectful.',
     leftLocal: 'You left the match. Your local game is saved and can be resumed from the menu.',
     leaveError: 'Could not leave the match. Check your connection and try again.'
   };
@@ -917,7 +917,7 @@
     var drills = $('#tutorDrills');
     if (drills) {
       drills.hidden = !tutor || !Coach;
-      drills.innerHTML = tutor && Coach ? '<span class="drill-label">GUIDED DRILLS</span>' + Coach.DRILLS.map(function (d) {
+      drills.innerHTML = tutor && Coach ? '<span class="drill-label">GUIDED DRILLS</span>' + (Coach.publicDrills ? Coach.publicDrills() : Coach.DRILLS).map(function (d) {
         return '<button type="button" class="ghost small" data-drill="' + esc(d.id) + '" title="' + esc(d.instruction) + '">' + esc(d.title) + '</button>';
       }).join('') + '<button type="button" class="ghost small" data-replay-tutor-intro>REPLAY INTRO</button>' : '';
     }
@@ -1052,7 +1052,8 @@
     ui.mode = 'local'; ui.screen = 'game'; ui.practiceMode = 'tutor';
     ui.practiceBot = true; ui.tutorMode = true; ui.noPrivacy = true; ui.privacySeat = null;
     ui.prevState = null; ui.logModalOpen = false; ui.highlightedCite = null; ui.confirmCard = null;
-    ui.drill = { id: drill.definition.id, roll: drill.definition.roll, used: false };
+    ui.drill = { id: drill.definition.id, roll: drill.definition.roll == null ? null : drill.definition.roll, used: false,
+      assessment: !!drill.definition.assessment, answer: null, feedback: null, attempts: 0, completed: false };
     ui.tutorLesson = Math.max(0, TUTOR_LESSONS.indexOf(drill.definition.lessonKey));
     ui.tutorLessonManual = false; ui.tutorNote = ''; ui.tutorNoteVersion = -1;
     ui.tutorReview = null; ui.tutorReviewOpen = false; ui.localAnalysis = null;
@@ -1937,6 +1938,11 @@
     var h = '<h3>TURN</h3><div class="turn-line"><b>' + esc(turnName) + '</b><span>SEAT ' + (v.turnIndex + 1) + ' / TILE ' + (v.players[v.turnIndex] ? v.players[v.turnIndex].tile : '—') + '</span></div>';
     h += '<div class="die">' + (v.lastDieRaw == null ? '–' : v.lastDieRaw) + '</div>';
     if (v.lastDieRaw != null && v.lastDie !== v.lastDieRaw) h += '<p class="muted" style="margin-top:-8px">modified roll → ' + v.lastDie + '</p>';
+    if (ui.drill && ui.drill.assessment && !ui.drill.completed) {
+      h += '<div class="waiting-note">Answer the lesson drill in Tutor Bot before rolling.</div>';
+      $('#turnPanel').innerHTML = h;
+      return;
+    }
     if (manualPrompt) {
       h += '<div class="waiting-note">' + esc(turnName) + ' is waiting for your prompt.</div>' +
         '<button class="bigbtn secondary" data-bot-next>PROMPT TUTOR BOT</button>';
@@ -2001,13 +2007,44 @@
     var g = coachGuidance(v);
     return g ? g.explanation : tutorSay('explainWait');
   }
+  function drillAssessmentHtml() {
+    if (!Coach || !ui.drill || !ui.drill.assessment || ui.mode === 'online') return '';
+    var drill = Coach.publicDrill(ui.drill.id);
+    if (!drill) return '';
+    var selected = ui.drill.answer == null ? '' : String(ui.drill.answer);
+    var options = drill.options.map(function (option) {
+      var value = String(option.value);
+      return '<button type="button" class="ghost small tutor-drill-answer' + (selected === value ? ' on' : '') + '" data-drill-answer="' + esc(value) + '" aria-pressed="' + (selected === value ? 'true' : 'false') + '">' + esc(option.label) + '</button>';
+    }).join('');
+    var feedback = ui.drill.feedback ? '<div class="tutor-drill-feedback ' + (ui.drill.completed ? 'correct' : 'retry') + '" role="status">' + esc(ui.drill.feedback.feedback || '') + '</div>' : '';
+    var sources = (drill.sources || []).map(function (s) { return s.artifact + ' · ' + s.locator; }).join('; ');
+    return '<div class="tutor-drill-assessment"><b>LESSON DRILL · ' + esc(drill.evidence) + '</b>' +
+      '<p>' + esc(drill.question) + '</p><div class="tutor-drill-options">' + options + '</div>' + feedback +
+      '<p class="tutor-drill-sources">Sources: ' + esc(sources) + '</p>' +
+      '<button type="button" class="ghost small" data-drill-retry>RESET ANSWER</button></div>';
+  }
+  function answerTutorDrill(value) {
+    if (!Coach || !ui.drill || !ui.drill.assessment) return;
+    var result = Coach.checkDrillAnswer(ui.drill.id, value);
+    ui.drill.answer = String(value == null ? '' : value);
+    ui.drill.feedback = result;
+    ui.drill.attempts = (ui.drill.attempts || 0) + 1;
+    ui.drill.completed = result.correct === true;
+    render();
+  }
+  function resetTutorDrill() {
+    if (!ui.drill) return;
+    ui.drill.answer = null; ui.drill.feedback = null; ui.drill.completed = false;
+    render();
+  }
   function coachPanelHtml(g, note, onlineMode) {
     var lesson = g.lesson || Coach.LESSONS[0];
     var move = g.move && g.move.action ? '<div class="tutor-move"><b>SUGGESTED MOVE</b><p><strong>' + esc(g.move.label) + '</strong> — ' + esc(g.move.reason) + '</p>' +
       (g.canRecommend && (g.move.action.type !== 'ROLL' || g.move.action.value != null) ? '<button type="button" class="ghost small" data-tutor-use-move>USE SUGGESTION</button>' : '') + '</div>' : '';
     var drill = !onlineMode && lesson.drillId ? '<button type="button" class="ghost small" data-tutor-drill="' + esc(lesson.drillId) + '">START DRILL</button>' : '';
+    var assessment = onlineMode ? '' : drillAssessmentHtml();
     return '<h3>TUTOR BOT' + (onlineMode ? ' · ONLINE' : '') + '</h3>' +
-      '<p class="tutor-copy">' + esc(note) + '</p>' + move +
+      '<p class="tutor-copy">' + esc(note) + '</p>' + assessment + move +
       '<div class="tutor-lesson"><b>LESSON ' + lesson.number + ' / ' + Coach.LESSONS.length + ' · ' + esc(lesson.title) + '</b><p>' + esc(lesson.text) + '</p>' + drill + '</div>' +
       '<div class="row tutor-actions">' +
       '<button type="button" class="ghost small tutor-talk" data-tutor-talk>BLEEPED DIALOGUE</button>' +
@@ -2791,6 +2828,8 @@
       var v = currentView();
       if (!v) return;
       var onlineMode = ui.mode === 'online';
+      if (b.dataset.drillAnswer !== undefined) { answerTutorDrill(b.dataset.drillAnswer); return; }
+      if (b.dataset.drillRetry !== undefined) { resetTutorDrill(); return; }
       if (b.dataset.onlineTutor !== undefined) { setOnlineTutor(true); return; }
       if (b.dataset.onlineTutorOff !== undefined) { setOnlineTutor(false); return; }
       if (b.dataset.tutorDrill !== undefined) { startDrill(b.dataset.tutorDrill); return; }

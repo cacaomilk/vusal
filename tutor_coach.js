@@ -4,13 +4,16 @@
  * dependency. Online review payloads are deliberately whitelisted.
  */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.VusalTutorCoach = factory();
-})(typeof self !== 'undefined' ? self : globalThis, function () {
+  var lessons = root.VusalTutorLessons || null;
+  if (typeof module === 'object' && module.exports && typeof require === 'function') {
+    try { lessons = require('./tutor_lessons.js'); } catch (e) { lessons = null; }
+    module.exports = factory(lessons);
+  } else root.VusalTutorCoach = factory(lessons);
+})(typeof self !== 'undefined' ? self : globalThis, function (Lessons) {
   'use strict';
 
   var PRIVACY_NOTE = 'Public match view only. No other player\'s hand, deck, or private prompt choice is included.';
-  var LESSONS = [
+  var LEGACY_LESSONS = [
     { key: 'lesson1', title: 'Winning paths', text: 'Reach tile 100, or land on 3, then 7, then 13 on separate turns. Check the exact roll before you roll.', drillId: 'exact-finish' },
     { key: 'lesson2', title: 'Cards and draws', text: 'Even-numbered tiles normally draw a card. Bad cards resolve immediately; Good cards usually stay in your hand.', drillId: 'card-decision' },
     { key: 'lesson3', title: 'Snakes and ladders', text: 'Snakes move you backward and ladders move you forward. They do not chain unless a card says otherwise.', drillId: 'snake-risk' },
@@ -18,7 +21,7 @@
     { key: 'lesson5', title: 'Card timing', text: 'Ongoing and passive cards remain in your hand. Other playable cards resolve when you play them; avoid spending a card without a reason.', drillId: 'card-decision' },
     { key: 'lesson6', title: 'Review decisions', text: 'Use the public log to review rolls, movement, cards, and the exact reason a game ended. A review signal is a question, not proof of a mistake.', drillId: 'decision-review' }
   ];
-  var DRILLS = [
+  var LEGACY_DRILLS = [
     { id: 'exact-finish', lessonKey: 'lesson1', title: 'Exact finish', tile: 98, roll: 2,
       instruction: 'You are on tile 98 with a manual die. Roll 2 to reach tile 100.' },
     { id: 'sequence-final', lessonKey: 'lesson1', title: 'Final sequence step', tile: 12, seq: 2, roll: 1,
@@ -32,6 +35,11 @@
     { id: 'decision-review', lessonKey: 'lesson6', title: 'Decision review', tile: 50, roll: 1, hand: ['gc5'], botTile: 75,
       instruction: 'You have GC5 and a player ahead. Roll 1, then compare swapping places with that player or ending your turn. There is no guaranteed winning alternative.' }
   ];
+  // The standalone lesson module supplies the expanded curriculum and
+  // interactive drills. The legacy arrays keep older embeds functional if the
+  // optional module was not loaded.
+  var LESSONS = Lessons ? Lessons.LESSONS : LEGACY_LESSONS;
+  var DRILLS = Lessons ? Lessons.DRILLS : LEGACY_DRILLS;
 
   function number(value, fallback) { var n = Number(value); return isFinite(n) ? n : (fallback || 0); }
   function clone(value) { return JSON.parse(JSON.stringify(value)); }
@@ -50,8 +58,29 @@
   }
   function publicLesson(lesson) {
     if (!lesson) return null;
+    if (Lessons && Lessons.publicLesson) return Lessons.publicLesson(lesson);
     return { key: lesson.key, number: Number(lesson.key.replace('lesson', '')) || 1,
-      title: lesson.title, text: lesson.text, drillId: lesson.drillId || null };
+      title: lesson.title, text: lesson.text, drillId: lesson.drillId || null,
+      evidence: lesson.evidence || 'OBSERVED', strategyLabel: lesson.strategyLabel || null,
+      sources: lesson.sources || [] };
+  }
+  function publicDrill(drill) {
+    if (!drill) return null;
+    if (Lessons && Lessons.publicDrill) return Lessons.publicDrill(drill);
+    return { id: drill.id, lessonKey: drill.lessonKey, title: drill.title,
+      assessment: !!drill.assessment, question: drill.question || drill.instruction || '',
+      instruction: drill.instruction || '', options: drill.options || [],
+      evidence: drill.evidence || 'OBSERVED', sources: drill.sources || [], privacy: PRIVACY_NOTE };
+  }
+  function publicDrills() { return DRILLS.map(publicDrill); }
+  function checkDrillAnswer(id, value) {
+    if (Lessons && Lessons.checkDrillAnswer) return Lessons.checkDrillAnswer(id, value);
+    var drill = drillById(id);
+    if (!drill || !drill.assessment) return { correct: null, feedback: 'This is a guided play drill.', evidence: 'UNVERIFIED', sources: [] };
+    var correct = String(value == null ? '' : value) === String(drill.correct);
+    return { correct: correct, selected: String(value == null ? '' : value),
+      feedback: correct ? drill.explanation : 'Not quite. Re-read the question and try again.',
+      explanation: correct ? drill.explanation : '', evidence: drill.evidence, sources: drill.sources || [] };
   }
   function safeCard(card) {
     if (!card) return null;
@@ -410,16 +439,22 @@
       var escape = 2 - Number(me.tile);
       return escape >= 1 && escape <= 6 ? escape : null;
     }
-    if (state.cfg.exactFinish !== false) {
-      var exact = 100 - Number(me.tile);
-      if (exact >= 1 && exact <= 6) return exact;
-    }
+    // Engine movement rejects overshoot regardless of the recognition-only
+    // exactFinish flag; GC33 is the card that changes that behavior.
+    var exact = 100 - Number(me.tile);
+    if (exact >= 1 && exact <= 6) return exact;
     var seqTiles = [3, 7, 13], wanted = seqTiles[Number(me.seq) || 0];
     if (wanted && wanted > me.tile && wanted - me.tile <= 6) return wanted - me.tile;
     return null;
   }
+  function cardRestriction(cardId) {
+    if (Lessons && Lessons.cardRestriction) return Lessons.cardRestriction(cardId);
+    return null;
+  }
   function chooseCard(hand) {
-    var playable = (hand || []).filter(function (c) { return !c.sticky && !c.passive && c.playable !== false; });
+    var playable = (hand || []).filter(function (c) {
+      return !c.sticky && !c.passive && c.playable !== false && !cardRestriction(c.id);
+    });
     var instant = playable.filter(function (c) { return String(c.id).toLowerCase() === 'gc10'; })[0];
     if (instant) return instant;
     return playable.filter(function (c) { return c.type === 'Good'; })[0] || null;
@@ -432,6 +467,7 @@
     if (state.prompt) {
       if (Number(state.prompt.forPid) !== Number(seat)) return null;
       if (isPrivatePrompt(state.prompt)) return null;
+      if (cardRestriction(state.prompt.cardId)) return null;
       var choices = (state.prompt.options || []).filter(function (o) { return !o.disabled; });
       if (!choices.length) return null;
       var op = state.prompt.data && state.prompt.data.op;
@@ -485,7 +521,7 @@
     var me = player(state, seat);
     if (me) {
       if (me.tile <= 0) return lessonByKey('lesson4');
-      if ((me.seq || 0) > 0 || (state.cfg && state.cfg.exactFinish !== false && me.tile >= 90)) return lessonByKey('lesson1');
+      if ((me.seq || 0) > 0 || me.tile >= 90) return lessonByKey('lesson1');
       if ((me.hand || []).some(function (c) { return !c.sticky && !c.passive && c.playable !== false; })) return lessonByKey('lesson5');
     }
     var keys = Object.keys(scores).sort(function (a, b) { return (scores[b] - scores[a]) || ((latest[b] || 0) - (latest[a] || 0)); });
@@ -513,7 +549,14 @@
     seat = Number(seat);
     var drill = options.drill ? drillById(options.drill.id || options.drill) : null;
     var lesson = chooseLesson(options.history || [], state, seat, options.lessonKey || (drill && drill.lessonKey));
-    var me = player(state, seat), move = recommendMove(state, seat, options);
+    if (drill && drill.assessment) {
+      return { note: drill.title + ': ' + drill.question, hint: 'Choose an answer in the lesson drill; try again if you want another pass.',
+        explanation: lesson.text, move: null, lesson: publicLesson(lesson),
+        drill: { id: drill.id, title: drill.title, instruction: drill.instruction, assessment: true },
+        canRecommend: false, privacy: PRIVACY_NOTE };
+    }
+    var promptRestriction = state && state.prompt ? cardRestriction(state.prompt.cardId) : null;
+    var me = player(state, seat), move = promptRestriction ? null : recommendMove(state, seat, options);
     var observation = publicObservation(state);
     var note = '', hint = '', explanation = lesson.text;
     if (drill) explanation = drill.instruction + ' ' + explanation;
@@ -521,9 +564,15 @@
       note = 'The game is over. Open the tutor review to see the result, review signals, and a tailored next lesson.';
       hint = 'Review the game and choose the next lesson.';
     } else if (state.prompt && Number(state.prompt.forPid) === seat) {
-      note = 'Your decision: ' + (state.prompt.title || 'choose an option') + '.';
-      hint = move ? move.label + '. ' + move.reason : 'Make your own private choice; the tutor will not inspect private card choices.';
-      explanation = state.prompt.text || explanation;
+      if (promptRestriction) {
+        note = 'Card-specific advice is paused for ' + String(state.prompt.cardId || 'this card').toUpperCase() + '.';
+        hint = 'Make your own choice from the public prompt; the tutor will not recommend a restricted card action.';
+        explanation = (state.prompt.text || explanation) + ' ' + promptRestriction.message;
+      } else {
+        note = 'Your decision: ' + (state.prompt.title || 'choose an option') + '.';
+        hint = move ? move.label + '. ' + move.reason : 'Make your own private choice; the tutor will not inspect private card choices.';
+        explanation = state.prompt.text || explanation;
+      }
     } else if (state.reveal && Number(state.reveal.pid) === seat) {
       note = 'Read your draw before continuing.';
       hint = move ? move.label : 'Continue when you are ready.';
@@ -559,7 +608,7 @@
     var state = engine.newGame({ players: 2, names: ['You', 'Drill Bot'], practiceBot: true, tutorMode: true,
       manualDice: true, exactFinish: true, sequenceWin: true });
     var me = state.players[0];
-    me.tile = def.tile; me.seq = def.seq || 0; me.seqTurn = -1; me.history = [def.tile];
+    me.tile = def.tile; me.seq = def.seq || 0; me.seqTurn = def.seqTurn == null ? -1 : def.seqTurn; me.history = [def.tile];
     if (def.botTile != null && state.players[1]) {
       state.players[1].tile = Number(def.botTile);
       state.players[1].history = [Number(def.botTile)];
@@ -576,6 +625,7 @@
     makeId: makeId, configKey: configKey, capture: capture, createSession: createSession,
     recordAction: recordAction, summarize: summarize, roomPayload: roomPayload, publicSummary: publicSummary,
     normalizeSession: normalizeSession, normalizeTutor: normalizeTutor,
+    publicLesson: publicLesson, publicDrill: publicDrill, publicDrills: publicDrills, checkDrillAnswer: checkDrillAnswer,
     chooseLesson: chooseLesson, guidance: guidance, recommendMove: recommendMove,
-    createDrill: createDrill, drillById: drillById, lessonByKey: lessonByKey };
+    createDrill: createDrill, drillById: drillById, lessonByKey: lessonByKey, cardRestriction: cardRestriction };
 });
