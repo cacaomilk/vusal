@@ -589,6 +589,9 @@
   }
   function tutorCompanionEnabled(v) {
     if (!v || ui.screen !== 'game' || v.phase === 'lobby') return false;
+    // Match-first explanations replace the compact companion welcome and the
+    // legacy in-match coaching controls. Explicit drills keep their own flow.
+    if (matchFirstEnabled()) return false;
     if (ui.mode === 'local') return !!(ui.practiceBot && ui.tutorMode);
     if (ui.mode === 'online') return !!(online.tutor && online.tutor.enabled);
     return false;
@@ -785,7 +788,7 @@
     return 'lesson1';
   }
   function showTutorMatchWelcome() {
-    if (ui.tutorialMode) return false;
+    if (ui.tutorialMode || matchFirstEnabled()) return false;
     var v = currentView();
     if (!tutorCompanionEnabled(v) || v.phase === 'gameover') return false;
     var key;
@@ -803,6 +806,12 @@
     return true;
   }
   function renderTutorCompanion(v) {
+    // Do not even construct the legacy companion in a match-first game. This
+    // keeps its TB button and welcome out of the visual-novel presentation.
+    if (matchFirstEnabled()) {
+      if (tutorCompanion) tutorCompanion.setVisible(false);
+      return;
+    }
     var companion = ensureTutorCompanion();
     if (companion) companion.setVisible(tutorCompanionEnabled(v));
   }
@@ -2720,6 +2729,13 @@
   function renderTutor(v) {
     var panel = $('#tutorPanel');
     if (!panel) return;
+    // A match-first Tutor game is the normal match plus visual-novel subtitles,
+    // not the old suggested-move/lesson/drill sidebar.
+    if (matchFirstEnabled()) {
+      panel.hidden = true;
+      panel.innerHTML = '';
+      return;
+    }
     if (ui.mode === 'online') {
       panel.hidden = !v;
       if (!v) { panel.innerHTML = ''; return; }
