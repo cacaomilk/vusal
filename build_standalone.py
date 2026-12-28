@@ -28,7 +28,7 @@ def data_uri_raw(data, mime):
 def main():
     html = read("index.html")
     css = read("style.css")
-    js = {n: read(n) for n in ("cards_data.js", "engine.js", "move_analysis.js", "move_recognition.js", "tutor_review.js", "tutor_lessons.js", "tutor_coach.js", "tutor_onboarding.js", "tutor_dialogue.js", "jazz_data.js", "app.js")}
+    js = {n: read(n) for n in ("cards_data.js", "engine.js", "move_analysis.js", "move_recognition.js", "tutor_review.js", "tutor_lessons.js", "tutor_coach.js", "match_first_tutorial.js", "tutor_onboarding.js", "tutor_dialogue.js", "jazz_data.js", "app.js")}
 
     cards = {}
     folder = os.path.join(HERE, "assets", "cards")
@@ -41,6 +41,19 @@ def main():
     favicon = data_uri("assets/favicon.png")
     icon192 = data_uri("assets/icon-192.png")
     icon512 = data_uri("assets/icon-512.png")
+
+    # Supplied Tutor Bot clips are embedded when available. The manifest's
+    # literal .mp3 names map to the supplied .mp3.wav files; missing recap
+    # clips intentionally remain text-only rather than being synthesized.
+    audio = {}
+    audio_folder = os.path.join(HERE, "assets", "audio")
+    if os.path.isdir(audio_folder):
+        for filename in sorted(os.listdir(audio_folder)):
+            if not filename.endswith(".wav"):
+                continue
+            literal = filename[:-4]
+            audio[literal] = data_uri("assets/audio/" + filename, "audio/wav")
+
     with open(os.path.join(HERE, "manifest.webmanifest"), "rb") as f:
         manifest = data_uri_raw(f.read(), "application/manifest+json")
 
@@ -63,6 +76,8 @@ def main():
     html = html.replace('<script src="tutor_review.js"></script>', "<script>\n" + js["tutor_review.js"] + "\n</script>")
     html = html.replace('<script src="tutor_lessons.js"></script>', "<script>\n" + js["tutor_lessons.js"] + "\n</script>")
     html = html.replace('<script src="tutor_coach.js"></script>', "<script>\n" + js["tutor_coach.js"] + "\n</script>")
+    audio_patch = "<script>window.VUSAL_AUDIO_FILES = " + json.dumps(audio, separators=(",", ":")) + ";</script>\n"
+    html = html.replace('<script src="match_first_tutorial.js"></script>', audio_patch + "<script>\n" + js["match_first_tutorial.js"] + "\n</script>")
     html = html.replace('<script src="tutor_onboarding.js"></script>', "<script>\n" + js["tutor_onboarding.js"] + "\n</script>")
     html = html.replace('<script src="tutor_dialogue.js"></script>', "<script>\n" + js["tutor_dialogue.js"] + "\n</script>")
     html = html.replace('<script src="jazz_data.js"></script>', "<script>\n" + js["jazz_data.js"] + "\n</script>")
@@ -72,12 +87,15 @@ def main():
     assert 'href="style.css"' not in html, "external stylesheet left in standalone build"
     assert 'id="tutorDialogue"' in html, "Tutor introduction missing from standalone build"
     assert 'id="tutorCompanion"' in html, "Tutor match companion missing from standalone build"
-    assert "VusalTutorOnboarding" in html, "Tutor onboarding controller missing from standalone build"
     assert "VusalTutorDialogue" in html, "Tutor dialogue controller missing from standalone build"
     assert "createCompanion" in html, "Compact Tutor companion controller missing from standalone build"
-    # Card artwork is embedded. Jazz is intentionally external: the 19 MP3s
-    # stay in assets/jazz (packed in assets.zip), not in this HTML file.
-    assert "assets/" not in html.replace("assets/cards/", "").replace("assets/jazz", ""), "unexpected external asset left in standalone build"
+    assert "VusalTutorOnboarding" in html, "Tutor onboarding controller missing from standalone build"
+    assert "VusalMatchFirstTutorial" in html, "Match-first tutorial controller missing from standalone build"
+    assert "ASK TUTOR: MOVE OVERVIEW" in html, "Move Overview missing from standalone build"
+    # Card artwork and available Tutor Bot clips are embedded. Jazz is
+    # intentionally external: the 19 MP3s stay in assets/jazz (packed in
+    # assets.zip). Missing clips retain their exact on-screen text fallback.
+    assert "assets/" not in html.replace("assets/cards/", "").replace("assets/jazz", "").replace("assets/audio", ""), "unexpected external asset left in standalone build"
 
     with open(OUT, "w", encoding="utf-8") as f:
         f.write(html)

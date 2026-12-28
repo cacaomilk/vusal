@@ -476,7 +476,7 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
 .tutor-dialogue-speaker small{display:block;margin-top:3px;font:700 8px/1.2 monospace;letter-spacing:.1em;color:var(--mute);overflow-wrap:anywhere}
 .tutor-dialogue-sound{flex:none;margin-left:auto;border:1px solid var(--line2);background:none;padding:5px 6px;font:700 8px/1.2 monospace;letter-spacing:.06em;white-space:nowrap}
 .tutor-dialogue-text{min-height:42px;margin:0 0 12px;font-size:14px;line-height:1.45;color:var(--ink);white-space:pre-wrap}
-.tutor-dialogue-text.typing::after{content:"▮";margin-left:3px;font-size:12px;animation:tutor-cursor .7s steps(1) infinite}
+.tutor-dialogue-text.typing::after,.mt-line.typing::after,.mt-recap-text.typing::after{content:"▮";margin-left:3px;font-size:12px;animation:tutor-cursor .7s steps(1) infinite}
 .tutor-dialogue-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(120px,100%),1fr));gap:6px;margin:0 0 12px}
 .tutor-dialogue-option{min-height:42px;border:1px solid var(--line);background:var(--paper);padding:8px 9px;text-align:left;font-size:12px;font-weight:700;overflow-wrap:anywhere}
 .tutor-dialogue-option:hover,.tutor-dialogue-option:focus{border-color:var(--ink);background:var(--ink);color:var(--paper);outline:none}
@@ -519,8 +519,125 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
   .tutor-companion{padding:7px;gap:7px}
   .tutor-companion-text{font-size:11px}
 }
+/* ---------- match-first visual novel, recap, and Move Overview ---------- */
+#matchFirstTutorial{position:relative;z-index:90}
+.mt-subtitle{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:95;width:min(92vw,720px);padding:12px 14px;border:1px solid var(--line2);background:var(--paper);box-shadow:0 8px 28px var(--veil);pointer-events:none}
+.mt-subtitle-meta{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:7px}
+.mt-subtitle-meta b{font:800 10px/1.2 monospace;letter-spacing:.12em}
+.mt-subtitle-meta span{font:700 8px/1.2 monospace;letter-spacing:.1em;color:var(--mute)}
+.mt-subtitle-meta button{pointer-events:auto;margin-left:auto;border:1px solid var(--line2);background:none;padding:4px 6px;font:700 8px/1.2 monospace}
+.mt-line{margin:0;font-size:15px;line-height:1.4;color:var(--ink);overflow-wrap:anywhere}
+.mt-subtext{display:block;margin-top:6px;font:700 11px/1.35 monospace;color:var(--mute);overflow-wrap:anywhere}
+.mt-subtitle-actions{display:flex;justify-content:flex-end;gap:7px;margin-top:10px}
+.mt-subtitle-actions button{pointer-events:auto}
+.mt-panel-backdrop{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;padding:20px;background:var(--veil);overflow:auto}
+.mt-panel{width:min(100%,760px);max-height:90vh;overflow:auto;padding:18px;background:var(--paper);border:1px solid var(--line2);box-shadow:0 12px 40px var(--veil)}
+.mt-panel h2{margin:4px 0 14px}
+.mt-panel-actions{flex-wrap:wrap;margin-top:16px}
+.mt-recap-text p{margin:0 0 12px;font-size:15px;line-height:1.5;white-space:normal}
+.mt-recap-text p:last-child{margin-bottom:0}
+.mt-overview-tally{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}
+.mt-tier{display:inline-block;padding:4px 7px;border:1px solid var(--line2);font:700 9px/1.3 monospace;letter-spacing:.04em}
+.mt-overview-rows{display:grid;gap:7px;margin:10px 0}
+.mt-overview-row{display:flex;align-items:flex-start;gap:10px;padding:9px;border-left:3px solid var(--line2);background:var(--soft);opacity:0;transform:translateY(7px);transition:opacity .28s ease,transform .28s ease}
+.mt-overview-row.is-revealed{opacity:1;transform:translateY(0)}
+.mt-row-rank{flex:none;font:800 12px/1.3 monospace;color:var(--mute)}
+.mt-row-copy{min-width:0}
+.mt-row-copy b{display:block;font-size:12px;line-height:1.35;overflow-wrap:anywhere}
+.mt-row-copy span{display:block;margin-top:3px;font:700 10px/1.4 monospace;color:var(--mute);overflow-wrap:anywhere}
+.mt-row-brilliant{border-left-color:var(--ink)}
+.mt-row-forced{border-left-style:dashed}
+.mt-overview-method{font-size:10px;line-height:1.45;margin:12px 0 0}
+.mt-board-highlight{animation:mt-board-highlight .9s ease-out both}
+.mt-turn-highlight,.mt-hand-highlight,.mt-card-highlight,.mt-log-highlight,.mt-privacy-highlight{animation:mt-element-highlight .85s ease-out both}
+.mt-die-highlight{animation:mt-die-highlight .75s ease-in-out both}
+.mt-even-highlight{animation:mt-even-highlight .9s ease-out both}
+.mt-nemo-highlight{animation:mt-nemo-highlight .9s ease-in-out both}
+.mt-finish-highlight{animation:mt-finish-highlight .9s ease-out both}
+.mt-sequence-highlight{animation:mt-sequence-highlight .9s ease-out both}
+.mt-win-highlight{animation:mt-win-highlight .9s ease-out both}
+@keyframes mt-board-highlight{0%,100%{filter:none}45%{filter:contrast(1.15) drop-shadow(0 0 5px var(--ink))}}
+@keyframes mt-element-highlight{0%,100%{box-shadow:none}45%{box-shadow:0 0 0 2px var(--ink)}}
+@keyframes mt-die-highlight{0%,100%{transform:rotate(0) scale(1)}45%{transform:rotate(12deg) scale(1.12)}}
+@keyframes mt-even-highlight{0%,100%{background:var(--paper)}45%{background:var(--soft);box-shadow:inset 0 0 0 2px var(--ink)}}
+@keyframes mt-nemo-highlight{0%,100%{transform:translateY(0)}45%{transform:translateY(3px)}}
+@keyframes mt-finish-highlight{0%,100%{opacity:1}45%{opacity:.45}}
+@keyframes mt-sequence-highlight{0%,100%{transform:scale(1)}45%{transform:scale(1.35)}}
+@keyframes mt-win-highlight{0%,100%{transform:scale(1)}45%{transform:scale(1.015)}}
+@media (max-width:720px){
+  .mt-subtitle{bottom:74px;width:94vw;padding:10px}
+  .mt-line{font-size:13px}
+  .mt-panel-backdrop{padding:10px}
+  .mt-panel{padding:13px;max-height:94vh}
+  .mt-panel-actions .primary,.mt-panel-actions .ghost{flex:1 1 auto}
+}
+/* ---------- interaction feedback only ----------
+   Keep the established layout and palette. These rules change response and
+   motion, not the dimensions or visual identity of the game. */
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{
+  outline:2px solid var(--ink);outline-offset:3px
+}
+.nav-btn,.quiet-btn,.primary,.ghost,.bigbtn,.mb-btn,.seg button,.manual button,.opt,.tutor-dialogue-option,.tutor-companion-icon{
+  position:relative;transition:background-color .18s ease,color .18s ease,border-color .18s ease,box-shadow .18s ease,opacity .18s ease,transform .18s cubic-bezier(.22,1,.36,1)
+}
+.nav-btn:hover,.quiet-btn:hover,.seg button:hover,.manual button:hover{transform:translateY(-1px)}
+.primary:hover,.ghost:hover,.bigbtn:hover,.mb-btn:hover,.opt:hover,.tutor-dialogue-option:hover{transform:translateY(-2px)}
+.primary:hover,.bigbtn:hover,.mb-btn.primary:hover{box-shadow:0 3px 0 var(--line2)}
+.primary:active,.ghost:active,.bigbtn:active,.mb-btn:active,.seg button:active,.manual button:active,.opt:active,.tutor-dialogue-option:active,.tutor-companion-icon:active{
+  transform:translateY(1px) scale(.98);box-shadow:none
+}
+.tutor-dialogue-option:focus-visible,.tutor-companion-icon:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.screen.active{animation:screen-enter .34s cubic-bezier(.22,1,.36,1) both}
+.overlay{backdrop-filter:blur(3px)}
+.overlay.privacy-screen{backdrop-filter:none}
+.overlay.overlay-animate .modal{animation:modal-enter .34s cubic-bezier(.22,1,.36,1) both}
+.overlay.overlay-animate .rcard{animation:card-deal .38s cubic-bezier(.22,1,.36,1) backwards}
+.overlay.overlay-animate .rcard:nth-child(2){animation-delay:45ms}
+.overlay.overlay-animate .rcard:nth-child(3){animation-delay:90ms}
+.overlay.overlay-animate .rcard:nth-child(4){animation-delay:135ms}
+.overlay.overlay-animate .opt{animation:option-enter .28s cubic-bezier(.22,1,.36,1) backwards;animation-delay:calc(var(--option-index,0) * 40ms)}
+.card-banner.animate{animation:banner-enter .32s cubic-bezier(.22,1,.36,1) both}
+.toast.animate{animation:toast-enter .24s cubic-bezier(.22,1,.36,1) both}
+.die{transform-origin:center;transition:transform .2s ease,box-shadow .2s ease}
+.die.is-rolling{animation:die-tumble .58s cubic-bezier(.22,1,.36,1) both}
+.pawn{transition:transform .18s ease;will-change:transform}
+.pawn.flip-animating{animation:none!important}
+.pawn.moved{animation:pawn-move .52s cubic-bezier(.22,1,.36,1) both}
+.tile.here.here-pulse{animation:current-tile-pulse .8s ease-out both}
+.prow.current.turn-changed{animation:turn-row-in .34s cubic-bezier(.22,1,.36,1) both}
+.hcard,.carditem,.opt{transform-origin:center bottom}
+.hcard:hover,.carditem:hover,.opt:hover{transform:translateY(-4px)}
+.hcard:active,.carditem:active{transform:translateY(-1px) scale(.98)}
+.card-activity,.deckrow,.handgrid{transition:transform .2s ease,box-shadow .2s ease}
+.tutor-intro-card{animation:tutor-intro-enter .3s cubic-bezier(.22,1,.36,1) both}
+.tutor-dialogue-option{animation:option-enter .26s cubic-bezier(.22,1,.36,1) backwards;animation-delay:calc(var(--option-index,0) * 45ms)}
+.tutor-companion-copy{animation:companion-enter .24s cubic-bezier(.22,1,.36,1)}
+.tutor-companion-icon.speaking{animation:companion-speaking .9s ease-in-out both}
+.mt-subtitle.animate{animation:mt-subtitle-in .28s cubic-bezier(.22,1,.36,1) both}
+.mt-panel-backdrop{animation:overlay-enter .22s ease-out both}
+.mt-panel{animation:modal-enter .3s cubic-bezier(.22,1,.36,1) both}
+.mt-overview-row{transition:opacity .36s cubic-bezier(.22,1,.36,1),transform .36s cubic-bezier(.22,1,.36,1);transition-delay:calc(var(--row-index,0) * 35ms)}
+.tile.tutor-pawn-glide,.pawn.tutor-pawn-glide{will-change:transform}
+@keyframes screen-enter{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+@keyframes modal-enter{from{opacity:0;transform:translateY(10px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes banner-enter{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:translateX(0)}}
+@keyframes toast-enter{from{opacity:0;transform:translate(-50%,6px)}to{opacity:1;transform:translate(-50%,0)}}
+@keyframes die-tumble{0%{transform:rotate(-18deg) scale(.86)}45%{transform:rotate(12deg) scale(1.1)}75%{transform:rotate(-4deg) scale(1.02)}100%{transform:rotate(0) scale(1)}}
+@keyframes pawn-move{0%{transform:translateY(0) scale(.92)}48%{transform:translateY(-9px) scale(1.08)}100%{transform:translateY(0) scale(1)}}
+@keyframes current-tile-pulse{0%{box-shadow:inset 0 0 0 2px var(--line)}45%{box-shadow:inset 0 0 0 3px var(--line),0 0 0 2px var(--paper)}100%{box-shadow:inset 0 0 0 2px var(--line)}}
+@keyframes turn-row-in{from{opacity:.65;transform:translateX(-3px)}to{opacity:1;transform:translateX(0)}}
+@keyframes card-deal{from{opacity:0;transform:translateY(-8px) rotateY(12deg) scale(.98)}to{opacity:1;transform:translateY(0) rotateY(0) scale(1)}}
+@keyframes option-enter{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+@keyframes companion-enter{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+@keyframes companion-speaking{0%,100%{transform:scale(1)}45%{transform:scale(1.08)}}
+@keyframes mt-subtitle-in{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
+@keyframes tutor-pawn-glide{0%{transform:translate(var(--tutor-from-x,0),var(--tutor-from-y,0)) scale(.92)}65%{transform:translate(0,0) scale(1.07)}100%{transform:translate(0,0) scale(1)}}
 @media (prefers-reduced-motion:reduce){
-  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+  *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+  .mt-overview-row{opacity:1;transform:none}
+}
+body.reduce-motion *,body.reduce-motion *::before,body.reduce-motion *::after,body.reduced-motion *,body.reduced-motion *::before,body.reduced-motion *::after{
+  animation:none!important;transition:none!important;scroll-behavior:auto!important
 }
 
 /* ---------- modal Tutor Bot onboarding and guided tutorial ---------- */
