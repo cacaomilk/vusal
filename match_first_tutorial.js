@@ -992,6 +992,12 @@
     return ((after && after.signals) || []).filter(function (s) { return !old[signalId(s)]; });
   }
 
+  function overviewLogContext(row) {
+    var n = finiteNumber(row && row.logN);
+    if (n == null || n <= 0 || Math.floor(n) !== n) return '';
+    return 'MATCH LOG #' + n;
+  }
+
   function overviewWhy(event) {
     var supplied = String(event && event.why || '').trim();
     // Older payloads sometimes stored the numeric reason in `why`. Never
@@ -1957,8 +1963,11 @@
       var el = this.document.createElement('article');
       el.className = 'mt-overview-row mt-row-' + row.tier;
       if (el.style && el.style.setProperty) el.style.setProperty('--row-index', String(this.revealed - 1));
+      var logContext = overviewLogContext(row);
       el.innerHTML = '<div class="mt-row-copy"><b>' + esc(row.label) + '</b>' +
-        '<span class="mt-row-tier">' + esc(row.tierLabel) + '</span><p class="mt-row-why">' + esc(row.why || overviewWhy(row)) + '</p></div>';
+        '<span class="mt-row-tier">' + esc(row.tierLabel) + '</span>' +
+        (logContext ? '<span class="mt-row-context">' + esc(logContext) + '</span>' : '') +
+        '<p class="mt-row-why">' + esc(row.why || overviewWhy(row)) + '</p></div>';
       list.appendChild(el);
       void el.offsetWidth;
       el.classList.add('is-revealed');
@@ -2034,6 +2043,7 @@
     TIER_ORDER: TIER_ORDER, TIER_LABELS: TIER_LABELS, RATING_SFX: RATING_SFX,
     SEEN_KEY: SEEN_KEY, SOUND_KEY: SOUND_KEY,
     audioPath: audioPath, snapshot: snapshot, buildOverview: buildOverview,
+    overviewLogContext: overviewLogContext,
     ClipPlayer: ClipPlayer, create: function (options) { return new Controller(options); }, Controller: Controller
   };
 });

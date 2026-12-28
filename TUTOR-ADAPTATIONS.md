@@ -85,7 +85,7 @@ Example review language (illustrative only):
 | Threat arrows | Optional preview of base-roll landing outcomes in tutor mode, clearly labelled as before card modifiers | Needs a rules-aware preview helper; online use needs privacy review |
 | Training games | Short scenario drills using manual dice and tutor guidance | Implemented as six local coach drills; online matches do not start local drills |
 | Tournament prep | A pre-game checklist based on past review flags | VUSAL has no tournament system |
-| Adjustable Play Coach strength | Optional tutor-bot policy levels later | Current bot behavior should remain unchanged unless separately approved |
+| Adjustable Play Coach strength | Optional tutor-bot policy levels later | Coach policy/strength remains unchanged; bot turn scheduling is a separate user-controlled preference |
 | Themed personas | Not included | Explicitly excluded by the user |
 
 ## Privacy and online scope
@@ -101,7 +101,7 @@ Local, non-pass-and-play tutor practice does not affect pass-and-play games. Onl
 5. Starting or resuming a game does not duplicate the completed-game archive entry.
 6. Private hands, deck contents, undo snapshots, and online room data are not exposed by the local review archive.
 7. Pass-and-play games do not produce tutor analysis or review archive entries.
-8. Existing Bots 1–3, pass-and-play, VC29, GC9, leave/resume, and current tutor behavior remain unchanged until the prototype is approved.
+8. Existing Bots 1–3, pass-and-play, VC29, GC9, leave/resume, and tutor review behavior remain unchanged; the explicit automatic-turn preference is separate.
 9. Review signals beyond the UI display cap remain available for habit aggregation.
 10. A valid undo without a matching review checkpoint does not leave stale review events.
 
@@ -111,7 +111,7 @@ Point Nemo uses a two-tile turn-start dragback. The local tutor-review milestone
 
 ## Local move-recognition prototype
 
-The current working branch adds a local-only heuristic recognition layer in `move_recognition.js`, integrated into the existing tutor panel and local review rather than a second coaching interface. It categorizes actions, measures roll/card/board observations, and provides legal-move strategy hints without changing engine rules or exposing private prompt choices. Online coaching remains governed by the separate explicit opt-in boundary above. See `MOVE-RECOGNITION.md` for the measurement definitions, privacy rules, simulation results, and limitations. The current learner-prompted tutor/drill bot controls are a separate UI behavior; ordinary practice bots retain their timers.
+The current working branch adds a local-only heuristic recognition layer in `move_recognition.js`, integrated into the existing tutor panel and local review rather than a second coaching interface. It categorizes actions, measures roll/card/board observations, and provides legal-move strategy hints without changing engine rules or exposing private prompt choices. Online coaching remains governed by the separate explicit opt-in boundary above. See `MOVE-RECOGNITION.md` for the measurement definitions, privacy rules, simulation results, and limitations. The shared **AUTOMATIC BOT TURNS** setup preference controls local Tutor/drill and ordinary practice bot scheduling; turning it off retains one-action manual prompts, while completed drills and answer assessments stay learner-controlled.
 
 ## Engine-boundary ratings and room-wide tutor default
 

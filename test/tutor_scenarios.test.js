@@ -303,6 +303,25 @@ test('overview keeps legacy forced rows and replaces numeric why text', function
   assert.equal(withNotable.moves[0].tier, 'good');
 });
 
+test('overview preserves identical decisions with distinct public log context', function () {
+  var why = 'You ended with 1 playable card in hand. Was that a deliberate hold for defence or a future line?';
+  var moves = [19, 23].map(function (logN) {
+    return {
+      pid: 0, scored: true, tier: 'good', rating: 60, referenceRating: 50,
+      alternativeCount: 3, logN: logN, chosen: { label: 'END TURN' }, why: why
+    };
+  });
+  var overview = MatchFirst.buildOverview({ moves: moves }, { seat: 0 });
+  assert.equal(overview.moves.length, 2, 'identical text on separate turns must remain separate');
+  assert.deepEqual(overview.moves.map(function (row) { return row.logN; }), [19, 23]);
+  assert.equal(overview.moves[0].why, overview.moves[1].why);
+  assert.equal(MatchFirst.overviewLogContext(overview.moves[0]), 'MATCH LOG #19');
+  assert.equal(MatchFirst.overviewLogContext(overview.moves[1]), 'MATCH LOG #23');
+  assert.equal(MatchFirst.overviewLogContext({ logN: null }), '');
+  assert.equal(MatchFirst.overviewLogContext({ logN: -1 }), '');
+  assert.equal(MatchFirst.overviewLogContext({ logN: 1.5 }), '');
+});
+
 test('scenario why generation fails closed for private choices', function () {
   var why = MoveAnalysis.scenarioWhyFromEvent({
     privateOptions: false,
@@ -337,8 +356,11 @@ function fakeElement(id) {
   };
 }
 
-function appHarness() {
+function appHarness(options) {
+  options = options || {};
   var elements = {};
+  var timers = [];
+  var nextTimer = 1;
   var localNames = [fakeElement('local-name-0'), fakeElement('local-name-1')];
   localNames[0].value = 'Learner'; localNames[1].value = 'Second';
   var practiceBotButton = fakeElement('practice-bot-button');
@@ -395,11 +417,20 @@ function appHarness() {
     matchMedia: function () { return { matches: false }; }, scrollTo: function () {}
   };
   var location = { protocol: 'https:', href: 'https://example.test/', pathname: '/', search: '' };
+  function fakeSetTimeout(fn, delay) {
+    var timer = { id: nextTimer++, fn: fn, delay: delay, cancelled: false };
+    timers.push(timer);
+    return timer.id;
+  }
+  function fakeClearTimeout(id) {
+    timers.forEach(function (timer) { if (timer.id === id) timer.cancelled = true; });
+  }
   var sandbox = {
     window: window, document: document, location: location, history: { replaceState: function () {} },
     navigator: {}, URLSearchParams: URLSearchParams, console: console,
     localStorage: localStorage,
-    setTimeout: function () { return 1; }, clearTimeout: function () {},
+    setTimeout: options.fakeTimers ? fakeSetTimeout : function () { return 1; },
+    clearTimeout: options.fakeTimers ? fakeClearTimeout : function () {},
     fetch: function () { throw new Error('unexpected network request'); }
   };
   sandbox.globalThis = sandbox;
@@ -407,9 +438,9 @@ function appHarness() {
   var source = fs.readFileSync(require.resolve('../app.js'), 'utf8');
   var marker = '\n  init();\n})();';
   assert.ok(source.indexOf(marker) >= 0, 'app controller test marker');
-  source = source.replace(marker, '\n  globalThis.__vusalTest = { ui: ui, online: online, choosePostDrill: choosePostDrill, postDrillChoiceHtml: postDrillChoiceHtml, act: act, activatePendingLessonWatch: activatePendingLessonWatch, updateLessonWatch: updateLessonWatch, clearLessonWatch: clearLessonWatch, renderTutor: renderTutor, renderGameOverHtml: renderGameOverHtml, currentView: currentView, legacyTutorSidebarSuppressed: legacyTutorSidebarSuppressed, renderPracticeMode: renderPracticeMode, renderDrillMenu: renderDrillMenu, openDrillMenu: openDrillMenu, closeDrillMenu: closeDrillMenu };\n})();');
+  source = source.replace(marker, '\n  globalThis.__vusalTest = { ui: ui, online: online, choosePostDrill: choosePostDrill, postDrillChoiceHtml: postDrillChoiceHtml, act: act, activatePendingLessonWatch: activatePendingLessonWatch, updateLessonWatch: updateLessonWatch, clearLessonWatch: clearLessonWatch, renderTutor: renderTutor, renderGameOverHtml: renderGameOverHtml, currentView: currentView, legacyTutorSidebarSuppressed: legacyTutorSidebarSuppressed, renderPracticeMode: renderPracticeMode, renderDrillMenu: renderDrillMenu, openDrillMenu: openDrillMenu, closeDrillMenu: closeDrillMenu, maybeBotTurn: maybeBotTurn, manualBotPrompt: manualBotPrompt, promptBot: promptBot, botPromptButtonHtml: botPromptButtonHtml, setAutoBotTurns: setAutoBotTurns, stopBots: stopBots };\n})();');
   vm.runInContext(source, sandbox, { filename: 'app.js' });
-  return { api: sandbox.__vusalTest, elements: elements, storage: storage };
+  return { api: sandbox.__vusalTest, elements: elements, storage: storage, timers: timers };
 }
 
 function armCompletedDrill(api, id) {
@@ -544,4 +575,112 @@ test('UI action completes a drill and opens the mode choice', function () {
   assert.equal(api.ui.drill.completed, true);
   assert.equal(api.ui.drill.choiceOpen, true);
   assert.match(api.postDrillChoiceHtml(), /PASS &amp; PLAY/);
+});
+
+function botTurnHarness(tutorMode, automatic) {
+  var harness = appHarness({ fakeTimers: true }), api = harness.api;
+  var state = Engine.newGame({
+    players: 2, names: ['Learner', tutorMode ? 'Tutor Bot' : 'Bot 2'],
+    manualDice: true, practiceBot: true, tutorMode: tutorMode
+  });
+  Engine.apply(state, { type: 'START' });
+  // Use a real started engine state at seat 1's opening turn, with no card
+  // resolution or banner obscuring the scheduling boundary under test.
+  state.turnIndex = 1;
+  state.turnCount = 1;
+  state.round = 1;
+  state.rolledThisTurn = false;
+  state.canEndTurn = false;
+  state.reveal = null; state.prompt = null; state.banners = []; state.lastElimination = null;
+  api.ui.localState = state;
+  api.ui.mode = 'local'; api.ui.screen = 'game';
+  api.ui.practiceBot = true; api.ui.tutorMode = tutorMode; api.ui.tutorialMode = false;
+  api.ui.noPrivacy = true; api.ui.autoBotTurns = automatic;
+  api.ui.botBusy = false; api.ui.botTimer = null;
+  return { harness: harness, api: api, state: state };
+}
+
+function pendingBotTimers(harness, api) {
+  return harness.timers.filter(function (timer) {
+    return !timer.cancelled && timer.id === api.ui.botTimer && (timer.delay === 900 || timer.delay === 600);
+  });
+}
+
+test('automatic bot turns schedules both tutor and ordinary practice bots', function () {
+  [false, true].forEach(function (tutorMode) {
+    var fixture = botTurnHarness(tutorMode, true), api = fixture.api;
+    api.maybeBotTurn();
+    assert.equal(api.ui.botBusy, true, tutorMode ? 'Tutor Bot' : 'practice bot');
+    assert.equal(pendingBotTimers(fixture.harness, api).filter(function (timer) { return timer.delay === 900; }).length, 1);
+    assert.equal(api.manualBotPrompt(), false, 'automatic mode does not require a prompt');
+  });
+});
+
+test('manual bot turns keeps prompt controls available for both bot modes', function () {
+  [false, true].forEach(function (tutorMode) {
+    var fixture = botTurnHarness(tutorMode, false), api = fixture.api;
+    api.maybeBotTurn();
+    assert.equal(api.ui.botBusy, false, tutorMode ? 'Tutor Bot' : 'practice bot');
+    assert.equal(pendingBotTimers(fixture.harness, api).length, 0);
+    assert.equal(api.manualBotPrompt(), true);
+    assert.match(api.botPromptButtonHtml(), tutorMode ? /PROMPT TUTOR BOT/ : /PROMPT BOT/);
+  });
+});
+
+test('a manual prompt advances one bot action without starting a timer chain', function () {
+  var fixture = botTurnHarness(false, false), api = fixture.api, state = fixture.state;
+  var before = state.version;
+  assert.equal(api.promptBot(), true);
+  assert.ok(state.version > before, 'the bot action reaches the engine');
+  assert.equal(api.ui.botBusy, false);
+  assert.equal(pendingBotTimers(fixture.harness, api).length, 0, 'no automatic continuation is scheduled');
+});
+
+test('an automatic tutor action schedules its continuation', function () {
+  var fixture = botTurnHarness(true, true), api = fixture.api, state = fixture.state;
+  api.maybeBotTurn();
+  var timer = pendingBotTimers(fixture.harness, api).filter(function (item) { return item.delay === 900; })[0];
+  assert.ok(timer, 'initial automatic turn timer');
+  var before = state.version;
+  timer.fn();
+  assert.ok(state.version > before, 'the scheduled tutor action reaches the engine');
+  assert.equal(pendingBotTimers(fixture.harness, api).filter(function (item) { return item.delay === 600; }).length, 1);
+});
+
+test('automatic bot preference is persisted and reflected in setup', function () {
+  var harness = appHarness(), api = harness.api;
+  api.ui.screen = 'setup'; api.ui.mode = 'menu';
+  api.setAutoBotTurns(false);
+  assert.equal(api.ui.autoBotTurns, false);
+  assert.equal(harness.storage['vusal.autoBotTurns'], '0');
+  assert.equal(harness.elements['#autoBotTurns'].checked, false);
+  api.setAutoBotTurns(true);
+  assert.equal(harness.storage['vusal.autoBotTurns'], '1');
+  assert.equal(harness.elements['#autoBotTurns'].checked, true);
+});
+
+test('changing the preference cancels a pending automatic bot turn', function () {
+  var fixture = botTurnHarness(true, true), api = fixture.api;
+  api.maybeBotTurn();
+  var timer = pendingBotTimers(fixture.harness, api)[0];
+  assert.ok(timer, 'automatic turn is pending');
+  api.setAutoBotTurns(false);
+  assert.equal(timer.cancelled, true);
+  assert.equal(api.ui.botBusy, false);
+  assert.equal(api.ui.botTimer, null);
+  assert.equal(api.manualBotPrompt(), true);
+});
+
+test('completed and answer-assessment drills never auto-play', function () {
+  [
+    { completed: true, assessment: false },
+    { completed: false, assessment: true }
+  ].forEach(function (drillState) {
+    var fixture = botTurnHarness(true, true), api = fixture.api;
+    api.ui.drill = drillState;
+    api.maybeBotTurn();
+    assert.equal(api.ui.botBusy, false);
+    assert.equal(pendingBotTimers(fixture.harness, api).length, 0);
+    assert.equal(api.manualBotPrompt(), false);
+  });
 });
