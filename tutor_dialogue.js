@@ -69,11 +69,13 @@
   function audioProgress(audio, fallbackDuration) {
     if (!audio) return null;
     var current = Number(audio.currentTime), duration = Number(audio.duration);
-    if (!isFinite(current) || current < 0) return null;
-    if (isFinite(duration) && duration > 0) return Math.max(0, Math.min(1, current / duration));
-    // Until metadata arrives, a zero audio position is not a reliable clock.
-    // Let the bounded wall-clock fallback move the text; once audio advances,
-    // use its position instead.
+    if (!isFinite(current) || current < 0 || audio.paused === true) return null;
+    if (isFinite(duration) && duration > 0) {
+      // A newly created or stalled clip is not a useful clock at zero. The
+      // bounded wall clock keeps the visible text moving until audio advances.
+      if (current <= 0) return null;
+      return Math.max(0, Math.min(1, current / duration));
+    }
     if (fallbackDuration > 0 && current > 0) return Math.max(0, Math.min(1, current / (fallbackDuration / 1000)));
     return null;
   }
@@ -645,8 +647,9 @@
     if (!text.length || this.charIndex >= text.length) { this.finishTyping(); return; }
     var recordedLine = !!this.current.audio;
     if (recordedLine) {
-      var progress = audioProgress(this.typeAudio, this.typeFallbackDuration);
-      if (progress == null) {
+      var audioPosition = audioProgress(this.typeAudio, this.typeFallbackDuration);
+      var usingFallback = audioPosition == null, progress = audioPosition;
+      if (usingFallback) {
         var elapsed = Math.max(0, clockNow(this.window) - this.typeStartedAt);
         progress = this.typeFallbackDuration > 0 ? elapsed / this.typeFallbackDuration : 1;
       }
@@ -654,10 +657,9 @@
       var previous = this.charIndex;
       var next = progress >= 1 ? text.length : Math.floor(progress * text.length);
       if (next < previous) next = previous;
-      // A failed or absent clip must not leave an empty dialogue frozen at
-      // character zero. Recorded audio still uses its own clock whenever it
-      // has a usable position.
-      if (!this.typeAudio && previous === 0 && next === 0) next = 1;
+      // A failed, absent, or stalled clip must not leave an empty dialogue
+      // frozen at character zero. Advancing audio still supplies the pace.
+      if (usingFallback && previous === 0 && next === 0) next = 1;
       this.charIndex = next;
       this.updateText();
       if (progress >= 1 || this.charIndex >= text.length) { this.finishTyping(); return; }

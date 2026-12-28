@@ -147,7 +147,7 @@
     "id": "mt_match_start_02",
     "audio": "mt_match_start_02.mp3",
     "kind": "spoken",
-    "text": "Take a look at the board",
+    "text": "Take a look at the board.",
     "trigger": "match_start",
     "key": "match_start_once",
     "sequence": "match:01.02",
@@ -670,12 +670,17 @@
   function audioProgress(audio, fallbackDuration) {
     if (!audio) return null;
     var current = Number(audio.currentTime), duration = Number(audio.duration);
-    if (!isFinite(current) || current < 0) return null;
-    if (isFinite(duration) && duration > 0) return Math.max(0, Math.min(1, current / duration));
-    // Before metadata arrives, the audio clock still provides a useful pace.
-    // Once duration is known, the first branch takes over without resetting
-    // the visible text.
-    if (fallbackDuration > 0) return Math.max(0, Math.min(1, current / (fallbackDuration / 1000)));
+    // A media element can exist without actually playing (for example when
+    // autoplay is blocked). Never let its zero position pin the text at zero.
+    if (!isFinite(current) || current < 0 || audio.paused === true) return null;
+    if (isFinite(duration) && duration > 0) {
+      // While metadata is loading or the clip is still at its first frame,
+      // the caller uses its bounded wall clock. Once audio advances, its own
+      // position remains the source of truth.
+      if (current <= 0) return null;
+      return Math.max(0, Math.min(1, current / duration));
+    }
+    if (fallbackDuration > 0 && current > 0) return Math.max(0, Math.min(1, current / (fallbackDuration / 1000)));
     return null;
   }
   function recapParagraphs(text) {
@@ -1326,18 +1331,18 @@
     if (this.panelMode === 'recap') { this.recapTypeTick(token); return; }
     if (!this.currentSequence) return;
     var sequence = this.currentSequence, beat = sequence.beats[sequence.index];
-    var text = String(beat.text || ''), progress = audioProgress(this.typeAudio, this.typeFallbackDuration);
-    if (progress == null) {
+    var text = String(beat.text || ''), audioPosition = audioProgress(this.typeAudio, this.typeFallbackDuration);
+    var usingFallback = audioPosition == null, progress = audioPosition;
+    if (usingFallback) {
       var elapsed = Math.max(0, clockNow(this.window) - this.typeStartedAt);
       progress = this.typeFallbackDuration > 0 ? elapsed / this.typeFallbackDuration : 1;
     }
     progress = Math.max(0, Math.min(1, progress));
     var next = progress >= 1 ? text.length : Math.floor(progress * text.length);
     if (next < this.charIndex) next = this.charIndex;
-    // A text-only line should still show its first character on the initial
-    // tick when a clock has not advanced yet; recorded audio never gets this
-    // nudge because its position is the source of truth.
-    if (!this.typeAudio && this.charIndex === 0 && next === 0 && text.length) next = 1;
+    // Show a first character even on the initial zero-time tick. A stalled
+    // media element therefore cannot leave an empty subtitle on screen.
+    if (usingFallback && this.charIndex === 0 && next === 0 && text.length) next = 1;
     this.charIndex = next;
     this.updateBeatText(sequence, beat);
     if (progress >= 1 || this.charIndex >= text.length) {
@@ -1362,7 +1367,7 @@
       void subtitle.offsetWidth;
       subtitle.classList.add('animate');
     }
-    subtitle.innerHTML = '<div class="mt-subtitle-meta"><b>TUTOR BOT</b><span>VISUAL NOVEL</span>' +
+    subtitle.innerHTML = '<div class="mt-subtitle-meta"><b>TUTOR BOT</b>' +
       '<button type="button" data-mt-sound aria-pressed="' + (this.soundEnabled ? 'true' : 'false') + '">' + (this.soundEnabled ? 'SOUND ON' : 'SOUND OFF') + '</button></div>' +
       '<p class="mt-line" aria-live="polite" aria-atomic="true"></p>' + (beat.subtext ? '<small class="mt-subtext"></small>' : '') +
       '<div class="mt-subtitle-actions"><button type="button" class="ghost small" data-mt-skip>SKIP</button><button type="button" class="primary small" data-mt-next>NEXT</button></div>';
@@ -1389,8 +1394,14 @@
           if (finished || self.currentSequence !== sequence || sequence.index !== beatIndex) return;
           finished = true;
           self.typeAudio = null;
-          self.finishTyping();
-          self.scheduleSequenceAdvance(sequence, reduced ? 0 : 500);
+          if (reduced) {
+            self.finishTyping();
+            self.scheduleSequenceAdvance(sequence, 0);
+          } else {
+            // Audio is optional: keep the same visible, animated line with a
+            // bounded text-only clock instead of jumping to the full answer.
+            self.startTypewriter(sequence, beat, null);
+          }
         }
       });
     }
@@ -1538,15 +1549,16 @@
   };
   Controller.prototype.recapTypeTick = function (token) {
     if (this.panelMode !== 'recap' || !this.typing || token !== this.typeToken) return;
-    var progress = audioProgress(this.typeAudio, this.typeFallbackDuration);
-    if (progress == null) {
+    var audioPosition = audioProgress(this.typeAudio, this.typeFallbackDuration);
+    var usingFallback = audioPosition == null, progress = audioPosition;
+    if (usingFallback) {
       var elapsed = Math.max(0, clockNow(this.window) - this.typeStartedAt);
       progress = this.typeFallbackDuration > 0 ? elapsed / this.typeFallbackDuration : 1;
     }
     progress = Math.max(0, Math.min(1, progress));
     var next = progress >= 1 ? this.recapFullText.length : Math.floor(progress * this.recapFullText.length);
     if (next < this.recapCharIndex) next = this.recapCharIndex;
-    if (!this.typeAudio && this.recapCharIndex === 0 && next === 0 && this.recapFullText.length) next = 1;
+    if (usingFallback && this.recapCharIndex === 0 && next === 0 && this.recapFullText.length) next = 1;
     this.recapCharIndex = next;
     this.updateRecapText();
     if (progress >= 1 || this.recapCharIndex >= this.recapFullText.length) { this.finishRecapTyping(); return; }
@@ -1591,7 +1603,8 @@
           if (finished || self.panelMode !== 'recap' || self.recapIndex !== recapIndex) return;
           finished = true;
           self.typeAudio = null;
-          self.finishRecapTyping();
+          if (reduced) self.finishRecapTyping();
+          else self.startRecapTypewriter(null);
         }
       });
     }
