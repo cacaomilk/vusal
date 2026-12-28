@@ -76,6 +76,7 @@ assert "VusalMoveRecognition" in html, "standalone must include local move recog
 assert "VusalMoveAnalysis" in html, "standalone must include match analysis"
 assert 'id="tutorDialogue"' in html, "rebuild standalone before cloud: Tutor introduction missing"
 assert 'id="tutorCompanion"' in html, "rebuild standalone before cloud: Tutor match companion missing"
+assert "VusalTutorOnboarding" in html, "rebuild standalone before cloud: Tutor onboarding controller missing"
 assert "VusalTutorDialogue" in html, "rebuild standalone before cloud: Tutor dialogue controller missing"
 assert "createCompanion" in html, "rebuild standalone before cloud: Compact Tutor companion controller missing"
 
@@ -146,11 +147,24 @@ jazz_bootstrap = (
     "\n  return module.exports;\n"
     "})();\n"
 )
-coach_bootstrap = (
+lessons_bootstrap = (
+    "/* Inlined deterministic Tutor lesson content. */\n"
+    "var TutorLessons = (function () {\n"
+    "  var module = { exports: {} };\n"
+    "  var exports = module.exports;\n"
+    + text("tutor_lessons.js") +
+    "\n  return module.exports;\n"
+    "})();\n"
+)
+coach_bootstrap = lessons_bootstrap + (
     "/* Inlined rule-based tutor coach; no browser globals or storage required. */\n"
     "var TutorCoach = (function () {\n"
     "  var module = { exports: {} };\n"
     "  var exports = module.exports;\n"
+    "  function require(name) {\n"
+    "    if (name === './tutor_lessons.js' || name === 'tutor_lessons.js') return TutorLessons;\n"
+    "    throw new Error('Unknown inlined module: ' + name);\n"
+    "  }\n"
     + text("tutor_coach.js") +
     "\n  return module.exports;\n"
     "})();\n"

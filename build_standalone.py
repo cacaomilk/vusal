@@ -28,7 +28,7 @@ def data_uri_raw(data, mime):
 def main():
     html = read("index.html")
     css = read("style.css")
-    js = {n: read(n) for n in ("cards_data.js", "engine.js", "move_analysis.js", "move_recognition.js", "tutor_review.js", "tutor_coach.js", "match_first_tutorial.js", "tutor_dialogue.js", "jazz_data.js", "app.js")}
+    js = {n: read(n) for n in ("cards_data.js", "engine.js", "move_analysis.js", "move_recognition.js", "tutor_review.js", "tutor_lessons.js", "tutor_coach.js", "match_first_tutorial.js", "tutor_onboarding.js", "tutor_dialogue.js", "jazz_data.js", "app.js")}
 
     cards = {}
     folder = os.path.join(HERE, "assets", "cards")
@@ -74,9 +74,11 @@ def main():
     html = html.replace('<script src="move_analysis.js"></script>', "<script>\n" + js["move_analysis.js"] + "\n</script>")
     html = html.replace('<script src="move_recognition.js"></script>', "<script>\n" + js["move_recognition.js"] + "\n</script>")
     html = html.replace('<script src="tutor_review.js"></script>', "<script>\n" + js["tutor_review.js"] + "\n</script>")
+    html = html.replace('<script src="tutor_lessons.js"></script>', "<script>\n" + js["tutor_lessons.js"] + "\n</script>")
     html = html.replace('<script src="tutor_coach.js"></script>', "<script>\n" + js["tutor_coach.js"] + "\n</script>")
     audio_patch = "<script>window.VUSAL_AUDIO_FILES = " + json.dumps(audio, separators=(",", ":")) + ";</script>\n"
     html = html.replace('<script src="match_first_tutorial.js"></script>', audio_patch + "<script>\n" + js["match_first_tutorial.js"] + "\n</script>")
+    html = html.replace('<script src="tutor_onboarding.js"></script>', "<script>\n" + js["tutor_onboarding.js"] + "\n</script>")
     html = html.replace('<script src="tutor_dialogue.js"></script>', "<script>\n" + js["tutor_dialogue.js"] + "\n</script>")
     html = html.replace('<script src="jazz_data.js"></script>', "<script>\n" + js["jazz_data.js"] + "\n</script>")
     html = html.replace('<script src="app.js"></script>', "<script>\n" + js["app.js"] + "\n</script>")
@@ -87,6 +89,7 @@ def main():
     assert 'id="tutorCompanion"' in html, "Tutor match companion missing from standalone build"
     assert "VusalTutorDialogue" in html, "Tutor dialogue controller missing from standalone build"
     assert "createCompanion" in html, "Compact Tutor companion controller missing from standalone build"
+    assert "VusalTutorOnboarding" in html, "Tutor onboarding controller missing from standalone build"
     assert "VusalMatchFirstTutorial" in html, "Match-first tutorial controller missing from standalone build"
     assert "ASK TUTOR: MOVE OVERVIEW" in html, "Move Overview missing from standalone build"
     # Card artwork and available Tutor Bot clips are embedded. Jazz is

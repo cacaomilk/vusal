@@ -113,13 +113,16 @@
 
         <div class="panel">
           <div class="panel-head"><span>03</span><h2>PRACTICE (BOTS)</h2></div>
-          <div id="tutorDialogue" class="tutor-dialogue" hidden></div>
           <p class="muted">Bots or guided tutor. No privacy screens.</p>
           <div class="seg practice-mode" id="practiceMode">
             <button data-mode="bots" class="on">BOTS</button><button data-mode="tutor">TUTOR</button>
           </div>
           <p class="muted practice-mode-help" id="practiceModeHelp"></p>
           <div class="tutor-drills" id="tutorDrills" hidden></div>
+          <details class="tutor-accessibility" id="tutorAccessibility">
+            <summary>TUTOR ACCESSIBILITY &amp; DIALOGUE</summary>
+            <div id="tutorAccessibilityControls"></div>
+          </details>
           <label class="field">YOUR NAME <input id="practiceName" maxlength="24" placeholder="Player 1"></label>
           <label class="field" id="practiceBotsLabel">BOTS
             <div class="seg" id="practiceBots"><button data-n="1" class="on">1</button><button data-n="2">2</button><button data-n="3">3</button></div>
@@ -284,6 +287,7 @@
     </section>
   </main>
 
+  <div id="tutorDialogue" class="tutor-dialogue" hidden></div>
   <div id="mobileBar" class="mobile-bar" hidden></div>
   <div id="overlay" class="overlay" hidden></div>
   <div id="matchFirstTutorial" hidden></div>
@@ -295,8 +299,10 @@
 <script src="move_analysis.js"></script>
 <script src="move_recognition.js"></script>
 <script src="tutor_review.js"></script>
+<script src="tutor_lessons.js"></script>
 <script src="tutor_coach.js"></script>
 <script src="match_first_tutorial.js"></script>
+<script src="tutor_onboarding.js"></script>
 <script src="tutor_dialogue.js"></script>
 <script src="jazz_data.js"></script>
 <script src="app.js"></script>
