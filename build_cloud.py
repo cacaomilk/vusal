@@ -213,7 +213,7 @@ new_static = '''function serveStatic(req, res, pathname) {
   try { rel = decodeURIComponent(pathname); } catch (e) { rel = pathname; }
   if (rel === '' ) rel = '/';
   var headers = {
-    'Cache-Control': 'no-cache',
+    'Cache-Control': 'no-store',
     'Access-Control-Allow-Origin': '*'
   };
   function sendBuf(status, type, body, extra) {
