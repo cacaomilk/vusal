@@ -667,12 +667,18 @@
     } catch (e) {}
     return Date.now();
   }
-  function audioProgress(audio, fallbackDuration) {
+  var AUDIO_STALL_TIMEOUT = 700;
+  function audioClockPosition(audio) {
     if (!audio) return null;
-    var current = Number(audio.currentTime), duration = Number(audio.duration);
+    var current = Number(audio.currentTime);
+    if (!isFinite(current) || current < 0 || audio.paused === true) return null;
+    return current;
+  }
+  function audioProgress(audio, fallbackDuration) {
+    var current = audioClockPosition(audio), duration = Number(audio && audio.duration);
     // A media element can exist without actually playing (for example when
     // autoplay is blocked). Never let its zero position pin the text at zero.
-    if (!isFinite(current) || current < 0 || audio.paused === true) return null;
+    if (current == null) return null;
     if (isFinite(duration) && duration > 0) {
       // While metadata is loading or the clip is still at its first frame,
       // the caller uses its bounded wall clock. Once audio advances, its own
@@ -682,6 +688,40 @@
     }
     if (fallbackDuration > 0 && current > 0) return Math.max(0, Math.min(1, current / (fallbackDuration / 1000)));
     return null;
+  }
+  function resetTypeClock(controller) {
+    controller.typeAudioLastPosition = null;
+    controller.typeAudioLastChangeAt = controller.typeStartedAt || 0;
+    controller.typeAudioStalled = false;
+    controller.typeFallbackStartedAt = controller.typeStartedAt || 0;
+    controller.typeFallbackStartProgress = 0;
+  }
+  function typewriterProgress(controller, index, textLength) {
+    var now = clockNow(controller.window), audio = controller.typeAudio;
+    var current = audioClockPosition(audio);
+    if (current != null && (controller.typeAudioLastPosition == null || current !== controller.typeAudioLastPosition)) {
+      controller.typeAudioLastPosition = current;
+      controller.typeAudioLastChangeAt = now;
+    }
+    var position = audioProgress(audio, controller.typeFallbackDuration);
+    var lastChange = controller.typeAudioLastChangeAt == null ? controller.typeStartedAt : controller.typeAudioLastChangeAt;
+    // A clip can advance to a non-zero position and then freeze. Once its
+    // clock has been still for a bounded interval, continue with a bounded
+    // wall-clock fallback instead of pinning the visible text forever.
+    if (!controller.typeAudioStalled && current != null && current > 0 && now - lastChange >= AUDIO_STALL_TIMEOUT) {
+      controller.typeAudioStalled = true;
+      controller.typeFallbackStartedAt = now;
+      controller.typeFallbackStartProgress = textLength > 0 ? Math.max(0, Math.min(1, index / textLength)) : 0;
+    }
+    if (controller.typeAudioStalled) {
+      var start = controller.typeFallbackStartProgress || 0;
+      var remaining = Math.max(400, controller.typeFallbackDuration * (1 - start));
+      return { progress: start + Math.max(0, now - controller.typeFallbackStartedAt) / remaining, fallback: true };
+    }
+    if (position == null) {
+      return { progress: controller.typeFallbackDuration > 0 ? Math.max(0, now - controller.typeStartedAt) / controller.typeFallbackDuration : 1, fallback: true };
+    }
+    return { progress: position, fallback: false };
   }
   function recapParagraphs(text) {
     var full = String(text == null ? '' : text), rows = [], separator = /\n\n+/g, last = 0, match;
@@ -862,7 +902,8 @@
       if (m.type === 'start') add({ kind: 'start', pid: null, n: n });
       else if (['roll', 'ladder', 'snake', 'exact_miss', 'seq', 'win', 'no_win'].indexOf(m.type) >= 0) {
         var s = { kind: m.type, pid: pid, n: n };
-        if (m.from != null) s.from = Number(m.from);
+        if (m.type === 'roll' && m.fromTile != null) s.from = Number(m.fromTile);
+        else if (m.from != null) s.from = Number(m.from);
         if (m.to != null) s.to = Number(m.to);
         if (m.step != null) s.step = Number(m.step);
         add(s);
@@ -1009,6 +1050,8 @@
     this.sequenceTimer = null; this.revealTimer = null; this.animationTimer = null; this.animatedElements = [];
     this.typeTimer = null; this.typeToken = 0; this.typeAudio = null; this.typeStartedAt = 0;
     this.typeFallbackDuration = 0; this.charIndex = 0; this.typing = false;
+    this.typeAudioLastPosition = null; this.typeAudioLastChangeAt = 0; this.typeAudioStalled = false;
+    this.typeFallbackStartedAt = 0; this.typeFallbackStartProgress = 0;
     this.recapCharIndex = 0; this.recapFullText = ''; this.recapParagraphs = [];
     this.soundEnabled = options.soundEnabled !== false;
     this.player = new ClipPlayer({ window: this.window, soundEnabled: this.soundEnabled });
@@ -1043,7 +1086,8 @@
   Controller.prototype.prefersReducedMotion = function () {
     try {
       if (this.document && this.document.body && this.document.body.classList &&
-          (this.document.body.classList.contains('reduce-motion') || this.document.body.classList.contains('reduced-motion'))) return true;
+          (this.document.body.classList.contains('reduce-motion') || this.document.body.classList.contains('reduced-motion') ||
+            this.document.body.classList.contains('tutor-reduced-motion'))) return true;
       return !!(this.window && typeof this.window.matchMedia === 'function' && this.window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     } catch (e) { return false; }
   };
@@ -1093,6 +1137,7 @@
       else if (typeof clearTimeout === 'function') clearTimeout(this.typeTimer);
     }
     this.typeTimer = null; this.typeAudio = null; this.typing = false;
+    resetTypeClock(this);
   };
   Controller.prototype.clearTimers = function () {
     this.cancelTypewriter();
@@ -1315,6 +1360,7 @@
     this.typeAudio = audio || null;
     this.typeStartedAt = clockNow(this.window);
     this.typeFallbackDuration = speechDuration(beat.text);
+    resetTypeClock(this);
     this.charIndex = 0;
     this.typing = true;
     this.updateBeatText(sequence, beat);
@@ -1331,12 +1377,8 @@
     if (this.panelMode === 'recap') { this.recapTypeTick(token); return; }
     if (!this.currentSequence) return;
     var sequence = this.currentSequence, beat = sequence.beats[sequence.index];
-    var text = String(beat.text || ''), audioPosition = audioProgress(this.typeAudio, this.typeFallbackDuration);
-    var usingFallback = audioPosition == null, progress = audioPosition;
-    if (usingFallback) {
-      var elapsed = Math.max(0, clockNow(this.window) - this.typeStartedAt);
-      progress = this.typeFallbackDuration > 0 ? elapsed / this.typeFallbackDuration : 1;
-    }
+    var text = String(beat.text || ''), timing = typewriterProgress(this, this.charIndex, text.length);
+    var usingFallback = timing.fallback, progress = timing.progress;
     progress = Math.max(0, Math.min(1, progress));
     var next = progress >= 1 ? text.length : Math.floor(progress * text.length);
     if (next < this.charIndex) next = this.charIndex;
@@ -1442,7 +1484,7 @@
     var signal = candidate && candidate.signal ? candidate.signal : {}, after = candidate && candidate.after ? candidate.after : this.lastSnapshot;
     var pid = signal.pid != null ? Number(signal.pid) : (after && after.winner != null ? Number(after.winner) : this.seat);
     var player = after && after.players ? after.players.filter(function (p) { return Number(p.i) === Number(pid); })[0] : null;
-    var animation = { pid: pid, tile: player ? player.tile : null, fromTile: signal.from != null ? signal.from : null, selectors: [] };
+    var animation = { trigger: trigger, pid: pid, tile: player ? player.tile : null, fromTile: signal.from != null ? signal.from : null, selectors: [] };
     function add(selector, className) { animation.selectors.push({ selector: selector, className: className }); }
     if (trigger === 'match_start') { add('#board', 'mt-board-highlight'); add('#turnPanel', 'mt-turn-highlight'); }
     else if (trigger === 'first_roll') { add('#turnPanel .die', 'mt-die-highlight'); add('#board', 'mt-board-highlight'); }
@@ -1541,6 +1583,7 @@
     this.typeAudio = audio || null;
     this.typeStartedAt = clockNow(this.window);
     this.typeFallbackDuration = speechDuration(this.recapFullText);
+    resetTypeClock(this);
     this.recapCharIndex = 0;
     this.typing = true;
     this.updateRecapText();
@@ -1549,12 +1592,8 @@
   };
   Controller.prototype.recapTypeTick = function (token) {
     if (this.panelMode !== 'recap' || !this.typing || token !== this.typeToken) return;
-    var audioPosition = audioProgress(this.typeAudio, this.typeFallbackDuration);
-    var usingFallback = audioPosition == null, progress = audioPosition;
-    if (usingFallback) {
-      var elapsed = Math.max(0, clockNow(this.window) - this.typeStartedAt);
-      progress = this.typeFallbackDuration > 0 ? elapsed / this.typeFallbackDuration : 1;
-    }
+    var timing = typewriterProgress(this, this.recapCharIndex, this.recapFullText.length);
+    var usingFallback = timing.fallback, progress = timing.progress;
     progress = Math.max(0, Math.min(1, progress));
     var next = progress >= 1 ? this.recapFullText.length : Math.floor(progress * this.recapFullText.length);
     if (next < this.recapCharIndex) next = this.recapCharIndex;
