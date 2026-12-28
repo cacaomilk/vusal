@@ -11440,8 +11440,9 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     ui.tutorialMode = false;
     ui.tutorial = null;
     // The supplied recording ends after the retained yes response. Keep that
-    // introduction and its ordinary random-dice match; the newer guided graph
-    // remains available through the explicit tutorial director routes.
+    // introduction and lead into the ordinary random-dice match. The current
+    // tutorial is event-driven; the superseded fixed lesson director is not
+    // started from this introduction.
     var start = dialogue.startRetainedOnboarding || dialogue.startOnboarding;
     if (!start) { startPracticeGame(false, ui.tutorLevel); return; }
     start.call(dialogue, {
@@ -11910,7 +11911,7 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
       drills.hidden = !tutor || !Coach;
       drills.innerHTML = tutor && Coach ? '<span class="drill-label">GUIDED DRILLS</span>' + (Coach.publicDrills ? Coach.publicDrills() : Coach.DRILLS).map(function (d) {
         return '<button type="button" class="ghost small" data-drill="' + esc(d.id) + '" title="' + esc(d.instruction) + '">' + esc(d.title) + '</button>';
-      }).join('') + (tutor && getTutorProfile().tutorialAccepted && getTutorProfile().tutorialBeat !== 'debrief' ? '<button type="button" class="ghost small" data-resume-tutorial>RESUME TUTORIAL</button>' : '') + '<button type="button" class="ghost small" data-replay-tutorial>REPLAY TUTORIAL</button><button type="button" class="ghost small" data-replay-tutor-intro>REPLAY INTRO</button>' : '';
+      }).join('') + '<button type="button" class="ghost small" data-replay-tutor-intro>REPLAY INTRO</button>' : '';
     }
     var accessibility = $('#tutorAccessibility');
     if (accessibility) accessibility.hidden = !tutor;
@@ -11945,16 +11946,20 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
         ui.localState.history = [];
         ui.practiceBot = !!(ui.localState.cfg && ui.localState.cfg.practiceBot);
         ui.tutorMode = !!(ui.localState.cfg && ui.localState.cfg.tutorMode);
-        ui.tutorialMode = !!(ui.localState.cfg && ui.localState.cfg.tutorialMode);
-        if (ui.tutorialMode) sanitizeTutorialDeck(ui.localState);
-        ui.practiceMode = ui.tutorMode ? 'tutor' : 'bots';
-        if (ui.tutorialMode && Onboarding) {
-          var profile = getTutorProfile();
-          var savedDirector = profile.tutorialDirector && profile.tutorialDirector.tutorialBeat === profile.tutorialBeat
-            ? profile.tutorialDirector : (profile.tutorialBeat ? { tutorialBeat: profile.tutorialBeat } : null);
-          ui.tutorial = { level: ui.tutorLevel, last: null, paused: false, currentBeat: null, currentFocus: null, pendingEvents: [],
-            director: new Onboarding.TutorialDirector({ saved: savedDirector, profile: profile }) };
+        var legacyTutorial = !!(ui.localState.cfg && ui.localState.cfg.tutorialMode);
+        if (legacyTutorial) {
+          // Older builds stored a fixed ten-chapter tutorial in the save file.
+          // Keep the match, but resume it through the current event-driven
+          // Tutor flow instead of reviving the superseded lesson director.
+          ui.practiceBot = true;
+          ui.tutorMode = true;
+          ui.localState.cfg.practiceBot = true;
+          ui.localState.cfg.tutorMode = true;
+          ui.localState.cfg.tutorialMode = false;
         }
+        ui.tutorialMode = false;
+        ui.tutorial = null;
+        ui.practiceMode = ui.tutorMode ? 'tutor' : 'bots';
         if (ui.practiceBot) ui.noPrivacy = true;
       } catch (e) { toast('SAVED GAME UNREADABLE'); return; }
     } else {
@@ -11981,8 +11986,7 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     saveLocal();
     go('game');
     startMatchFirst(ui.localState, resume);
-    if (ui.tutorialMode) resumeTutorialDirector();
-    else if (!resume) showTutorMatchWelcome();
+    if (!resume) showTutorMatchWelcome();
   }
   function startPractice() {
     if (ui.practiceMode === 'tutor' && !ui.tutorIntroDone) {
@@ -12003,8 +12007,9 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     });
   }
   function startPracticeGame(tutorial, level, options) {
-    options = options || {};
-    if (tutorial && !Onboarding) tutorial = false;
+    // Keep the legacy call signature, but retire its fixed-scenario mode. Any
+    // remaining caller gets the ordinary Tutor match and event-driven lines.
+    tutorial = false;
     stopBots();
     resetInteractionVisuals();
     stopTutorDialogue();
@@ -12018,37 +12023,29 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     var tutor = ui.practiceMode === 'tutor';
     // The core tutorial has one gentle opponent. Tutor Bot is an overlay coach,
     // never a participant in the match.
-    var nBots = tutorial ? 1 : (tutor ? 1 : selectedPlayers('#practiceBots'));
+    var nBots = tutor ? 1 : selectedPlayers('#practiceBots');
     var totalPlayers = 1 + nBots;
     var names = [name];
-    for (var i = 1; i <= nBots; i++) names.push(tutorial ? 'Practice Bot' : (tutor ? 'Tutor Bot' : 'Bot ' + (i + 1)));
+    for (var i = 1; i <= nBots; i++) names.push(tutor ? 'Tutor Bot' : 'Bot ' + (i + 1));
     var cfg = {
       players: totalPlayers, names: names,
-      manualDice: false, exactFinish: tutorial ? true : $('#optPracticeExact').checked,
-      sequenceWin: tutorial ? true : $('#optPracticeSequence').checked, showMarkers: $('#optPracticeMarkers').checked,
-      practiceBot: true, tutorMode: tutor, tutorialMode: !!tutorial,
+      manualDice: false, exactFinish: $('#optPracticeExact').checked,
+      sequenceWin: $('#optPracticeSequence').checked, showMarkers: $('#optPracticeMarkers').checked,
+      practiceBot: true, tutorMode: tutor, tutorialMode: false,
       tutorProficiency: getTutorProfile().proficiency
     };
     ui.localState = E.newGame(cfg);
     E.apply(ui.localState, { type: 'START' });
-    if (tutorial) sanitizeTutorialDeck(ui.localState);
     ui.mode = 'local';
     ui.privacySeat = null;
     ui.noPrivacy = true;
     ui.confirmCard = null;
     ui.practiceBot = true;
     ui.tutorMode = tutor;
-    ui.tutorialMode = !!tutorial;
+    ui.tutorialMode = false;
     ui.tutorLevel = level || ui.tutorLevel || 'beginner';
     ui.tutorProficiency = getTutorProfile().proficiency;
-    var canResume = options.resume && ui.tutorProfile && ui.tutorProfile.tutorialAccepted && ui.tutorProfile.tutorialBeat !== 'debrief';
-    var savedBeat = canResume ? ui.tutorProfile.tutorialBeat : null;
-    var savedDirector = canResume && ui.tutorProfile.tutorialDirector && ui.tutorProfile.tutorialDirector.tutorialBeat === savedBeat
-      ? ui.tutorProfile.tutorialDirector : (savedBeat ? { tutorialBeat: savedBeat } : null);
-    ui.tutorial = tutorial ? {
-      level: ui.tutorLevel, last: null, paused: false, currentBeat: null, currentFocus: null, pendingEvents: [],
-      director: Onboarding ? new Onboarding.TutorialDirector({ saved: savedDirector, profile: getTutorProfile() }) : null
-    } : null;
+    ui.tutorial = null;
     ui.tutorLesson = 0;
     ui.tutorLessonManual = false;
     ui.tutorNote = ''; ui.tutorNoteVersion = -1;
@@ -12065,8 +12062,7 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     saveLocal();
     go('game');
     startMatchFirst(ui.localState, false);
-    if (tutorial) resumeTutorialDirector();
-    else showTutorMatchWelcome();
+    showTutorMatchWelcome();
   }
   /* ---------------- guided tutorial director ---------------- */
   function cloneTutorialState(state) {
@@ -14132,13 +14128,6 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     $('#startPractice').addEventListener('click', function () { startPractice(); });
     if ($('#tutorDrills')) $('#tutorDrills').addEventListener('click', function (e) {
       if (e.target.closest('[data-replay-tutor-intro]')) { startTutorOnboarding(); return; }
-      if (e.target.closest('[data-resume-tutorial]')) { resumeSavedTutorial(); return; }
-      if (e.target.closest('[data-replay-tutorial]')) {
-        getTutorProfile();
-        saveTutorProfile({ tutorialAccepted: true, tutorialBeat: 'welcome' });
-        startPracticeGame(true, ui.tutorLevel, { resume: false });
-        return;
-      }
       var b = e.target.closest('[data-drill]'); if (b) startDrill(b.dataset.drill);
     });
     if ($('#tutorAccessibilityControls')) {
