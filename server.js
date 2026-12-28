@@ -83,6 +83,9 @@ function body(req) {
 }
 function publicRoom(room, seat) {
   var v = engine.view(room.state, seat);
+  // Raw milestones are intentionally removed by engine.view(). Supply only
+  // the public, whitelisted timeline needed by the post-drill lesson watch.
+  v.publicMilestones = TutorCoach.publicMilestones(room.state);
   v.takenSeats = Object.keys(room.tokens).map(Number);
   v.seatActive = room.seatActive || {};
   v.serverNow = Date.now();

@@ -21,6 +21,9 @@ function timers() {
   return {
     window: window,
     advance: function (ms) { now += ms; },
+    pendingDelays: function () {
+      return Array.from(pending.values()).map(function (entry) { return entry.at - now; });
+    },
     runNext: function () {
       var entry = Array.from(pending.entries()).sort(function (a, b) { return a[1].at - b[1].at; })[0];
       assert.ok(entry, 'expected a scheduled typewriter tick');
@@ -178,6 +181,19 @@ test('advancing audio remains the typewriter clock', function () {
   assert.equal(fixture.controller.typeAudioStalled, false);
 });
 
+test('completed match lines stay readable before automatic advance', function () {
+  var clock = timers(), audio = frozenAudio();
+  audio.currentTime = 4;
+  var fixture = matchController(clock, audio);
+  fixture.controller.showBeat();
+  clock.runNext();
+  assert.equal(fixture.line.textContent, 'Audio paced line');
+  assert.equal(fixture.controller.currentSequence.index, 0);
+  assert.deepEqual(clock.pendingDelays(), [1400], 'the full line needs a readable hold');
+  clock.runNext();
+  assert.equal(fixture.controller.currentSequence.index, 1, 'NEXT still advances after the hold');
+});
+
 test('match subtitle leaves a frozen non-zero audio clock', function () {
   var clock = timers(), audio = frozenAudio();
   var fixture = matchController(clock, audio);
@@ -230,4 +246,200 @@ test('tutor reduced-motion class is honored by match overlays', function () {
   controller.window = { matchMedia: function () { return { matches: false }; } };
   controller.document.body.classList.add('tutor-reduced-motion');
   assert.equal(controller.prefersReducedMotion(), true);
+});
+
+test('manifest animation metadata drives real pawn, tile, and die effects', function () {
+  var state = Engine.newGame({ players: 2, names: ['Learner', 'Bot'], practiceBot: true, manualDice: true });
+  state = Engine.apply(state, { type: 'START' });
+  state.players[0].tile = 10;
+  state = Engine.apply(state, { type: 'ROLL', seat: 0, value: 2 });
+  var snapshot = MatchFirst.snapshot(state, 0, true);
+  var roll = snapshot.signals.find(function (signal) { return signal.kind === 'roll' && signal.from === 10; });
+  var row = MatchFirst.MATCH_BEATS.find(function (item) { return item.id === 'mt_roll_first'; });
+  var controller = Object.create(MatchFirst.Controller.prototype);
+  controller.seat = 0;
+  controller.lastSnapshot = snapshot;
+  var animation = controller.animationFor('first_roll', { signal: roll, after: snapshot }, row);
+  assert.deepEqual(animation.effects, ['visual-novel-subtitle', 'dice-roll', 'pawn-glide', 'tile-glow']);
+  ['mt-fx-die-roll', 'mt-fx-pawn-glide', 'mt-fx-tile-glow'].forEach(function (className) {
+    assert.ok(animation.selectors.some(function (item) { return item.className === className; }), className + ' should be wired');
+  });
+  var startRow = MatchFirst.MATCH_BEATS.find(function (item) { return item.id === 'mt_match_start_03'; });
+  var start = controller.animationFor('match_start', { signal: {}, after: snapshot }, startRow);
+  assert.ok(start.effects.indexOf('camera-zoom-player-pawn') >= 0);
+  assert.ok(start.selectors.some(function (item) { return item.className === 'mt-fx-camera-zoom'; }));
+});
+
+test('recap fallback uses public tile targets when no pawn tile is available', function () {
+  var controller = Object.create(MatchFirst.Controller.prototype);
+  controller.seat = 0;
+  controller.lastSnapshot = { players: [], winner: null };
+  var boardRecap = controller.recapAnimation(1);
+  Object.keys(Engine.SNAKES).forEach(function (tile) {
+    assert.ok(boardRecap.selectors.some(function (item) {
+      return item.selector === '#board [data-tile="' + Number(tile) + '"]' && item.className === 'mt-fx-snake-trail';
+    }), 'snake tile ' + tile + ' should be targeted');
+  });
+  Object.keys(Engine.LADDERS).forEach(function (tile) {
+    assert.ok(boardRecap.selectors.some(function (item) {
+      return item.selector === '#board [data-tile="' + Number(tile) + '"]' && item.className === 'mt-fx-ladder-glow';
+    }), 'ladder tile ' + tile + ' should be targeted');
+  });
+  assert.equal(boardRecap.selectors.some(function (item) {
+    return item.selector === '#board' && /mt-fx-(snake-trail|ladder-glow)/.test(item.className);
+  }), false, 'the recap must not substitute a board-wide tile effect');
+  var rollRecap = controller.recapAnimation(0);
+  assert.ok(rollRecap.selectors.some(function (item) {
+    return item.selector === '#board .tile.here' && item.className === 'mt-fx-tile-glow';
+  }));
+  var ordinary = controller.animationFor('first_roll', { signal: { kind: 'roll', pid: 0 }, after: controller.lastSnapshot },
+    MatchFirst.MATCH_BEATS.find(function (item) { return item.id === 'mt_roll_first'; }));
+  assert.equal(ordinary.selectors.some(function (item) { return item.className === 'mt-fx-tile-glow'; }), false,
+    'an ordinary event without tile data must fail closed');
+});
+
+test('robot caption is contained by the illustration view box', function () {
+  var html = Dialogue.illustrationHtml('portrait');
+  assert.ok(html.indexOf('viewBox="0 0 320 140"') >= 0);
+  assert.ok(html.indexOf('y="128"') >= 0);
+  assert.ok(html.indexOf('viewBox="0 0 320 120"') < 0, 'the caption must not be clipped by the old view box');
+});
+
+test('reduced motion suppresses match effect classes', function () {
+  var controller = Object.create(MatchFirst.Controller.prototype);
+  var element = node();
+  controller.document = { querySelectorAll: function () { return [element]; } };
+  controller.window = { clearTimeout: function () {} };
+  controller.animatedElements = [];
+  controller.prefersReducedMotion = function () { return true; };
+  controller.onAnimate = function () { throw new Error('motion callback should not run'); };
+  controller.animate({ selectors: [{ selector: '#board', className: 'mt-fx-match-enter' }] });
+  assert.equal(element.classList.contains('mt-fx-match-enter'), false);
+  assert.equal(controller.animatedElements.length, 0);
+});
+
+test('even-tile effects exclude odd and Point Nemo tiles', function () {
+  var clock = timers(), values = [1, 2, 3, 4, 0, -2, -9, 100];
+  var tiles = values.map(function (value) {
+    var element = node();
+    element.getAttribute = function (name) { return name === 'data-tile' ? String(value) : null; };
+    if (value <= 0) element.classList.add('nemo');
+    return element;
+  });
+  var controller = Object.create(MatchFirst.Controller.prototype);
+  controller.document = { querySelectorAll: function (selector) { return selector === '#board .tile' ? tiles : []; } };
+  controller.window = clock.window;
+  controller.animatedElements = [];
+  controller.prefersReducedMotion = function () { return false; };
+  controller.onAnimate = function () {};
+  controller.animate({ trigger: 'first_even_tile_draw', selectors: [
+    { selector: '#board .tile', className: 'mt-fx-even-highlight' },
+    { selector: '#board .tile', className: 'mt-even-highlight' }
+  ] });
+  tiles.forEach(function (element, index) {
+    var expected = values[index] > 0 && values[index] % 2 === 0;
+    assert.equal(element.classList.contains('mt-fx-even-highlight'), expected, 'tile ' + values[index] + ' fx highlight');
+    assert.equal(element.classList.contains('mt-even-highlight'), expected, 'tile ' + values[index] + ' legacy highlight');
+  });
+  assert.deepEqual(clock.pendingDelays(), [], 'card-draw highlights belong to the dialogue beat');
+  controller.clearAnimation();
+});
+
+test('card-draw recap lights every positive even tile outside Point Nemo', function () {
+  var clock = timers(), values = [1, 2, 3, 4, 0, -2, -9, 100];
+  var tiles = values.map(function (value) {
+    var element = node();
+    element.getAttribute = function (name) { return name === 'data-tile' ? String(value) : null; };
+    if (value <= 0) element.classList.add('nemo');
+    return element;
+  });
+  var controller = Object.create(MatchFirst.Controller.prototype);
+  controller.seat = 0;
+  controller.lastSnapshot = { players: [], winner: null };
+  var animation = controller.recapAnimation(2);
+  assert.ok(animation.effects.indexOf('highlight-non-nemo-even-tiles') >= 0);
+  assert.ok(animation.selectors.some(function (item) {
+    return item.selector === '#board .tile' && item.className === 'mt-fx-even-highlight';
+  }));
+  Object.assign(controller, {
+    document: { querySelectorAll: function (selector) { return selector === '#board .tile' ? tiles : []; } },
+    window: clock.window, animatedElements: [], currentAnimation: null, animationHold: false,
+    prefersReducedMotion: function () { return false; }, onAnimate: function () {}
+  });
+  controller.animate(animation);
+  tiles.forEach(function (element, index) {
+    var expected = values[index] > 0 && values[index] % 2 === 0;
+    assert.equal(element.classList.contains('mt-fx-even-highlight'), expected, 'recap tile ' + values[index]);
+  });
+  assert.deepEqual(clock.pendingDelays(), [], 'recap highlights remain while the card-draw text is read');
+  controller.clearAnimation();
+});
+
+test('a new Tutor session replays explanations while resume keeps history', function () {
+  var values = {
+    'vusal.matchFirst.seen.v1': JSON.stringify(['match_start_once', 'first_roll_once', 'first_card_draw_once']),
+    'vusal.matchFirst.sound.v1': '0'
+  };
+  var storage = {
+    getItem: function (key) { return Object.prototype.hasOwnProperty.call(values, key) ? values[key] : null; },
+    setItem: function (key, value) { values[key] = String(value); }
+  };
+  var controller = MatchFirst.create({
+    document: null,
+    root: null,
+    window: { localStorage: storage, setTimeout: function () { return 1; }, clearTimeout: function () {} }
+  });
+  assert.equal(controller.seen.match_start_once, true);
+  assert.equal(controller.soundEnabled, false);
+
+  controller.startMatch({ active: true }, { replay: true });
+  assert.deepEqual(controller.seen, {}, 'a new session must not inherit stale emitted keys');
+  assert.equal(values['vusal.matchFirst.sound.v1'], '0', 'replay must preserve sound preferences');
+
+  controller.markSeen('match_start_once');
+  controller.startMatch({ active: true });
+  assert.equal(controller.seen.match_start_once, true, 'resume must retain one-time history');
+  assert.deepEqual(JSON.parse(values['vusal.matchFirst.seen.v1']), ['match_start_once']);
+});
+
+test('opening camera effects survive board replacement without a short cleanup timer', function () {
+  var clock = timers(), first = node(), replacement = node(), current = [first];
+  var controller = Object.create(MatchFirst.Controller.prototype);
+  Object.assign(controller, {
+    document: { querySelectorAll: function (selector) { return selector === '#board' ? current : []; } },
+    window: clock.window, animatedElements: [], currentAnimation: null,
+    prefersReducedMotion: function () { return false; }, onAnimate: function () {}, onClear: function () {}
+  });
+  var animation = { selectors: [{ selector: '#board', className: 'mt-fx-camera-zoom' }] };
+  controller.animate(animation);
+  assert.equal(first.classList.contains('mt-fx-camera-zoom'), true);
+  assert.deepEqual(clock.pendingDelays(), [], 'the dialogue beat owns cleanup, not a 1500ms timer');
+  current = [replacement];
+  controller.refreshAnimation();
+  assert.equal(first.classList.contains('mt-fx-camera-zoom'), false);
+  assert.equal(replacement.classList.contains('mt-fx-camera-zoom'), true, 'replacement board must retain the effect');
+  assert.equal(controller.currentAnimation, animation);
+  controller.clearAnimation();
+  assert.equal(replacement.classList.contains('mt-fx-camera-zoom'), false);
+  assert.equal(controller.currentAnimation, null);
+  controller.animate({ selectors: [{ selector: '#turnPanel .die', className: 'mt-fx-die-roll' }] });
+  assert.deepEqual(clock.pendingDelays(), [1500], 'later gameplay effects retain bounded cleanup');
+  controller.clearAnimation();
+});
+
+test('opening camera manifest includes a bright pawn tile and environment dimming', function () {
+  var controller = Object.create(MatchFirst.Controller.prototype);
+  controller.seat = 0;
+  controller.lastSnapshot = { players: [{ i: 0, tile: 1 }], winner: null };
+  var row = MatchFirst.MATCH_BEATS.find(function (item) { return item.id === 'mt_match_start_03'; });
+  var animation = controller.animationFor('match_start', { signal: { pid: 0 }, after: controller.lastSnapshot }, row);
+  assert.ok(animation.selectors.some(function (item) { return item.className === 'mt-fx-camera-zoom'; }));
+  assert.ok(animation.selectors.some(function (item) { return item.className === 'mt-fx-pawn-focus'; }));
+  assert.ok(animation.selectors.some(function (item) {
+    return item.selector === '#board [data-tile="1"]' && item.className === 'mt-fx-pawn-origin';
+  }), 'the focused pawn tile must remain bright while the environment dims');
+  var dimRow = MatchFirst.MATCH_BEATS.find(function (item) { return item.id === 'mt_match_start_04'; });
+  var dim = controller.animationFor('match_start', { signal: { pid: 0 }, after: controller.lastSnapshot }, dimRow);
+  assert.ok(dim.selectors.some(function (item) { return item.className === 'mt-fx-environment-dim'; }));
+  assert.ok(dim.selectors.some(function (item) { return item.className === 'mt-fx-dim'; }));
 });

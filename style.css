@@ -409,10 +409,33 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
 .tutor-move strong{font:800 11px/1.4 monospace}
 .move-recognition{border-color:var(--line);background:var(--soft)}
 .move-recognition p:last-child{margin-bottom:0}
-.tutor-drills{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0 12px}
+.tutor-drills{display:block;margin:8px 0 12px}
 .tutor-drills[hidden]{display:none}
 .drill-label{width:100%;font:800 9px/1.4 monospace;letter-spacing:.1em;color:var(--mute)}
 .tutor-drills button{font-size:9px;padding:6px 7px}
+.drill-menu-trigger{width:100%;text-align:left;letter-spacing:.08em}
+.drill-menu{position:fixed;inset:0;z-index:1300;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(0,0,0,.62)}
+.drill-menu-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.28);cursor:pointer}
+.drill-menu-card{position:relative;z-index:1;width:min(780px,100%);max-height:90vh;overflow:auto;padding:22px;background:var(--paper);color:var(--ink);border:2px solid var(--ink);box-shadow:0 12px 40px rgba(0,0,0,.35);outline:none;animation:modal-enter .22s ease-out both}
+.drill-menu-card:focus{outline:3px solid var(--ink);outline-offset:3px}
+.drill-menu-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+.drill-menu-head h2{margin:4px 0 8px;font-size:24px}
+.drill-menu-head .kicker{margin:0}
+.drill-menu-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:18px 0}
+.drill-menu-item{display:flex;flex-direction:column;gap:5px;min-height:88px;padding:11px;border:1px solid var(--line2);background:var(--soft);color:var(--ink);text-align:left}
+.drill-menu-item:hover,.drill-menu-item:focus{border-color:var(--ink);background:var(--ink);color:var(--paper);outline:none}
+.drill-menu-item b{font-size:13px;line-height:1.25;overflow-wrap:anywhere}
+.drill-menu-item span{font-size:11px;line-height:1.4;color:var(--mute);overflow-wrap:anywhere}
+.drill-menu-item:hover span,.drill-menu-item:focus span{color:inherit}
+.drill-menu-footer{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;border-top:1px solid var(--line2);padding-top:14px}
+body.reduce-motion .drill-menu-card,body.reduced-motion .drill-menu-card,body.tutor-reduced-motion .drill-menu-card{animation:none!important}
+@media(max-width:600px){
+  .drill-menu{padding:8px;align-items:flex-end}
+  .drill-menu-card{max-height:96vh;padding:14px}
+  .drill-menu-head h2{font-size:20px}
+  .drill-menu-list{grid-template-columns:1fr}
+  .drill-menu-item{min-height:0}
+}
 .tutor-drill-assessment{border:1px solid var(--line2);padding:10px;margin:10px 0;background:var(--paper)}
 .tutor-drill-assessment>b{font:800 9px/1.4 monospace;letter-spacing:.08em;color:var(--mute)}
 .tutor-drill-assessment>p{font-size:11px;line-height:1.45;margin:6px 0}
@@ -469,9 +492,9 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
    backdrop, spotlight, or focus trap: each line and its controls share one flow. */
 .tutor-dialogue{position:relative;display:block;min-width:0;margin:0 0 16px;color:var(--ink);cursor:default}
 .tutor-intro-card{position:relative;width:100%;min-width:0;padding:14px;background:var(--soft);border:1px solid var(--line2);overflow-wrap:anywhere;animation:tutor-intro-enter .18s ease-out both}
-.tutor-dialogue-speaker{display:flex;align-items:center;flex-wrap:wrap;gap:9px;margin-bottom:10px}
+.tutor-dialogue-speaker{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:9px;margin-bottom:10px}
 .tutor-bot-mark{display:inline-flex;align-items:center;justify-content:center;flex:none;width:30px;height:30px;border:1px solid var(--line);font:800 11px/1 monospace}
-.tutor-dialogue-identity{flex:1;min-width:0}
+.tutor-dialogue-identity{min-width:0}
 .tutor-dialogue-speaker b{display:block;font:800 10px/1.2 monospace;letter-spacing:.14em;overflow-wrap:anywhere}
 .tutor-dialogue-speaker small{display:block;margin-top:3px;font:700 8px/1.2 monospace;letter-spacing:.1em;color:var(--mute);overflow-wrap:anywhere}
 .tutor-dialogue-sound{flex:none;margin-left:auto;border:1px solid var(--line2);background:none;padding:5px 6px;font:700 8px/1.2 monospace;letter-spacing:.06em;white-space:nowrap}
@@ -548,6 +571,38 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
 .mt-row-brilliant{border-left-color:var(--ink)}
 .mt-row-forced{border-left-style:dashed}
 .mt-overview-method{font-size:10px;line-height:1.45;margin:12px 0 0}
+.mt-tier{transition:transform .3s cubic-bezier(.22,1,.36,1),border-color .3s ease,background .3s ease}
+.mt-tier>span{display:inline-block}
+.mt-tier>b{display:inline-block;min-width:1.2em;margin-left:3px;font-size:11px;text-align:center}
+.mt-tier.is-ticking{animation:mt-tier-tick .48s cubic-bezier(.22,1,.36,1) both}
+.mt-tally-track{height:5px;margin:2px 0 5px;background:var(--line);overflow:hidden}
+.mt-tally-track>span{display:block;width:0;height:100%;background:var(--ink);transition:width .58s cubic-bezier(.22,1,.36,1)}
+.mt-tally-progress{margin:0 0 10px;font:700 9px/1.4 monospace;letter-spacing:.08em;color:var(--mute)}
+.mt-row-tier{display:inline-block!important;margin:3px 0 2px!important;padding:1px 5px;border:1px solid var(--line2);color:var(--ink)!important;letter-spacing:.04em}
+.mt-row-why{margin:5px 0 0;font:400 12px/1.45 inherit;color:var(--ink);overflow-wrap:anywhere}
+.mt-overview-row.is-revealed{animation:mt-overview-row-in .52s cubic-bezier(.22,1,.36,1) both}
+@keyframes mt-tier-tick{0%{transform:scale(1)}45%{transform:scale(1.12);background:var(--soft)}100%{transform:scale(1)}}
+@keyframes mt-overview-row-in{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+/* Bounded drill completion and the public post-drill lesson watch. These use
+   the same modal/option motion language as the tutorial, not onboarding. */
+.tutor-post-drill{max-height:92vh;overflow:auto}
+.tutor-post-drill h2{margin:4px 0 10px}
+.drill-outcome{font-size:15px;line-height:1.5;white-space:pre-wrap}
+.tutor-post-drill-watch{margin:12px 0;padding:10px;border:1px solid var(--line2);background:var(--soft)}
+.tutor-post-drill-watch b{display:block;font:800 10px/1.4 monospace;letter-spacing:.08em}
+.tutor-post-drill-watch p{margin:5px 0 0;font-size:12px;line-height:1.45}
+.tutor-post-drill-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.tutor-post-drill-options .tutor-dialogue-option{min-height:52px;animation:tutor-option-float .32s cubic-bezier(.2,.8,.3,1.15) both;animation-delay:calc(80ms + var(--option-index,0) * 55ms)}
+.tutor-post-drill-options .tutor-dialogue-option:nth-child(2){--option-index:1}
+.tutor-post-drill-options .tutor-dialogue-option:nth-child(3){--option-index:2}
+.tutor-post-drill-options .tutor-dialogue-option:nth-child(4){--option-index:3}
+.drill-scenario-note,.lesson-watch-badge{margin:8px 0;padding:8px;border:1px solid var(--line2);background:var(--soft)}
+.drill-scenario-note b,.lesson-watch-badge b{display:block;font:800 9px/1.4 monospace;letter-spacing:.07em}
+.drill-scenario-note p,.lesson-watch-badge p{margin:4px 0 0;font-size:11px;line-height:1.4}
+.lesson-watch-badge>span{display:inline-block;margin-top:4px;font:800 8px/1.4 monospace;letter-spacing:.06em}
+.lesson-watch-review{margin:12px 0;padding:10px;border:1px solid var(--line2);background:var(--soft)}
+.lesson-watch-review b{display:block;font:800 10px/1.4 monospace;letter-spacing:.07em}
+.lesson-watch-review p{margin:5px 0 0;font-size:12px;line-height:1.45}
 .mt-board-highlight{animation:mt-board-highlight .9s ease-out both}
 .mt-turn-highlight,.mt-hand-highlight,.mt-card-highlight,.mt-log-highlight,.mt-privacy-highlight{animation:mt-element-highlight .85s ease-out both}
 .mt-die-highlight{animation:mt-die-highlight .75s ease-in-out both}
@@ -601,7 +656,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,su
 .die{transform-origin:center;transition:transform .2s ease,box-shadow .2s ease}
 .die.is-rolling{animation:die-tumble .58s cubic-bezier(.22,1,.36,1) both}
 .pawn{transition:transform .18s ease;will-change:transform}
-.pawn.flip-animating{animation:none!important}
+.pawn.flip-animating:not(.mt-fx-pawn-focus):not(.mt-fx-pawn-glide):not(.mt-fx-pawn-climb):not(.mt-fx-pawn-slide):not(.mt-fx-dragback){animation:none!important}
 .pawn.moved{animation:pawn-move .52s cubic-bezier(.22,1,.36,1) both}
 .tile.here.here-pulse{animation:current-tile-pulse .8s ease-out both}
 .prow.current.turn-changed{animation:turn-row-in .34s cubic-bezier(.22,1,.36,1) both}
@@ -631,6 +686,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,su
 @keyframes companion-enter{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
 @keyframes companion-speaking{0%,100%{transform:scale(1)}45%{transform:scale(1.08)}}
 @keyframes mt-subtitle-in{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
+@keyframes mt-subtitle-pawn-focus-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
 @keyframes tutor-pawn-glide{0%{transform:translate(var(--tutor-from-x,0),var(--tutor-from-y,0)) scale(.92)}65%{transform:translate(0,0) scale(1.07)}100%{transform:translate(0,0) scale(1)}}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
@@ -711,4 +767,114 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
   .tutor-modal-card,.tutor-dialogue-option,.tutor-dialogue-text.typing::after,.tile.tutor-tile-glow,.pawn.tutor-pawn-glide,.tutor-element-glow{animation:none!important}
   #board{transition:none!important;transform:none!important}
   .pawn.tutor-pawn-glide{transform:none!important}
+}
+
+/* ---------- manifest-driven match-first visual effects ---------- */
+/* These classes decorate the ordinary match rather than replacing it with a
+   separate lesson or scenario screen. The opening camera/pawn/dim states stay
+   for their dialogue beat; the controller clears them on the next beat/close. */
+.mt-fx-match-enter{animation:mt-fx-match-enter .7s cubic-bezier(.2,.8,.2,1) both}
+.mt-fx-turn-enter{animation:mt-fx-turn-enter .65s ease-out both}
+.mt-fx-borders{animation:mt-fx-borders .85s ease-out both}
+.mt-subtitle.mt-fx-subtitle-bottom{animation:mt-fx-subtitle-bottom .42s cubic-bezier(.2,.8,.2,1) both}
+/* The opening pawn is on the bottom-right tile. Move only these subtitles
+   left so the dialogue never covers the pawn whose glow we are asking users
+   to notice. Other dialogue keeps the established centered bottom position. */
+.mt-subtitle.mt-subtitle-pawn-focus{left:22px;transform:none;width:min(60vw,620px)}
+.mt-subtitle.mt-subtitle-pawn-focus.animate{animation:mt-subtitle-pawn-focus-in .28s cubic-bezier(.2,.8,.2,1) both}
+.mt-fx-board-slide{animation:mt-fx-board-slide .8s cubic-bezier(.2,.8,.2,1) both}
+.mt-fx-camera-zoom{animation:mt-fx-camera-zoom .65s ease-out both;transform-origin:85% 50%}
+.mt-fx-camera-hold{animation:mt-fx-camera-hold .65s ease-out both;transform-origin:85% 50%}
+/* Dimming is a held visual state, not a pulse that finishes while the line
+   is still being read. The transition also avoids a flash when beat 4 starts. */
+.mt-fx-dim{opacity:.42;transition:opacity .35s ease}
+.mt-fx-zoom-out{animation:mt-fx-zoom-out .75s ease-out both;transform-origin:50% 50%}
+.mt-fx-ordinary-ui{animation:mt-fx-ordinary-ui .8s ease-out both}
+.bigbtn.mt-fx-roll-light{animation:mt-fx-roll-light .8s ease-in-out both}
+.die.mt-fx-die-light{animation:mt-fx-die-light .8s ease-in-out both}
+.die.mt-fx-die-roll{animation:mt-fx-die-roll .8s ease-in-out both}
+.die.mt-fx-die-pulse{animation:mt-fx-die-pulse .8s ease-in-out both}
+.pawn.mt-fx-pawn-focus{animation:none;z-index:5;transform:scale(1.65);filter:drop-shadow(0 0 7px var(--ink)) drop-shadow(0 0 2px var(--paper));transition:transform .45s cubic-bezier(.2,.8,.2,1),filter .35s ease}
+.pawn.mt-fx-pawn-glide{animation:mt-fx-pawn-glide .8s cubic-bezier(.2,.8,.2,1) both}
+.pawn.mt-fx-pawn-climb{animation:mt-fx-pawn-climb .8s cubic-bezier(.2,.8,.2,1) both}
+.pawn.mt-fx-pawn-slide{animation:mt-fx-pawn-slide .8s ease-in-out both}
+.pawn.mt-fx-dragback{animation:mt-fx-dragback .8s ease-in-out both}
+.board .tile.mt-fx-pawn-origin{animation:mt-fx-pawn-origin .8s ease-out both;overflow:visible;z-index:3}
+#board.mt-fx-environment-dim .tile{opacity:.38;transition:opacity .35s ease}
+#board.mt-fx-environment-dim .tile.mt-fx-pawn-origin{opacity:1}
+.mt-fx-tile-glow,.board .tile.mt-fx-tile-glow{animation:mt-fx-tile-glow .85s ease-out both}
+.mt-fx-ladder-glow,.board .tile.mt-fx-ladder-glow{animation:mt-fx-ladder-glow .85s ease-out both}
+.mt-fx-snake-trail,.board .tile.mt-fx-snake-trail{animation:mt-fx-snake-trail .85s ease-out both}
+.board .tile.mt-fx-even-highlight{animation:mt-fx-even-highlight .65s ease-out both}
+.mt-fx-card-flip,.card-banner.mt-fx-card-flip{animation:mt-fx-card-flip .8s ease-in-out both}
+.mt-fx-card-play,.card-banner.mt-fx-card-play{animation:mt-fx-card-play .8s ease-out both}
+.mt-fx-hand{animation:mt-fx-hand .85s ease-out both}
+.mt-fx-privacy{position:relative;animation:mt-fx-privacy .85s ease-out both}
+.mt-fx-privacy::after{content:"PRIVATE";position:absolute;right:8px;top:8px;padding:3px 5px;border:1px solid currentColor;background:var(--paper);font:700 8px/1 monospace;letter-spacing:.08em;pointer-events:none}
+.mt-fx-log{animation:mt-fx-log .85s ease-out both}
+.logline.mt-fx-log-line{animation:mt-fx-log-line .7s ease-out both}
+.logline.mt-fx-rating,.match-analysis.mt-fx-rating{animation:mt-fx-rating .85s ease-out both}
+.board .tile.mt-fx-nemo-wave{animation:mt-fx-nemo-wave .85s ease-in-out both}
+.board .tile.mt-fx-finish-dim{animation:mt-fx-finish-dim .85s ease-out both}
+.board .tile.mt-fx-finish-pulse{animation:mt-fx-finish-pulse .85s ease-in-out both}
+.mt-fx-sequence{animation:mt-fx-sequence .85s ease-in-out both}
+.mt-fx-win{animation:mt-fx-win .9s ease-out both}
+.mt-fx-result{animation:mt-fx-result .9s ease-out both}
+#overlay .modal.mt-fx-prompt{animation:mt-fx-prompt .85s ease-in-out both}
+#overlay.privacy-screen.mt-fx-privacy-veil{animation:mt-fx-privacy-veil .85s ease-out both}
+/* Compose directions that share an element instead of letting the last class
+   silently cancel the earlier transition. */
+#board.mt-fx-borders.mt-fx-board-slide{animation:mt-fx-borders .85s ease-out both,mt-fx-board-slide .8s cubic-bezier(.2,.8,.2,1) both}
+#board.mt-fx-zoom-out.mt-fx-ordinary-ui{animation:mt-fx-zoom-out .75s ease-out both,mt-fx-ordinary-ui .8s ease-out both}
+@keyframes mt-fx-match-enter{from{opacity:.25;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+@keyframes mt-fx-turn-enter{from{opacity:.35;transform:translateX(12px)}to{opacity:1;transform:translateX(0)}}
+@keyframes mt-fx-borders{0%,100%{box-shadow:0 0 0 0 transparent}45%{box-shadow:0 0 0 4px var(--ink),0 0 0 12px transparent}}
+@keyframes mt-fx-subtitle-bottom{from{opacity:0;transform:translate(-50%,18px)}to{opacity:1;transform:translate(-50%,0)}}
+@keyframes mt-fx-board-slide{from{transform:translateX(-18px);opacity:.65}to{transform:translateX(0);opacity:1}}
+@keyframes mt-fx-camera-zoom{from{transform:scale(1)}to{transform:scale(1.1)}}
+@keyframes mt-fx-camera-hold{from{transform:scale(1.1)}to{transform:scale(1.14)}}
+@keyframes mt-fx-dim{0%,100%{opacity:.42}}
+@keyframes mt-fx-zoom-out{from{transform:scale(1.045)}to{transform:scale(1)}}
+@keyframes mt-fx-ordinary-ui{from{filter:contrast(1.2);opacity:.7}to{filter:none;opacity:1}}
+@keyframes mt-fx-roll-light{0%,100%{box-shadow:none;filter:none}45%{box-shadow:0 0 0 3px var(--ink);filter:contrast(1.25)}}
+@keyframes mt-fx-die-light{0%,100%{box-shadow:none}45%{box-shadow:0 0 0 3px var(--ink)}}
+@keyframes mt-fx-die-roll{0%,100%{transform:rotate(0) scale(1)}35%{transform:rotate(-14deg) scale(1.12)}70%{transform:rotate(12deg) scale(1.08)}}
+@keyframes mt-fx-die-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.18)}}
+@keyframes mt-fx-pawn-focus{0%,100%{transform:scale(1)}50%{transform:scale(1.35);filter:drop-shadow(0 0 4px var(--ink))}}
+@keyframes mt-fx-pawn-glide{from{transform:translate(var(--tutor-from-x,0px),var(--tutor-from-y,0px)) scale(.9)}to{transform:translate(0,0) scale(1)}}
+@keyframes mt-fx-pawn-climb{from{transform:translate(var(--tutor-from-x,0px),var(--tutor-from-y,0px)) scale(.9)}55%{transform:translate(0,-5px) scale(1.15)}to{transform:translate(0,0) scale(1)}}
+@keyframes mt-fx-pawn-slide{from{transform:translate(var(--tutor-from-x,0px),var(--tutor-from-y,0px))}to{transform:translate(0,0)}}
+@keyframes mt-fx-dragback{from{transform:translate(0,0)}45%{transform:translate(var(--tutor-from-x,0px),var(--tutor-from-y,0px)) scale(.85)}to{transform:translate(0,0)}}
+@keyframes mt-fx-pawn-origin{0%,100%{box-shadow:none}45%{box-shadow:inset 0 0 0 3px var(--ink)}}
+@keyframes mt-fx-tile-glow{0%,100%{box-shadow:none;filter:none}45%{box-shadow:inset 0 0 0 3px var(--ink);filter:contrast(1.2)}}
+@keyframes mt-fx-ladder-glow{0%,100%{background:var(--paper)}45%{background:var(--soft);box-shadow:inset 0 0 0 3px var(--ink)}}
+@keyframes mt-fx-snake-trail{0%,100%{filter:none;transform:translateX(0)}45%{filter:drop-shadow(0 0 4px var(--ink));transform:translateX(3px)}}
+@keyframes mt-fx-even-highlight{from{background:var(--paper);box-shadow:inset 0 0 0 0 var(--ink)}to{background:var(--soft);box-shadow:inset 0 0 0 3px var(--ink)}}
+@keyframes mt-fx-card-flip{0%,100%{transform:rotateY(0)}50%{transform:rotateY(18deg) scale(1.04)}}
+@keyframes mt-fx-card-play{from{opacity:.4;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@keyframes mt-fx-hand{0%,100%{box-shadow:none}45%{box-shadow:0 0 0 3px var(--ink)}}
+@keyframes mt-fx-privacy{0%,100%{box-shadow:none}45%{box-shadow:0 0 0 3px var(--ink)}}
+@keyframes mt-fx-log{0%,100%{box-shadow:none}45%{box-shadow:0 0 0 2px var(--ink)}}
+@keyframes mt-fx-log-line{from{opacity:.45;transform:translateX(5px)}to{opacity:1;transform:translateX(0)}}
+@keyframes mt-fx-rating{0%,100%{filter:none}45%{filter:contrast(1.3);box-shadow:0 0 0 2px var(--ink)}}
+@keyframes mt-fx-nemo-wave{0%,100%{transform:translateY(0)}45%{transform:translateY(4px)}}
+@keyframes mt-fx-finish-dim{0%,100%{opacity:1}45%{opacity:.35}}
+@keyframes mt-fx-finish-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
+@keyframes mt-fx-sequence{0%,100%{transform:scale(1)}50%{transform:scale(1.45)}}
+@keyframes mt-fx-win{0%,100%{transform:scale(1)}50%{transform:scale(1.018);filter:drop-shadow(0 0 5px var(--ink))}}
+@keyframes mt-fx-result{from{opacity:.5;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@keyframes mt-fx-prompt{0%,100%{box-shadow:none}50%{box-shadow:0 0 0 4px var(--ink)}}
+@keyframes mt-fx-privacy-veil{from{opacity:.55}to{opacity:1}}
+@media(max-width:720px){
+  .mt-subtitle.mt-subtitle-pawn-focus{left:12px;bottom:74px;width:min(70vw,620px)}
+}
+@media(prefers-reduced-motion:reduce){
+  #board.mt-fx-camera-zoom,#board.mt-fx-camera-hold{transform:none!important}
+  .pawn.mt-fx-pawn-focus{transform:none!important;filter:none!important}
+  #board.mt-fx-environment-dim .tile,.mt-fx-dim{opacity:1!important}
+}
+@media(max-width:520px){
+  .tutor-post-drill-options{grid-template-columns:1fr}
+  .tutor-post-drill{padding:12px}
+  .lesson-watch-badge p{font-size:10px}
 }

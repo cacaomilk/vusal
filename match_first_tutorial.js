@@ -315,7 +315,7 @@
     "id": "mt_card_play_first",
     "audio": "mt_card_play_first.mp3",
     "kind": "spoken",
-    "text": "We have move ratings, by the way.",
+    "text": "We can look at why that choice fit the situation.",
     "trigger": "first_card_play",
     "key": "first_card_play_once",
     "sequence": "match:07.01",
@@ -327,7 +327,7 @@
     "id": "mt_card_play_first_02",
     "audio": "mt_card_play_first_02.mp3",
     "kind": "spoken",
-    "text": "Hopefully you played that well?",
+    "text": "What public cue would you use next time?",
     "trigger": "first_card_play",
     "key": "first_card_play_once",
     "sequence": "match:07.02",
@@ -573,8 +573,8 @@
     "trigger": "post_match_recap",
     "key": "",
     "sequence": "recap:03",
-    "element": "#cardActivity; #handPanel",
-    "animation": "card-flip;hand-highlight",
+    "element": "#board .tile; #cardActivity; #handPanel",
+    "animation": "highlight-non-nemo-even-tiles;card-flip;hand-highlight",
     "step": "3"
   },
   {
@@ -639,6 +639,9 @@
   }
   var SEEN_KEY = 'vusal.matchFirst.seen.v1';
   var SOUND_KEY = 'vusal.matchFirst.sound.v1';
+  // Audio paces the reveal, but a completed sentence must remain readable.
+  // The old 180 ms hand-off replaced most full lines almost immediately.
+  var SEQUENCE_HOLD_MS = 1400;
 
   function esc(value) {
     return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
@@ -895,7 +898,8 @@
       if (signal.n != null) signal.n = Number(signal.n);
       out.signals.push(signal);
     }
-    var milestones = detailed && Array.isArray(state.milestones) ? state.milestones : [];
+    var milestones = detailed ? (Array.isArray(state.publicMilestones) ? state.publicMilestones :
+      (Array.isArray(state.milestones) ? state.milestones : [])) : [];
     milestones.forEach(function (m) {
       if (!m || !m.type) return;
       var pid = m.pid == null ? null : Number(m.pid), n = m.n == null ? null : Number(m.n);
@@ -988,9 +992,29 @@
     return ((after && after.signals) || []).filter(function (s) { return !old[signalId(s)]; });
   }
 
+  function overviewWhy(event) {
+    var supplied = String(event && event.why || '').trim();
+    // Older payloads sometimes stored the numeric reason in `why`. Never
+    // render that legacy comparison to a learner; regenerate a public note.
+    if (supplied && !/(?:\b\d+\s*\/\s*100\b|\breference\s+(?:\d|rating|score)|\bheuristic\s+score|\brating\s+delta\b)/i.test(supplied)) {
+      return supplied.slice(0, 280);
+    }
+    var tags = event && Array.isArray(event.tags) ? event.tags : [];
+    function has(tag) { return tags.indexOf(tag) >= 0; }
+    if (has('nemo_exact_chosen')) return 'You used the Point Nemo arithmetic to plan the escape. Count the drag before your next roll.';
+    if (has('exact_finish_chosen') || has('exact_finish')) return 'You used the exact finish. Check the exact face before your next roll.';
+    if (has('sequence_chosen') || has('sequence_planning')) return 'You advanced the sequence. Keep each step on a separate turn.';
+    if (has('snake_risk')) return 'A snake was on the landing. Compare the other faces for a safer route.';
+    if (has('ladder_opportunity')) return 'A ladder was available. Weigh its boost against the other faces.';
+    if (has('holding_cards')) return 'You held a playable card. Decide whether to spend it now or preserve it for later.';
+    if (has('instant_win_card')) return 'You used an immediate winning card. Check for a counter before playing it next time.';
+    return 'Review the public situation at this decision point and name the trade-off you would choose next time.';
+  }
+
   /* Public, scored learner moves only. Sorting is deterministic: rating
-   * delta, rating, public log order, then original match order. Forced is a
-   * lack-of-choice label, not a separate quality rank. */
+   * delta, rating, public log order, then original match order. Forced moves
+   * are omitted while another scored decision is available; if every scored
+   * move was forced, they remain visible as the only available lessons. */
   function buildOverview(payload, options) {
     options = options || {};
     var moves = Array.isArray(payload) ? payload : (payload && payload.summary && Array.isArray(payload.summary.moves) ? payload.summary.moves :
@@ -1012,7 +1036,11 @@
       var declaredTier = String(event.tier || '');
       if (TIER_ORDER.indexOf(declaredTier) < 0) return;
       var alternativeCount = finiteNumber(event.alternativeCount);
-      var tier = ratingTier(delta, alternativeCount);
+      var derivedTier = ratingTier(delta, alternativeCount);
+      // Respect an existing forced label even when an older event did not
+      // retain alternativeCount. A missing count must never make a forced
+      // move look like an ordinary notable decision.
+      var tier = declaredTier === 'forced' || derivedTier === 'forced' ? 'forced' : derivedTier;
       var chosen = event.chosen && typeof event.chosen === 'object' ? event.chosen : {};
       var label = String(chosen.label || 'PUBLIC MOVE').slice(0, 120);
       if (/PRIVATE DECISION/i.test(label)) return;
@@ -1020,16 +1048,18 @@
         index: index, logN: finiteNumber(event.logN),
         label: label, rating: rating, referenceRating: reference,
         ratingDelta: delta, tier: tier, tierLabel: TIER_LABELS[tier],
-        alternativeCount: alternativeCount
+        alternativeCount: alternativeCount, why: overviewWhy(event)
       });
     });
+    var notable = rows.filter(function (row) { return row.tier !== 'forced'; });
+    if (notable.length) rows = notable;
     rows.sort(function (a, b) {
       return (b.ratingDelta - a.ratingDelta) || (b.rating - a.rating) ||
         ((a.logN == null ? a.index : a.logN) - (b.logN == null ? b.index : b.logN)) || (a.index - b.index);
     });
     rows.forEach(function (row, i) { row.rank = i + 1; counts[row.tier] += 1; });
     return { moves: rows, tiers: counts, total: rows.length,
-      method: 'Public scored learner moves; best-to-worst by rating delta, then rating and match order.' };
+      method: 'Public learner decisions with short scenario notes. Forced moves are omitted when a notable scored decision is available.' };
   }
 
   function Controller(options) {
@@ -1038,14 +1068,15 @@
     this.window = options.window || (typeof window !== 'undefined' ? window : null);
     this.root = options.root || (this.document ? this.document.getElementById('matchFirstTutorial') : null);
     this.onAnimate = options.onAnimate || function () {};
+    this.onClear = options.onClear || function () {};
     this.onClose = options.onClose || function () {};
     this.storage = options.storage || null;
     if (!this.storage && this.window) {
       try { this.storage = this.window.localStorage; } catch (e) {}
     }
     this.seat = 0; this.mode = 'local'; this.active = false; this.gameId = '';
-    this.seen = {}; this.pending = []; this.lastSnapshot = null;
-    this.currentSequence = null; this.panelMode = null; this.recapIndex = 0; this.overview = null; this.revealed = 0;
+    this.seen = {}; this.pending = []; this.lastSnapshot = null; this.currentAnimation = null; this.animationHold = false;
+    this.currentSequence = null; this.panelMode = null; this.recapIndex = 0; this.overview = null; this.revealed = 0; this.overviewCounts = {};
     this.privacyVisible = false;
     this.sequenceTimer = null; this.revealTimer = null; this.animationTimer = null; this.animatedElements = [];
     this.typeTimer = null; this.typeToken = 0; this.typeAudio = null; this.typeStartedAt = 0;
@@ -1083,6 +1114,13 @@
     this.seen[key] = true;
     this.saveSeen();
   };
+  Controller.prototype.resetSeen = function () {
+    // A learner explicitly starting a new Tutor session is asking for the
+    // guided experience again. Keep the sound preference, but do not let an
+    // earlier match's emitted keys hide every automatic explanation.
+    this.seen = {};
+    this.saveSeen();
+  };
   Controller.prototype.prefersReducedMotion = function () {
     try {
       if (this.document && this.document.body && this.document.body.classList &&
@@ -1107,8 +1145,12 @@
     if (context.gameId != null) this.gameId = String(context.gameId || '');
     return { seat: this.seat, mode: this.mode, active: this.active, gameId: this.gameId };
   };
-  Controller.prototype.startMatch = function (context) {
+  Controller.prototype.startMatch = function (context, options) {
+    options = options || {};
     this.stop();
+    // Replay is deliberate for a new local Tutor session. A resumed match
+    // uses the default path and retains its one-time explanation history.
+    if (options.replay) this.resetSeen();
     var ctx = context || {};
     this.context(ctx);
     if (ctx.active == null) this.active = true;
@@ -1367,7 +1409,7 @@
     this.updateBeatActions(sequence);
     if (!String(beat.text || '').length) {
       this.finishTyping();
-      this.scheduleSequenceAdvance(sequence, 180);
+      this.scheduleSequenceAdvance(sequence, SEQUENCE_HOLD_MS);
       return;
     }
     this.scheduleTypewriterTick(token, 0);
@@ -1389,7 +1431,7 @@
     this.updateBeatText(sequence, beat);
     if (progress >= 1 || this.charIndex >= text.length) {
       this.finishTyping();
-      this.scheduleSequenceAdvance(sequence, 180);
+      this.scheduleSequenceAdvance(sequence, SEQUENCE_HOLD_MS);
       return;
     }
     this.scheduleTypewriterTick(token, 32);
@@ -1422,7 +1464,14 @@
       if (initialSubtext) initialSubtext.textContent = beat.subtext;
     }
     this.updateBeatActions(sequence);
-    this.animate(this.animationFor(sequence.trigger, sequence.candidate));
+    var animation = this.animationFor(sequence.trigger, sequence.candidate, beat.row);
+    this.animate(animation);
+    if (subtitle.classList) {
+      var pawnCamera = !reduced && (animation.selectors || []).some(function (item) {
+        return item.className === 'mt-fx-pawn-focus';
+      });
+      subtitle.classList.toggle('mt-subtitle-pawn-focus', pawnCamera);
+    }
     var played = false, finished = false;
     if (beat.audio && this.soundEnabled) {
       played = this.player.play(beat.audio, {
@@ -1430,7 +1479,7 @@
           if (finished || self.currentSequence !== sequence || sequence.index !== beatIndex) return;
           finished = true;
           self.finishTyping();
-          self.scheduleSequenceAdvance(sequence, 180);
+          self.scheduleSequenceAdvance(sequence, SEQUENCE_HOLD_MS);
         },
         onError: function () {
           if (finished || self.currentSequence !== sequence || sequence.index !== beatIndex) return;
@@ -1438,7 +1487,7 @@
           self.typeAudio = null;
           if (reduced) {
             self.finishTyping();
-            self.scheduleSequenceAdvance(sequence, 0);
+            self.scheduleSequenceAdvance(sequence, SEQUENCE_HOLD_MS);
           } else {
             // Audio is optional: keep the same visible, animated line with a
             // bounded text-only clock instead of jumping to the full answer.
@@ -1449,7 +1498,7 @@
     }
     if (finished) return;
     if (reduced) {
-      if (!played) this.scheduleSequenceAdvance(sequence, speechDuration(beat.text));
+      if (!played) this.scheduleSequenceAdvance(sequence, speechDuration(beat.text) + SEQUENCE_HOLD_MS);
       return;
     }
     this.startTypewriter(sequence, beat, played && this.player.current ? this.player.current : null);
@@ -1468,6 +1517,7 @@
     } else this.closeSequence(false);
   };
   Controller.prototype.closeSequence = function (clearPending) {
+    this.clearAnimation();
     this.cancelTypewriter();
     if (this.sequenceTimer != null && this.window) this.window.clearTimeout(this.sequenceTimer);
     this.sequenceTimer = null;
@@ -1480,12 +1530,106 @@
     if (clearPending) this.pending = [];
     else this.emitNext();
   };
-  Controller.prototype.animationFor = function (trigger, candidate) {
+  function isCardDrawAnimation(animation) {
+    if (!animation) return false;
+    if (animation.trigger === 'first_even_tile_draw') return true;
+    if ((animation.effects || []).indexOf('highlight-non-nemo-even-tiles') >= 0) return true;
+    return (animation.selectors || []).some(function (item) {
+      return item.className === 'mt-fx-even-highlight' || item.className === 'mt-even-highlight';
+    });
+  }
+  // Manifest effect names are presentation metadata, not selectors to execute
+  // blindly.  These fixed mappings only touch public, already-rendered match
+  // elements.  In particular, no hand, deck, prompt option, or private choice
+  // is ever inserted into a selector or an effect payload.
+  function effectSelectors(animation, name) {
+    var out = [], pid = animation.pid, tile = animation.tile;
+    var from = animation.fromTile, to = animation.toTile != null ? animation.toTile : tile;
+    // A recap has no event signal. Use the public snake/ladder head tiles,
+    // rather than painting the whole board or relying on a current pawn tile.
+    // Keep these lists synchronized with Engine.SNAKES and Engine.LADDERS.
+    var recapSnakeTiles = [13, 17, 46, 73, 84, 99];
+    var recapLadderTiles = [14, 21, 28, 57, 62];
+    function add(selector, className) { if (selector && className) out.push({ selector: selector, className: className }); }
+    function pawn(className) { add(pid == null ? '#board [data-pawn]' : '#board [data-pawn="' + Number(pid) + '"]', className); }
+    function tileAt(value, className) {
+      if (value != null && isFinite(Number(value))) add('#board [data-tile="' + Number(value) + '"]', className);
+    }
+    function tileList(values, className) { values.forEach(function (value) { tileAt(value, className); }); }
+    function glowTile(className) {
+      tileAt(tile, className);
+      if (tile == null && animation.trigger === 'post_match_recap') add('#board .tile.here', className);
+    }
+    switch (name) {
+      case 'trigger-animation-effects-sequence':
+        add('#board', 'mt-fx-match-enter'); add('#turnPanel', 'mt-fx-turn-enter'); break;
+      case 'borders-fall-apart': add('#board', 'mt-fx-borders'); break;
+      case 'text-to-bottom-subtitles': add('#matchFirstTutorial .mt-subtitle', 'mt-fx-subtitle-bottom'); break;
+      case 'board-slide-centre': add('#board', 'mt-fx-board-slide'); break;
+      case 'camera-zoom-player-pawn':
+        add('#board', 'mt-fx-camera-zoom'); pawn('mt-fx-pawn-focus'); tileAt(tile, 'mt-fx-pawn-origin'); break;
+      case 'camera-zoom-hold':
+        add('#board', 'mt-fx-camera-hold'); pawn('mt-fx-pawn-focus'); tileAt(tile, 'mt-fx-pawn-origin'); break;
+      case 'background-dim':
+        add('#board', 'mt-fx-environment-dim');
+        add('#turnPanel, #handPanel, #playersPanel, #logPanel, #deckPanel', 'mt-fx-dim');
+        break;
+      case 'zoom-out': add('#board', 'mt-fx-zoom-out'); break;
+      case 'transition-ordinary-ui':
+        add('#board', 'mt-fx-ordinary-ui'); add('#turnPanel', 'mt-fx-turn-enter'); break;
+      case 'roll-d6-illuminate':
+        add('#turnPanel [data-roll]', 'mt-fx-roll-light'); add('#turnPanel .die', 'mt-fx-die-light'); break;
+      case 'dice-roll':
+        add('#turnPanel .die', 'mt-fx-die-roll'); add('#turnPanel [data-roll]', 'mt-fx-roll-light'); break;
+      case 'dice-pulse':
+        add('#turnPanel .die', 'mt-fx-die-pulse'); add('#turnPanel [data-roll]', 'mt-fx-roll-light'); break;
+      case 'pawn-glide':
+        pawn('mt-fx-pawn-glide'); tileAt(from, 'mt-fx-pawn-origin'); glowTile('mt-fx-tile-glow'); break;
+      case 'pawn-climb':
+        pawn('mt-fx-pawn-climb'); tileAt(to, 'mt-fx-ladder-glow'); break;
+      case 'pawn-slide':
+        pawn('mt-fx-pawn-slide'); tileAt(from, 'mt-fx-snake-trail'); tileAt(to, 'mt-fx-snake-trail'); break;
+      case 'dragback':
+        pawn('mt-fx-dragback'); tileAt(from, 'mt-fx-nemo-wave'); tileAt(to, 'mt-fx-nemo-wave'); add('#board .nemo', 'mt-fx-nemo-wave'); break;
+      case 'tile-glow': glowTile('mt-fx-tile-glow'); break;
+      case 'ladder-glow':
+        tileAt(to, 'mt-fx-ladder-glow'); tileAt(from, 'mt-fx-ladder-glow');
+        if (from == null && to == null && animation.trigger === 'post_match_recap') tileList(recapLadderTiles, 'mt-fx-ladder-glow'); break;
+      case 'snake-trail':
+        tileAt(from, 'mt-fx-snake-trail'); tileAt(to, 'mt-fx-snake-trail');
+        if (from == null && to == null && animation.trigger === 'post_match_recap') tileList(recapSnakeTiles, 'mt-fx-snake-trail'); break;
+      case 'highlight-non-nemo-even-tiles': add('#board .tile', 'mt-fx-even-highlight'); break;
+      case 'card-flip': add('#cardActivityFace, #cardBanner, #handPanel .hcard', 'mt-fx-card-flip'); break;
+      case 'card-play': add('#cardActivityFace, #cardBanner', 'mt-fx-card-play'); break;
+      case 'hand-highlight': add('#handPanel .handgrid, #handPanel .hcard', 'mt-fx-hand'); break;
+      case 'privacy-icon': add('#handPanel', 'mt-fx-privacy'); break;
+      case 'log-highlight': add('#logPanel', 'mt-fx-log'); add('#logPanel .logline', 'mt-fx-log-line'); break;
+      case 'move-rating-highlight': add('#logPanel .logline, #overlay .match-analysis', 'mt-fx-rating'); break;
+      case 'nemo-wave': add('#board .nemo', 'mt-fx-nemo-wave'); break;
+      case 'finish-dim': add('[data-tile="100"]', 'mt-fx-finish-dim'); break;
+      case 'finish-pulse': add('[data-tile="100"]', 'mt-fx-finish-pulse'); break;
+      case 'sequence-complete': add('#board .seqdot', 'mt-fx-sequence'); break;
+      case 'sequence-pulse': add('#board .seqdot', 'mt-fx-sequence'); break;
+      case 'win-pulse': add('#overlay .win-story', 'mt-fx-win'); break;
+      case 'result-settle': add('#overlay .win-story', 'mt-fx-result'); break;
+      case 'prompt-pulse': add('#overlay .modal', 'mt-fx-prompt'); break;
+      case 'privacy-veil': add('#overlay.privacy-screen', 'mt-fx-privacy-veil'); break;
+      default: break;
+    }
+    return out;
+  }
+  Controller.prototype.animationFor = function (trigger, candidate, row) {
     var signal = candidate && candidate.signal ? candidate.signal : {}, after = candidate && candidate.after ? candidate.after : this.lastSnapshot;
     var pid = signal.pid != null ? Number(signal.pid) : (after && after.winner != null ? Number(after.winner) : this.seat);
     var player = after && after.players ? after.players.filter(function (p) { return Number(p.i) === Number(pid); })[0] : null;
-    var animation = { trigger: trigger, pid: pid, tile: player ? player.tile : null, fromTile: signal.from != null ? signal.from : null, selectors: [] };
-    function add(selector, className) { animation.selectors.push({ selector: selector, className: className }); }
+    var animation = { trigger: trigger, pid: pid, tile: player ? player.tile : null,
+      fromTile: signal.from != null ? signal.from : null, toTile: signal.to != null ? signal.to : null, selectors: [], effects: [] };
+    function add(selector, className) {
+      if (!selector || !className) return;
+      if (!animation.selectors.some(function (item) { return item.selector === selector && item.className === className; })) {
+        animation.selectors.push({ selector: selector, className: className });
+      }
+    }
     if (trigger === 'match_start') { add('#board', 'mt-board-highlight'); add('#turnPanel', 'mt-turn-highlight'); }
     else if (trigger === 'first_roll') { add('#turnPanel .die', 'mt-die-highlight'); add('#board', 'mt-board-highlight'); }
     else if (trigger === 'first_ladder' || trigger === 'first_snake') add('#board', 'mt-board-highlight');
@@ -1498,31 +1642,81 @@
     else if (trigger === 'first_match_win' || trigger === 'first_match_loss_or_no_winner') { add('#overlay .win-story', 'mt-win-highlight'); add('#logPanel', 'mt-log-highlight'); }
     else if (trigger === 'first_log_review_after_event') add('#logPanel', 'mt-log-highlight');
     else if (trigger === 'first_table_call_prompt' || trigger === 'first_private_reveal') add('#overlay', 'mt-privacy-highlight');
+    var names = row && row.animation ? String(row.animation).split(';') : [];
+    names.forEach(function (name) {
+      name = name.trim();
+      if (!name) return;
+      animation.effects.push(name);
+      effectSelectors(animation, name).forEach(function (item) { add(item.selector, item.className); });
+    });
     return animation;
   };
   Controller.prototype.clearAnimation = function () {
+    if (this.animationTimer != null && this.window) this.window.clearTimeout(this.animationTimer);
+    this.animationTimer = null;
     this.animatedElements.forEach(function (item) { if (item.el && item.el.classList) item.el.classList.remove(item.className); });
     this.animatedElements = [];
+    this.currentAnimation = null;
+    this.animationHold = false;
+    // The companion and the manifest controller share board decorations.
+    // Clear those too, rather than leaving a pawn or tile behind after a beat.
+    if (this.onClear) { try { this.onClear(); } catch (e) {} }
   };
-  Controller.prototype.animate = function (animation) {
-    this.clearAnimation();
+  Controller.prototype.applyAnimation = function (animation) {
     if (!animation || !this.document) return;
     (animation.selectors || []).forEach(function (item) {
       var elements = this.document.querySelectorAll(item.selector);
       Array.prototype.forEach.call(elements, function (el) {
+        // Even-tile highlighting is resolved below with numeric tile data;
+        // do not let the generic selector paint odd or Nemo tiles as well.
+        if (item.className === 'mt-fx-even-highlight' || item.className === 'mt-even-highlight') return;
         el.classList.add(item.className);
         this.animatedElements.push({ el: el, className: item.className });
       }, this);
     }, this);
-    if (animation.trigger === 'first_even_tile_draw' || (animation.selectors || []).some(function (s) { return s.className === 'mt-even-highlight'; })) {
+    var evenDraw = isCardDrawAnimation(animation);
+    if (evenDraw) {
       Array.prototype.forEach.call(this.document.querySelectorAll('#board .tile'), function (el) {
         var tile = Number(el.getAttribute('data-tile'));
-        if (tile > 0 && tile % 2 === 0) { el.classList.add('mt-even-highlight'); this.animatedElements.push({ el: el, className: 'mt-even-highlight' }); }
+        if (tile > 0 && tile % 2 === 0 && !el.classList.contains('nemo')) {
+          el.classList.add('mt-even-highlight', 'mt-fx-even-highlight');
+          this.animatedElements.push({ el: el, className: 'mt-even-highlight' });
+          this.animatedElements.push({ el: el, className: 'mt-fx-even-highlight' });
+        }
       }, this);
     }
+  };
+  Controller.prototype.animate = function (animation) {
+    this.clearAnimation();
+    if (!animation || !this.document) return;
+    // Motion is optional; the subtitle and all game controls remain available.
+    if (this.prefersReducedMotion && this.prefersReducedMotion()) return;
+    this.currentAnimation = animation;
+    this.animationHold = isCardDrawAnimation(animation) || (animation.selectors || []).some(function (item) {
+      return ['mt-fx-camera-zoom', 'mt-fx-camera-hold', 'mt-fx-pawn-focus', 'mt-fx-environment-dim', 'mt-fx-dim'].indexOf(item.className) >= 0;
+    });
+    this.applyAnimation(animation);
     try { this.onAnimate(animation); } catch (e) {}
-    var self = this;
-    if (this.window) this.animationTimer = this.window.setTimeout(function () { self.clearAnimation(); }, 1100);
+    // Opening camera/pawn/dim and card-draw tile states belong to their
+    // dialogue beat. showBeat()/closeSequence() replace or clear them. Other
+    // manifest effects retain their original bounded cleanup so gameplay is
+    // unchanged.
+    if (!this.animationHold && this.window) {
+      var self = this;
+      this.animationTimer = this.window.setTimeout(function () { self.clearAnimation(); }, 1500);
+    }
+  };
+  Controller.prototype.refreshAnimation = function () {
+    // renderBoard() replaces pawn and tile nodes. Reapply only the held public
+    // opening/card-draw effect to those new nodes without restarting dialogue or audio.
+    var animation = this.currentAnimation;
+    if (!animation || !this.animationHold || !this.document) return;
+    if (this.prefersReducedMotion && this.prefersReducedMotion()) { this.clearAnimation(); return; }
+    this.clearAnimation();
+    this.currentAnimation = animation;
+    this.animationHold = true;
+    this.applyAnimation(animation);
+    try { this.onAnimate(animation); } catch (e) {}
   };
   Controller.prototype.setSound = function (enabled) {
     this.soundEnabled = !!enabled;
@@ -1531,7 +1725,7 @@
       var wasTyping = this.typing;
       this.typeAudio = null;
       if (wasTyping) this.finishTyping();
-      this.scheduleSequenceAdvance(this.currentSequence, wasTyping ? 500 : 180);
+      this.scheduleSequenceAdvance(this.currentSequence, SEQUENCE_HOLD_MS);
     } else if (!this.soundEnabled && this.panelMode === 'recap') {
       this.typeAudio = null;
       if (this.typing) this.finishRecapTyping();
@@ -1658,14 +1852,20 @@
   };
   Controller.prototype.recapAnimation = function (index) {
     var animations = [
-      { pid: this.seat, selectors: [{ selector: '#turnPanel .die', className: 'mt-die-highlight' }, { selector: '#board', className: 'mt-board-highlight' }] },
-      { pid: this.seat, selectors: [{ selector: '#board', className: 'mt-board-highlight' }] },
-      { pid: this.seat, selectors: [{ selector: '#cardActivity', className: 'mt-card-highlight' }, { selector: '#handPanel', className: 'mt-hand-highlight' }] },
-      { pid: this.seat, selectors: [{ selector: '#board', className: 'mt-nemo-highlight' }] },
-      { pid: this.seat, selectors: [{ selector: '[data-tile="100"]', className: 'mt-finish-highlight' }, { selector: '#board .seqdot', className: 'mt-sequence-highlight' }, { selector: '#overlay .win-story', className: 'mt-win-highlight' }] },
-      { pid: this.seat, selectors: [{ selector: '#logPanel', className: 'mt-log-highlight' }] }
+      { selectors: [{ selector: '#turnPanel .die', className: 'mt-die-highlight' }, { selector: '#board', className: 'mt-board-highlight' }] },
+      { selectors: [{ selector: '#board', className: 'mt-board-highlight' }] },
+      { selectors: [{ selector: '#cardActivity', className: 'mt-card-highlight' }, { selector: '#handPanel', className: 'mt-hand-highlight' }] },
+      { selectors: [{ selector: '#board', className: 'mt-nemo-highlight' }] },
+      { selectors: [{ selector: '[data-tile="100"]', className: 'mt-finish-highlight' }, { selector: '#board .seqdot', className: 'mt-sequence-highlight' }, { selector: '#overlay .win-story', className: 'mt-win-highlight' }] },
+      { selectors: [{ selector: '#logPanel', className: 'mt-log-highlight' }] }
     ];
-    return animations[index] || { selectors: [] };
+    var base = animations[index] || { selectors: [] }, row = RECAP[index];
+    var animation = this.animationFor('post_match_recap', { signal: {}, after: this.lastSnapshot }, row);
+    animation.pid = this.seat;
+    animation.selectors = base.selectors.concat(animation.selectors.filter(function (item) {
+      return !base.selectors.some(function (old) { return old.selector === item.selector && old.className === item.className; });
+    }));
+    return animation;
   };
   Controller.prototype.recapNext = function () {
     if (this.panelMode !== 'recap') return;
@@ -1684,9 +1884,11 @@
     this.context(context || {});
     this.closeSequence(true); this.closePanel(true);
     this.overview = buildOverview(payload, { seat: this.seat });
+    this.overviewCounts = {};
+    TIER_ORDER.forEach(function (tier) { this.overviewCounts[tier] = 0; }, this);
     this.revealed = 0; this.panelMode = 'overview';
     this.renderOverviewShell();
-    this.revealNextRow(true);
+    this.revealNextRow(false);
     return true;
   };
   Controller.prototype.renderOverviewShell = function () {
@@ -1695,18 +1897,53 @@
     if (!backdrop || !panel) return;
     backdrop.hidden = false;
     var tally = TIER_ORDER.filter(function (tier) { return this.overview.tiers[tier] > 0; }, this).map(function (tier) {
-      return '<span class="mt-tier mt-tier-' + tier + '">' + esc(TIER_LABELS[tier]) + ' × ' + this.overview.tiers[tier] + '</span>';
+      return '<span class="mt-tier mt-tier-' + tier + '" data-overview-tier="' + tier + '">' +
+        '<span>' + esc(TIER_LABELS[tier]) + '</span> <b data-overview-count="' + tier + '">0</b></span>';
     }, this).join('');
-    panel.innerHTML = '<div class="kicker"><span>TUTOR BOT</span><span>PUBLIC SCORED MOVES</span></div>' +
+    panel.innerHTML = '<div class="kicker"><span>TUTOR BOT</span><span>PUBLIC MOVE NOTES</span></div>' +
       '<h2>ASK TUTOR: MOVE OVERVIEW</h2><div class="mt-overview-tally">' + (tally || '<span>No rated moves</span>') + '</div>' +
+      (this.overview.total ? '<div class="mt-tally-track" aria-hidden="true"><span data-overview-fill></span></div><p class="mt-tally-progress" data-overview-progress>0 of ' + this.overview.total + ' notes</p>' : '') +
       '<div class="mt-overview-rows" aria-live="polite"></div>' +
       (this.overview.total ? '' : '<p class="muted">No public scored learner moves are available. Unscored actions are not included.</p>') +
       '<div class="actions mt-panel-actions"><button type="button" class="primary" data-mt-next' + (this.overview.total ? '' : ' disabled') + '>REVEAL NEXT</button>' +
       '<button type="button" class="ghost" data-mt-reveal-all' + (this.overview.total ? '' : ' disabled') + '>REVEAL ALL</button>' +
       '<button type="button" class="ghost" data-mt-close>CLOSE</button><button type="button" class="ghost small" data-mt-sound aria-pressed="' + (this.soundEnabled ? 'true' : 'false') + '">' + (this.soundEnabled ? 'SOUND ON' : 'SOUND OFF') + '</button></div>' +
-      '<p class="muted mt-overview-method">Best to worst by rating delta, then rating and match order. Heuristic ratings are not win probabilities.</p>';
+      '<p class="muted mt-overview-method">Each note explains the situation and what to try next. Forced moves stay hidden while another scored decision is available.</p>';
+    this.updateOverviewTally(false);
     var next = panel.querySelector('[data-mt-next]');
     if (next && next.focus && this.overview.total) next.focus();
+  };
+  Controller.prototype.updateOverviewTally = function (animate) {
+    if (this.panelMode !== 'overview' || !this.root || !this.overview) return;
+    var self = this;
+    TIER_ORDER.forEach(function (tier) {
+      var count = self.root.querySelector('[data-overview-count="' + tier + '"]');
+      if (!count) return;
+      count.textContent = String(self.overviewCounts[tier] || 0);
+      if (animate) {
+        var chip = self.root.querySelector('[data-overview-tier="' + tier + '"]');
+        if (chip && chip.classList) {
+          chip.classList.remove('is-ticking');
+          void chip.offsetWidth;
+          chip.classList.add('is-ticking');
+        }
+      }
+    });
+    var fill = this.root.querySelector('[data-overview-fill]');
+    var progress = this.root.querySelector('[data-overview-progress]');
+    var ratio = this.overview.total ? this.revealed / this.overview.total : 0;
+    if (fill) {
+      if (fill.style && fill.style.setProperty) fill.style.setProperty('--tally-progress', String(ratio * 100) + '%');
+      fill.style.width = (ratio * 100) + '%';
+    }
+    if (progress) progress.textContent = this.revealed + ' of ' + this.overview.total + ' notes';
+    var next = this.root.querySelector('[data-mt-next]');
+    var all = this.root.querySelector('[data-mt-reveal-all]');
+    if (next) {
+      next.disabled = this.revealed >= this.overview.total;
+      next.textContent = this.revealed >= this.overview.total ? 'ALL NOTES REVEALED' : 'REVEAL NEXT';
+    }
+    if (all) all.disabled = this.revealed >= this.overview.total;
   };
   Controller.prototype.revealNextRow = function (schedule) {
     if (this.panelMode !== 'overview' || !this.overview || !this.root) return;
@@ -1715,17 +1952,18 @@
     if (this.revealed >= this.overview.moves.length) return;
     var row = this.overview.moves[this.revealed], list = this.root.querySelector('.mt-overview-rows');
     this.revealed += 1;
+    this.overviewCounts[row.tier] = (this.overviewCounts[row.tier] || 0) + 1;
     if (list) {
       var el = this.document.createElement('article');
       el.className = 'mt-overview-row mt-row-' + row.tier;
       if (el.style && el.style.setProperty) el.style.setProperty('--row-index', String(this.revealed - 1));
-      var delta = (row.ratingDelta >= 0 ? '+' : '') + row.ratingDelta;
-      el.innerHTML = '<div class="mt-row-rank">#' + row.rank + '</div><div class="mt-row-copy"><b>' + esc(row.label) + '</b>' +
-        '<span>' + esc(row.tierLabel) + ' · ' + row.rating + '/100 vs ' + row.referenceRating + '/100 · delta ' + esc(delta) + '</span></div>';
+      el.innerHTML = '<div class="mt-row-copy"><b>' + esc(row.label) + '</b>' +
+        '<span class="mt-row-tier">' + esc(row.tierLabel) + '</span><p class="mt-row-why">' + esc(row.why || overviewWhy(row)) + '</p></div>';
       list.appendChild(el);
       void el.offsetWidth;
       el.classList.add('is-revealed');
     }
+    this.updateOverviewTally(true);
     // Exactly one queued SFX request per revealed rated row; unscored rows
     // never reach this function.
     this.player.playQueued(RATING_SFX[row.tier]);
@@ -1733,7 +1971,7 @@
       if (this.prefersReducedMotion()) this.revealNextRow(true);
       else {
         var self = this;
-        this.revealTimer = this.window.setTimeout(function () { self.revealNextRow(true); }, 420);
+        this.revealTimer = this.window.setTimeout(function () { self.revealNextRow(true); }, 680);
       }
     }
   };
@@ -1764,7 +2002,7 @@
     if (button.hasAttribute('data-mt-sound')) { this.setSound(!this.soundEnabled); return; }
     if (button.hasAttribute('data-mt-next')) {
       if (this.panelMode === 'recap') this.recapNext();
-      else if (this.panelMode === 'overview') this.revealNextRow(true);
+      else if (this.panelMode === 'overview') this.revealNextRow(false);
       else this.advanceSequence();
       return;
     }
@@ -1786,7 +2024,7 @@
     if (this.panelMode === 'recap' && event.key === 'ArrowLeft') { event.preventDefault(); this.recapBack(); return; }
     if ((event.key === 'ArrowRight' || event.key === 'Enter') && !/input|textarea|select/i.test(target && target.tagName || '')) {
       if (this.panelMode === 'recap') { event.preventDefault(); this.recapNext(); }
-      else if (this.panelMode === 'overview') { event.preventDefault(); this.revealNextRow(true); }
+      else if (this.panelMode === 'overview') { event.preventDefault(); this.revealNextRow(false); }
       else if (this.currentSequence) { event.preventDefault(); this.advanceSequence(); }
     }
   };

@@ -48,13 +48,13 @@
   };
   var TIER_THRESHOLDS = { brilliant: 15, mistake: 5, blunder: 15 };
   var TIER_REASONS = {
-    brilliant: 'At least 15 points above the reference heuristic.',
-    good: 'Matches the reference or improves on it by less than 15 points.',
-    forced: 'Only one legal strategic alternative was available.',
-    inaccuracy: 'Between 1 and 4 points below the reference heuristic.',
-    mistake: 'Between 5 and 14 points below the reference heuristic.',
-    blunder: 'At least 15 points below the reference heuristic.',
-    unscored: 'No reliable scored comparison is available.'
+    brilliant: 'A strong decision in this public scenario.',
+    good: 'A sound decision in this public scenario.',
+    forced: 'Only one legal strategic choice was available.',
+    inaccuracy: 'Review the alternative landing or card timing.',
+    mistake: 'Review the decision and try a different line.',
+    blunder: 'Review the risk and choose a safer line next time.',
+    unscored: 'No reliable scenario rating is available.'
   };
   function tierLabel(tier) { return TIER_LABELS[tier] || TIER_LABELS.unscored; }
   function tierReason(tier) { return TIER_REASONS[tier] || TIER_REASONS.unscored; }
@@ -560,10 +560,117 @@
     if (!scored && category === CATEGORIES.RANDOM_ROLL) return 'Rolling is a legal action, but the die result is random. The roll outcome is not scored as a mistake.';
     if (!scored && category === CATEGORIES.ACKNOWLEDGMENT) return 'This is a resolution action, not a strategic move; it is not rated.';
     if (!scored) return 'This action could not be compared reliably with the reference policy; it is left unscored.';
-    if (comparison === 'matches_reference') return 'Chosen action matches the transparent heuristic reference policy.';
-    if (comparison === 'matches_reference_rating') return 'Chosen action has the same heuristic score as the reference, but is a different legal action.';
-    if (comparison === 'better_than_reference') return 'Chosen action scored above the reference heuristic; this is still not proof of optimal play.';
-    return 'Chosen action scored ' + rating + '/100 versus reference ' + referenceRating + '/100. Review the decision; this is not a certain mistake.';
+    if (comparison === 'matches_reference') return 'Chosen action fits the transparent review policy; use the scenario note to see why.';
+    if (comparison === 'matches_reference_rating') return 'Chosen action is a different legal line with the same review signal; compare the public consequences.';
+    if (comparison === 'better_than_reference') return 'Chosen action created a useful public position; name the cue that made it work.';
+    return 'Review this decision against the visible situation; the rating is only a review signal, not a certain mistake.';
+  }
+
+  // The numeric comparison is useful to the analysis engine, but learners do
+  // not need a table of heuristic scores.  Keep a short, concrete explanation
+  // beside each event instead.  These strings are built only from public
+  // action/state facts (or the learner's own card), never from another hand or
+  // a private prompt.
+  function cleanScenarioWhy(value) {
+    var text = String(value == null ? '' : value).replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
+    return text.slice(0, 280);
+  }
+  function hasTag(tags, tag) { return Array.isArray(tags) && tags.indexOf(tag) >= 0; }
+  function scenarioWhyFromEvent(event) {
+    event = event || {};
+    if (event.privateOptions) return 'Private choice details are redacted; no rating or scenario comparison is exposed.';
+    var supplied = cleanScenarioWhy(event.why);
+    if (supplied && !/(?:\b\d+\s*\/\s*100\b|\breference\s+(?:\d|rating|score)|\bheuristic\s+score|\brating\s+delta\b)/i.test(supplied)) return supplied;
+    var tags = Array.isArray(event.tags) ? event.tags : [];
+    var chosen = event.chosen && typeof event.chosen === 'object' ? event.chosen : {};
+    var label = String(chosen.label || 'that move');
+    if (chosen.privateOptions || /private (?:decision|choice)/i.test(label)) return 'Private choice details are redacted; no scenario comparison is exposed.';
+    if (hasTag(tags, 'nemo_exact_chosen') || hasTag(tags, 'nemo_exact_opportunity')) {
+      return 'You used the Point Nemo arithmetic to plan the escape. Count the two-tile drag before choosing the roll.';
+    }
+    if (hasTag(tags, 'exact_finish_chosen') || hasTag(tags, 'exact_finish')) {
+      return 'You used the exact finish. Before your next roll, check which face lands exactly on 100.';
+    }
+    if (hasTag(tags, 'sequence_chosen') || hasTag(tags, 'sequence_planning')) {
+      return 'You advanced the 3 → 7 → 13 sequence. Keep each sequence step on a separate turn.';
+    }
+    if (hasTag(tags, 'snake_risk')) {
+      return 'A snake was on the landing. Compare the other die faces for a safer route next time.';
+    }
+    if (hasTag(tags, 'ladder_opportunity')) {
+      return 'A ladder was available on the landing. Weigh that boost against the other faces.';
+    }
+    if (hasTag(tags, 'holding_cards')) {
+      return 'You ended with a playable card in hand. Decide whether to spend it now or preserve it for defence or a future line.';
+    }
+    if (hasTag(tags, 'no_playable_card')) {
+      return 'No playable card was available, so ending the turn avoided an unnecessary card decision.';
+    }
+    if (hasTag(tags, 'instant_win_card')) {
+      return 'You used a card with an immediate winning effect. Check whether another player can counter it before you play it.';
+    }
+    if (hasTag(tags, 'defense_card') || hasTag(tags, 'defense_timing')) {
+      return 'You considered a defensive card. Holding it can help later, but it also ties up a card you could use now.';
+    }
+    if (hasTag(tags, 'good_card') || hasTag(tags, 'bad_card') || hasTag(tags, 'vertigo_card')) {
+      return 'You made a card decision in this position. Compare playing it now with holding it for a later line.';
+    }
+    if (hasTag(tags, 'public_choice')) {
+      return 'You chose ' + label + ' in a public decision. Compare the visible consequences; hidden hands remain unknown.';
+    }
+    return 'Review the public situation at this decision point. Compare the next landing and card risk, then name the trade-off you would choose.';
+  }
+  function scenarioWhyForAction(before, after, chosen, comparison, tags, cardId) {
+    chosen = chosen || {};
+    var action = chosen.action || {}, pid = actionPid(before || {}, action);
+    if (chosen.privateOptions || /private (?:decision|choice)/i.test(String(chosen.label || ''))) {
+      return 'Private choice details are redacted; no scenario comparison is exposed.';
+    }
+    var p = player(before, pid), q = player(after, pid);
+    var from = p ? number(p.tile, 0) : null, to = q ? number(q.tile, from) : from;
+    var raw = action.type === 'ROLL' && action.value != null && action.value !== '' ? Number(action.value) : null;
+    if (raw == null && after && after.lastDieRaw != null && action.type === 'ROLL') raw = Number(after.lastDieRaw);
+    var target = from != null && raw != null && isFinite(raw) ? from + raw : null;
+    var seqBefore = p ? number(p.seq, 0) : 0, seqAfter = q ? number(q.seq, seqBefore) : seqBefore;
+    var id = String(cardId || chosen.cardId || '').toLowerCase();
+    if (!id && action.type === 'PLAY_CARD' && p && p.hand) {
+      var card = p.hand.filter(function (c) { return c.uid === action.uid; })[0];
+      id = String(card && card.id || '').toLowerCase();
+    }
+    if (from != null && from <= 0) {
+      if (to === 1 || hasTag(tags, 'nemo_exact_chosen')) return 'You used the Point Nemo arithmetic to escape. Count the two-tile drag before choosing the roll.';
+      if (to <= -9) return 'Point Nemo took you to the danger zone. On the next turn, calculate the drag and the roll needed to escape before rolling.';
+      return 'You made a Point Nemo recovery decision. Compare the drag, the exact escape roll, and the risk of overshooting zero.';
+    }
+    if (target === 100 || to === 100) return 'You reached the exact finish. Keep checking which die face lands exactly on 100 before you roll.';
+    if (target != null && target > 100 && to === from) return 'The roll overshot 100, so you stayed in place. From tile ' + from + ', look for the exact face instead of the largest number.';
+    if (seqAfter > seqBefore) return 'You advanced the 3 → 7 → 13 sequence. Keep each sequence step on a separate turn and check the next tile.';
+    if (target != null && E && E.SNAKES && E.SNAKES[target] != null && to === Number(E.SNAKES[target])) {
+      return 'You landed on the snake at ' + target + ' and moved to ' + to + '. Compare the other faces for a safer route next time.';
+    }
+    if (target != null && E && E.LADDERS && E.LADDERS[target] != null && to === Number(E.LADDERS[target])) {
+      return 'You took the ladder at ' + target + ' to ' + to + '. Weigh that boost against the other possible landings.';
+    }
+    if (action.type === 'END_TURN') {
+      var playable = playableCards(p).length;
+      if (playable) return 'You ended with ' + playable + ' playable card' + (playable === 1 ? '' : 's') + ' in hand. Was that a deliberate hold for defence or a future line?';
+      return 'No playable card was available, so ending the turn avoided an unnecessary card decision.';
+    }
+    if (action.type === 'PLAY_CARD') {
+      if (id === 'gc10' || id === 'vc34' || id === 'vc35') return 'You used an immediate winning card. Check for a counter before playing it in a normal match.';
+      if (id) return 'You played ' + id.toUpperCase() + '. Compare spending it now with holding it for defence or a later line.';
+      return 'You played a card in this position. Compare the immediate effect with the value of keeping it in hand.';
+    }
+    if (action.type === 'ANSWER') {
+      return 'You chose ' + String(chosen.label || 'an option') + ' in this public decision. Compare the visible consequences; hidden hands remain unknown.';
+    }
+    if (action.type === 'ROLL' && from != null && to != null) {
+      return 'You rolled from tile ' + from + ' to ' + to + '. Before the next roll, check the landing for a snake, ladder, draw, or exact-finish risk.';
+    }
+    if (from != null && to != null && from !== to) return 'You moved from tile ' + from + ' to ' + to + '. Compare the next landing, snake or ladder, and card draw before your next roll.';
+    if (comparison === 'better_than_reference') return 'This public choice created a useful position. Name the landing or card advantage that made it work so you can repeat it.';
+    if (comparison === 'matches_reference' || comparison === 'matches_reference_rating') return 'This public choice fit the situation. Name the cue you noticed so you can recognise it next time.';
+    return scenarioWhyFromEvent({ tags: tags || [], chosen: chosen, cardId: cardId });
   }
 
   function sanitizeEvent(event, options) {
@@ -614,6 +721,8 @@
     var tier = scored && isFinite(rating) && isFinite(referenceRating)
       ? tierForDelta(rating - referenceRating, true, alternativeCount) : TIERS.UNSCORED;
     if (privateOptions) tier = TIERS.UNSCORED;
+    var scenarioWhy = privateOptions ? 'Private choice details are redacted; no rating or scenario comparison is exposed.' :
+      scenarioWhyFromEvent(Object.assign({}, event, { tags: tags, chosen: chosen, cardId: cardId }));
     var out = { actionType: type || 'OTHER', pid: pid, seat: pid, category: category,
       recognitionCategory: category, chosen: chosen, referenceMove: reference,
       rating: scored ? rating : null,
@@ -621,7 +730,7 @@
       ratingDelta: scored ? rating - referenceRating : null,
       comparison: comparison, scored: scored, privateOptions: privateOptions,
       tier: tier, tierLabel: tierLabel(tier), tierReason: tierReason(tier), alternativeCount: alternativeCount,
-      tags: tags, cardId: cardId, manualValue: manualValue,
+      tags: tags, cardId: cardId, manualValue: manualValue, why: scenarioWhy,
       promptOp: !privateOptions ? safePromptOp(event.promptOp) : null,
       logN: logN, cites: cites,
       reason: reasonFor(category, comparison, scored, rating, referenceRating, privateOptions) };
@@ -672,10 +781,10 @@
     else if (!scored && chosen.category === CATEGORIES.RANDOM_ROLL) reason = 'Rolling is a legal action, but the die result is random. The roll outcome is not scored as a mistake.';
     else if (!scored && chosen.category === CATEGORIES.ACKNOWLEDGMENT) reason = 'This is a resolution action, not a strategic move; it is not rated.';
     else if (!scored) reason = 'This action could not be compared reliably with the reference policy; it is left unscored.';
-    else if (comparison === 'matches_reference') reason = 'Chosen action matches the transparent heuristic reference policy.';
-    else if (comparison === 'matches_reference_rating') reason = 'Chosen action has the same heuristic score as the reference, but is a different legal action.';
-    else if (comparison === 'better_than_reference') reason = 'Chosen action scored above the reference heuristic; this is still not proof of optimal play.';
-    else reason = 'Chosen action scored ' + rating + '/100 versus reference ' + referenceRating + '/100. Review the decision; this is not a certain mistake.';
+    else if (comparison === 'matches_reference') reason = 'Chosen action fits the transparent review policy; use the scenario note to see why.';
+    else if (comparison === 'matches_reference_rating') reason = 'Chosen action is a different legal line with the same review signal; compare the public consequences.';
+    else if (comparison === 'better_than_reference') reason = 'Chosen action created a useful public position; name the cue that made it work.';
+    else reason = 'Review this decision against the visible situation; the rating is only a review signal, not a certain mistake.';
     var cardId = chosen.cardId || (action.type === 'PLAY_CARD' && player(before, pid) ? (player(before, pid).hand.filter(function (c) { return c.uid === action.uid; })[0] || {}).id : null);
     var manualValue = action.type === 'ROLL' && action.value != null && action.value !== '' ? Number(action.value) : null;
     var logs = newLogs(before, after), logN = null, cites = [];
@@ -688,12 +797,14 @@
         cites = logs.slice(-2).map(function (l) { return number(l.n, 0); }).filter(function (n) { return n > 0; });
       }
     }
+    var eventTags = tagsFor(before, chosen);
+    var scenarioWhy = scenarioWhyForAction(before, after, chosen, comparison, eventTags, cardId);
     var event = { actionType: type || 'OTHER', pid: pid, seat: pid, category: category,
       chosen: moveView(chosen, false), referenceMove: moveView(reference, true),
       rating: rating, referenceRating: referenceRating, ratingDelta: scored && referenceRating != null ? rating - referenceRating : null,
       comparison: comparison, scored: scored, privateOptions: privateOptions,
       tier: tier, tierLabel: tierLabel(tier), tierReason: tierReason(tier), alternativeCount: alternativeCount,
-      tags: tagsFor(before, chosen), cardId: safeCardId(cardId), manualValue: manualValue,
+      tags: eventTags, cardId: safeCardId(cardId), manualValue: manualValue, why: scenarioWhy,
       promptOp: !privateOptions && before.prompt && before.prompt.data ? safePromptOp(before.prompt.data.op) : null,
       logN: logN, cites: cites, reason: reason };
     return sanitizeEvent(event, { detailed: true });
@@ -891,10 +1002,12 @@
       moves: evaluated.map(function (e) {
         var c = e.candidate, a = c.action || {};
         var tier = tierForDelta(e.scored && referenceScore != null ? e.score - referenceScore : null, e.scored, alternativeCount);
+        var previewWhy = c.privateOptions ? 'Private choice details are redacted; no rating or scenario comparison is exposed.' :
+          scenarioWhyForAction(state, null, c, 'review', tagsFor(state, c), c.cardId);
         return { actionType: safeActionType(a.type) || 'OTHER', category: c.category,
           label: c.privateOptions ? 'PRIVATE DECISION' : String(c.label || genericLabel(c.category, a.type, c.cardId, a.value)).slice(0, 80),
           rating: e.scored ? e.score : null, scored: e.scored, privateOptions: !!c.privateOptions,
-          tier: tier, tierLabel: tierLabel(tier), tierReason: tierReason(tier),
+          tier: tier, tierLabel: tierLabel(tier), tierReason: tierReason(tier), why: previewWhy,
           alternativeCount: c.privateOptions ? null : alternativeCount,
           cardId: c.category === CATEGORIES.CARD_PLAY ? safeCardId(c.cardId) : null,
           manualValue: a.type === 'ROLL' && a.value != null ? Number(a.value) : null };
@@ -923,5 +1036,6 @@
     makeId: makeId, configKey: configKey, capture: capture, createSession: createSession,
     legalCandidates: legalCandidates, evaluateState: evaluateState, recordAction: recordAction,
     summarize: summarize, publicSummary: publicSummary, normalizeSession: normalizeSession,
-    preview: preview, roomPayload: roomPayload, sanitizeEvent: sanitizeEvent, isPrivatePrompt: isPrivatePrompt };
+    preview: preview, roomPayload: roomPayload, sanitizeEvent: sanitizeEvent, isPrivatePrompt: isPrivatePrompt,
+    scenarioWhyFromEvent: scenarioWhyFromEvent, scenarioWhyForAction: scenarioWhyForAction };
 });
