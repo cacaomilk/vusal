@@ -220,10 +220,11 @@ function serveStatic(req, res, pathname) {
   if (file !== ROOT && file.indexOf(ROOT + path.sep) !== 0) { res.writeHead(403); return res.end('forbidden'); }
   fs.stat(file, function (err, st) {
     if (err || !st.isFile()) { res.writeHead(404, { 'Content-Type': 'text/plain' }); return res.end('404'); }
+    var cacheControl = /\.(html|js|css)$/.test(file) ? 'no-store' : 'no-cache';
     res.writeHead(200, {
       'Content-Type': TYPES[path.extname(file).toLowerCase()] || 'application/octet-stream',
       'Content-Length': st.size,
-      'Cache-Control': 'no-cache',
+      'Cache-Control': cacheControl,
       'Access-Control-Allow-Origin': '*'
     });
     if (req.method === 'HEAD') return res.end();

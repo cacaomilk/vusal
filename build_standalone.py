@@ -6,6 +6,7 @@ Run from this directory:  python3 build_standalone.py
 import base64
 import json
 import os
+import re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "VUSAL-standalone.html")
@@ -27,6 +28,9 @@ def data_uri_raw(data, mime):
 
 def main():
     html = read("index.html")
+    # Release cache-busting queries are only for separate-file hosting. The
+    # standalone artifact inlines these files and must not retain URL queries.
+    html = re.sub(r'((?:src|href)="[^"?]+)\?[^"]*', r"\1", html)
     css = read("style.css")
     js = {n: read(n) for n in ("cards_data.js", "engine.js", "move_analysis.js", "move_recognition.js", "tutor_review.js", "tutor_lessons.js", "tutor_coach.js", "match_first_tutorial.js", "tutor_onboarding.js", "tutor_dialogue.js", "jazz_data.js", "app.js")}
 
