@@ -418,6 +418,11 @@
     if (ui.mode === 'online') return !!(online.tutor && online.tutor.enabled);
     return false;
   }
+  function legacyTutorSidebarSuppressed() {
+    // The requested layout change is for the local match-first flow. Online
+    // Tutor keeps its existing panel, including the in-game privacy opt-out.
+    return ui.mode === 'local' && matchFirstEnabled();
+  }
   function matchFirstContext(active) {
     var seat = ui.mode === 'online' ? online.seat : 0;
     var gameId = ui.mode === 'online'
@@ -589,9 +594,9 @@
   }
   function tutorCompanionEnabled(v) {
     if (!v || ui.screen !== 'game' || v.phase === 'lobby') return false;
-    // Match-first explanations replace the compact companion welcome and the
-    // legacy in-match coaching controls. Explicit drills keep their own flow.
-    if (matchFirstEnabled()) return false;
+    // Local match-first explanations replace the compact companion welcome and
+    // the legacy in-match coaching controls. Explicit drills keep their flow.
+    if (legacyTutorSidebarSuppressed()) return false;
     if (ui.mode === 'local') return !!(ui.practiceBot && ui.tutorMode);
     if (ui.mode === 'online') return !!(online.tutor && online.tutor.enabled);
     return false;
@@ -788,7 +793,7 @@
     return 'lesson1';
   }
   function showTutorMatchWelcome() {
-    if (ui.tutorialMode || matchFirstEnabled()) return false;
+    if (ui.tutorialMode || legacyTutorSidebarSuppressed()) return false;
     var v = currentView();
     if (!tutorCompanionEnabled(v) || v.phase === 'gameover') return false;
     var key;
@@ -806,9 +811,9 @@
     return true;
   }
   function renderTutorCompanion(v) {
-    // Do not even construct the legacy companion in a match-first game. This
-    // keeps its TB button and welcome out of the visual-novel presentation.
-    if (matchFirstEnabled()) {
+    // Do not even construct the legacy companion in a local match-first game.
+    // This keeps its TB button and welcome out of the visual-novel presentation.
+    if (legacyTutorSidebarSuppressed()) {
       if (tutorCompanion) tutorCompanion.setVisible(false);
       return;
     }
@@ -2729,9 +2734,9 @@
   function renderTutor(v) {
     var panel = $('#tutorPanel');
     if (!panel) return;
-    // A match-first Tutor game is the normal match plus visual-novel subtitles,
-    // not the old suggested-move/lesson/drill sidebar.
-    if (matchFirstEnabled()) {
+    // A local match-first Tutor game is the normal match plus visual-novel
+    // subtitles, not the old suggested-move/lesson/drill sidebar.
+    if (legacyTutorSidebarSuppressed()) {
       panel.hidden = true;
       panel.innerHTML = '';
       return;
