@@ -7,10 +7,58 @@
   var MoveRecognition = window.VusalMoveRecognition || null;
   var MoveAnalysis = window.VusalMoveAnalysis || null;
   var Dialogue = window.VusalTutorDialogue || null;
+  var MatchFirst = window.VusalMatchFirstTutorial || null;
   var tutorDialogue = null;
   var tutorCompanion = null;
+  var matchFirst = null;
   function $(s) { return document.querySelector(s); }
   function $$(s) { return Array.prototype.slice.call(document.querySelectorAll(s)); }
+  function reducedMotion() {
+    try {
+      if (document.body && document.body.classList && (document.body.classList.contains('reduce-motion') || document.body.classList.contains('reduced-motion'))) return true;
+      return !!(typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+    } catch (e) { return false; }
+  }
+  function pawnRectSnapshot() {
+    var rects = {};
+    $$('#board [data-pawn]').forEach(function (el) {
+      if (!el.getAttribute || !el.getBoundingClientRect) return;
+      var pid = Number(el.getAttribute('data-pawn'));
+      if (!isFinite(pid)) return;
+      var r = el.getBoundingClientRect();
+      if (r.width && r.height) rects[pid] = { left: r.left, top: r.top, width: r.width, height: r.height };
+    });
+    return rects;
+  }
+  function animatePawnTransitions(previous, next, beforeRects) {
+    if (reducedMotion() || !beforeRects) return;
+    Object.keys(next).forEach(function (pid) {
+      if (previous[pid] == null || Number(previous[pid]) === Number(next[pid])) return;
+      var oldRect = beforeRects[pid], pawn = $('#board [data-pawn="' + pid + '"]');
+      if (!oldRect || !pawn || !pawn.getBoundingClientRect || typeof pawn.animate !== 'function') return;
+      var newRect = pawn.getBoundingClientRect();
+      var dx = oldRect.left - newRect.left, dy = oldRect.top - newRect.top;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+      pawn.classList.add('flip-animating');
+      pawn.classList.remove('moved');
+      try {
+        pawn.animate([
+          { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(.92)' },
+          { transform: 'translate(0,0) scale(1.08)', offset: .72 },
+          { transform: 'translate(0,0) scale(1)' }
+        ], { duration: 520, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'both' });
+      } catch (e) {
+        pawn.classList.remove('flip-animating');
+        pawn.classList.add('moved');
+      }
+    });
+  }
+  function resetInteractionVisuals() {
+    ui.pawnPositions = {};
+    ui.lastDieVisual = '';
+    ui.lastHereVisual = '';
+    ui.lastTurnVisual = '';
+  }
   function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
@@ -29,7 +77,7 @@
     tutorSession: null, tutorReview: null, tutorReviewOpen: false, drill: null, localAnalysis: null,
     tutorWelcomeKey: '', tutorWelcomePending: false, tutorReactionAt: null, tutorAnimationTimer: null,
     onlineTutorNote: '', onlineTutorNoteVersion: -1, onlineTutorReviewOpen: false, onlineTutorLesson: 0, onlineTutorLessonManual: false,
-    pawnPositions: {}, overlaySignature: '', cardBannerSignature: '',
+    pawnPositions: {}, lastDieVisual: '', lastHereVisual: '', lastTurnVisual: '', overlaySignature: '', cardBannerSignature: '',
     cardBannerQueue: [], logModalOpen: false, logFilter: 'All', logQuery: '',
     logReverse: true, highlightedCite: null, lastSeenLogN: 0
   };
@@ -349,6 +397,61 @@
     return text;
   }
 
+  /* ---------------- match-first visual novel, recap, and public overview ---------------- */
+  function matchFirstEnabled() {
+    if (ui.screen !== 'game' || !currentView()) return false;
+    if (ui.mode === 'local') return !!ui.localState && !ui.drill;
+    if (ui.mode === 'online') return !!(online.tutor && online.tutor.enabled);
+    return false;
+  }
+  function matchFirstContext(active) {
+    var seat = ui.mode === 'online' ? online.seat : 0;
+    var gameId = ui.mode === 'online'
+      ? String(online.code || '') + ':' + String(online.analysis && online.analysis.summary && online.analysis.summary.gameId || 'active')
+      : String(ui.localState && (ui.localState.analysisGameId || ui.localState.tutorReviewGameId) || 'active');
+    return { seat: seat, mode: ui.mode, active: active == null ? matchFirstEnabled() : !!active, gameId: gameId };
+  }
+  function ensureMatchFirst() {
+    if (!MatchFirst) return null;
+    if (!matchFirst) {
+      matchFirst = MatchFirst.create({
+        document: document, window: window,
+        onAnimate: animateTutorBoard,
+        onClose: function () { if (ui.screen === 'game') renderOverlay(currentView()); }
+      });
+    }
+    return matchFirst;
+  }
+  function matchFirstSnapshot(state, detailed) {
+    if (!MatchFirst || !state) return null;
+    return MatchFirst.snapshot(state, ui.mode === 'online' ? online.seat : 0, !!detailed);
+  }
+  function syncMatchFirst(before, after, action, analysisEvent) {
+    var controller = ensureMatchFirst();
+    if (!controller) return;
+    controller.observe(before, after, action || null, analysisEvent || null, matchFirstContext());
+  }
+  function startMatchFirst(state, resume) {
+    var controller = ensureMatchFirst();
+    if (!controller || !state) return;
+    controller.startMatch(matchFirstContext(matchFirstEnabled()));
+    var after = matchFirstSnapshot(state, true);
+    if (resume) controller.lastSnapshot = after;
+    else controller.observe(null, after, { type: 'START' }, null, matchFirstContext(matchFirstEnabled()));
+  }
+  function openMatchOverview() {
+    var controller = ensureMatchFirst();
+    if (!controller) return;
+    var seat = ui.mode === 'online' ? online.seat : 0, payload = null;
+    try {
+      if (ui.mode === 'local' && MoveAnalysis && ui.localState) {
+        var summary = MoveAnalysis.summarize(ui.localState, ensureLocalAnalysis());
+        payload = summary ? MoveAnalysis.publicSummary(summary, { seat: seat }) : null;
+      } else if (ui.mode === 'online') payload = online.analysis;
+    } catch (e) { payload = null; }
+    controller.openOverview(payload, matchFirstContext());
+  }
+
   /* ---------------- compact Tutor Bot introduction and speech ---------------- */
   function ensureTutorDialogue() {
     if (!Dialogue) return null;
@@ -430,7 +533,7 @@
     if (tile) tile.classList.add('tutor-tile-glow');
     if (target && target !== tile && target.id !== 'board') target.classList.add('tutor-element-glow');
     var pawn = animation.pid != null ? $('#board [data-pawn="' + Number(animation.pid) + '"]') : null;
-    if (pawn) {
+    if (pawn && !(pawn.classList && pawn.classList.contains('flip-animating'))) {
       if (animation.fromTile != null && animation.tile != null && Number(animation.fromTile) !== Number(animation.tile)) {
         var from = $('#board [data-tile="' + Number(animation.fromTile) + '"]');
         if (from && from.getBoundingClientRect && pawn.getBoundingClientRect) {
@@ -528,7 +631,7 @@
     return 'Review ' + label + ': ' + String(event.tierLabel || 'heuristic tier').toLowerCase() + ' (' + rating + '/100 versus ' + reference + '/100). Not a certain mistake.';
   }
   function maybeTutorMoveReaction(event, before, after, action, fromBot) {
-    if (fromBot || !action) return false;
+    if (fromBot || !action || (matchFirst && matchFirst.isBusy())) return false;
     event = cleanAnalysisEvent(event);
     if (!event || !event.scored || event.privateOptions || event.tier === 'unscored' || event.pid == null) return false;
     var seat = ui.mode === 'online' ? online.seat : 0;
@@ -843,13 +946,14 @@
     if (shouldAnimate) {
       el.classList.add('animate');
       clearTimeout(ui.cardBannerTimer);
-      ui.cardBannerTimer = setTimeout(function () { el.classList.remove('animate'); }, 240);
+      ui.cardBannerTimer = setTimeout(function () { el.classList.remove('animate'); }, 360);
     }
   }
 
   /* ---------------- navigation ---------------- */
   function go(screen) {
     if (screen === 'game' && ui.mode === 'menu') screen = 'setup';
+    if (screen !== 'game' && matchFirst) matchFirst.stop();
     ui.screen = screen;
     render();
   }
@@ -977,6 +1081,7 @@
     ensureLocalAnalysis();
     saveLocal();
     go('game');
+    startMatchFirst(ui.localState, resume);
     if (!resume) showTutorMatchWelcome();
   }
   function startPractice() {
@@ -988,6 +1093,7 @@
   }
   function startPracticeGame(tutorial, level) {
     stopBots();
+    resetInteractionVisuals();
     stopTutorDialogue();
     ui.tutorWelcomeKey = ''; ui.tutorWelcomePending = false; ui.tutorReactionAt = null;
     ui.drill = null;
@@ -997,17 +1103,17 @@
     ui.highlightedCite = null;
     var name = $('#practiceName').value.trim() || 'Player 1';
     var tutor = ui.practiceMode === 'tutor';
-    // Ordinary tutor practice has one opponent. The guided tutorial uses two
-    // bots so the learner can watch a full turn cycle.
-    var nBots = tutorial ? 2 : (tutor ? 1 : selectedPlayers('#practiceBots'));
+    // The retained introduction leads into the same normal match as every
+    // other tutor game: one opponent and the ordinary random-dice controls.
+    var nBots = tutor ? 1 : selectedPlayers('#practiceBots');
     var totalPlayers = 1 + nBots;
     var names = [name];
-    for (var i = 1; i <= nBots; i++) names.push(tutorial && i === 2 ? 'Practice Bot' : (tutor ? 'Tutor Bot' : 'Bot ' + (i + 1)));
+    for (var i = 1; i <= nBots; i++) names.push(tutor ? 'Tutor Bot' : 'Bot ' + (i + 1));
     var cfg = {
       players: totalPlayers, names: names,
-      manualDice: !!tutorial, exactFinish: $('#optPracticeExact').checked,
+      manualDice: false, exactFinish: $('#optPracticeExact').checked,
       sequenceWin: $('#optPracticeSequence').checked, showMarkers: $('#optPracticeMarkers').checked,
-      practiceBot: true, tutorMode: tutor, tutorialMode: !!tutorial
+      practiceBot: true, tutorMode: tutor, tutorialMode: false
     };
     ui.localState = E.newGame(cfg);
     E.apply(ui.localState, { type: 'START' });
@@ -1017,9 +1123,9 @@
     ui.confirmCard = null;
     ui.practiceBot = true;
     ui.tutorMode = tutor;
-    ui.tutorialMode = !!tutorial;
+    ui.tutorialMode = false;
     ui.tutorLevel = level || ui.tutorLevel || 'beginner';
-    ui.tutorial = tutorial ? { level: ui.tutorLevel, last: null } : null;
+    ui.tutorial = null;
     ui.tutorLesson = 0;
     ui.tutorLessonManual = false;
     ui.tutorNote = ''; ui.tutorNoteVersion = -1;
@@ -1035,6 +1141,7 @@
     ensureLocalAnalysis();
     saveLocal();
     go('game');
+    startMatchFirst(ui.localState, false);
     showTutorMatchWelcome();
   }
   function startDrill(id) {
@@ -1043,7 +1150,9 @@
     var drill = Coach.createDrill(E, id);
     if (!drill) { toast('DRILL NOT AVAILABLE'); return; }
     stopBots();
+    resetInteractionVisuals();
     stopTutorDialogue();
+    if (matchFirst) matchFirst.stop();
     ui.tutorWelcomeKey = ''; ui.tutorWelcomePending = false; ui.tutorReactionAt = null;
     ui.tutorialMode = false;
     ui.tutorial = null;
@@ -1307,6 +1416,7 @@
   /* ---------------- online rooms ---------------- */
   function exitOnlineToMenu(errMsg) {
     stopTutorDialogue();
+    if (matchFirst) matchFirst.stop();
     ui.tutorWelcomeKey = ''; ui.tutorWelcomePending = false; ui.tutorReactionAt = null;
     ui.tutorialMode = false;
     ui.tutorial = null;
@@ -1508,9 +1618,12 @@
             if (d.tutor) online.tutor = d.tutor;
             rememberOnlineTutorReview(online.tutor);
             applyOnlineJazz(online.jazz);
+            var startedOnline = onlineMatchStarted(previousOnlineState, d.state);
+            if (startedOnline) resetInteractionVisuals();
             if (ui.screen === 'setup' && d.state.phase === 'lobby') renderRoomCard();
             else render();
-            if (onlineMatchStarted(previousOnlineState, d.state)) showTutorMatchWelcome();
+            syncMatchFirst(matchFirstSnapshot(previousOnlineState, false), matchFirstSnapshot(d.state, false), null, null);
+            if (startedOnline) showTutorMatchWelcome();
           }
         } catch (e) { /* transient; retry */ }
         await new Promise(function (res) { setTimeout(res, 250); });
@@ -1563,12 +1676,15 @@
         if (d.tutor) online.tutor = d.tutor;
         rememberOnlineTutorReview(online.tutor);
         applyOnlineJazz(online.jazz);
+        var startedOnline = onlineMatchStarted(beforeState, d.state);
+        if (startedOnline) resetInteractionVisuals();
         render();
-        if (onlineMatchStarted(beforeState, d.state)) showTutorMatchWelcome();
+        if (startedOnline) showTutorMatchWelcome();
         accepted = true;
       }
-      if (accepted && action) {
-        var reactionEvent = onlineReactionEvent(beforeAnalysis, d.analysis, action);
+      if (accepted) {
+        var reactionEvent = action ? onlineReactionEvent(beforeAnalysis, d.analysis, action) : null;
+        syncMatchFirst(matchFirstSnapshot(beforeState, false), matchFirstSnapshot(d.state, false), action || null, reactionEvent);
         if (reactionEvent) maybeTutorMoveReaction(reactionEvent, beforeState, d.state, action, false);
       }
     } catch (e) { toast('CONNECTION ISSUE — RETRYING'); }
@@ -1578,6 +1694,7 @@
     if (ui.mode !== 'local' || !ui.localState) return;
     stopBots();
     stopTutorDialogue();
+    if (matchFirst) matchFirst.stop();
     ui.tutorialMode = false;
     ui.tutorial = null;
     saveLocal();
@@ -1645,6 +1762,7 @@
         reviewBefore = R.capture(ui.localState);
         if (MoveRecognition) recognitionBefore = MoveRecognition.capture(ui.localState);
       }
+      var matchFirstBefore = matchFirstSnapshot(ui.localState, true);
       E.apply(ui.localState, action);
       if (analysisBefore && ui.localAnalysis) {
         try { analysisEvent = MoveAnalysis.recordAction(ui.localAnalysis, analysisBefore, ui.localState, action || {}); }
@@ -1662,6 +1780,7 @@
       }
       saveLocal();
       render();
+      syncMatchFirst(matchFirstBefore, matchFirstSnapshot(ui.localState, true), action, analysisEvent);
       if (analysisEvent) maybeTutorMoveReaction(analysisEvent, analysisBefore, ui.localState, action, fromBot);
     } else if (ui.mode === 'online') postAction(action);
   }
@@ -1895,6 +2014,10 @@
     var cursed = v.cursedTiles || [];
     var here = v.players[v.turnIndex] ? v.players[v.turnIndex].tile : -999;
     var previousPawns = ui.pawnPositions || {};
+    var previousRects = pawnRectSnapshot();
+    var hereKey = [v.turnIndex, here, v.turnCount, v.round].join(':');
+    var pulseHere = ui.lastHereVisual !== hereKey;
+    ui.lastHereVisual = hereKey;
     var nextPawns = {};
     var html = '';
     E.BOARD_GRID.forEach(function (row) {
@@ -1902,7 +2025,10 @@
         var cls = ['tile'];
         if (t <= 0) cls.push('nemo');
         if (t === 100) cls.push('finish');
-        if (t === here) cls.push('here');
+        if (t === here) {
+          cls.push('here');
+          if (pulseHere) cls.push('here-pulse');
+        }
         if (cursed.indexOf(t) >= 0) cls.push('cursed');
         var pawns = v.players.filter(function (p) { return p.alive && p.tile === t; })
           .map(function (p) {
@@ -1928,14 +2054,18 @@
     });
     ui.pawnPositions = nextPawns;
     $('#board').innerHTML = html;
+    animatePawnTransitions(previousPawns, nextPawns, previousRects);
   }
   function renderTurn(v) {
     var isActor = v.yourSeat === v.turnIndex;
     var turnName = v.players[v.turnIndex] ? v.players[v.turnIndex].name : '—';
     var blocked = !!(v.reveal || v.prompt || v.waiting || v.banner || v.lastElimination);
     var manualPrompt = manualBotPrompt();
+    var dieKey = v.lastDieRaw == null ? 'empty' : [v.version, v.turnCount, v.turnIndex, v.lastDieRaw, v.lastDie].join(':');
+    var rolling = v.lastDieRaw != null && ui.lastDieVisual !== dieKey;
+    ui.lastDieVisual = dieKey;
     var h = '<h3>TURN</h3><div class="turn-line"><b>' + esc(turnName) + '</b><span>SEAT ' + (v.turnIndex + 1) + ' / TILE ' + (v.players[v.turnIndex] ? v.players[v.turnIndex].tile : '—') + '</span></div>';
-    h += '<div class="die">' + (v.lastDieRaw == null ? '–' : v.lastDieRaw) + '</div>';
+    h += '<div class="die' + (rolling ? ' is-rolling' : '') + '" aria-live="polite" aria-atomic="true" aria-label="Last roll: ' + esc(v.lastDieRaw == null ? 'none' : v.lastDieRaw) + '">' + (v.lastDieRaw == null ? '–' : v.lastDieRaw) + '</div>';
     if (v.lastDieRaw != null && v.lastDie !== v.lastDieRaw) h += '<p class="muted" style="margin-top:-8px">modified roll → ' + v.lastDie + '</p>';
     if (manualPrompt) {
       h += '<div class="waiting-note">' + esc(turnName) + ' is waiting for your prompt.</div>' +
@@ -2077,13 +2207,16 @@
   }
   function renderPlayers(v) {
     var now = v.serverNow || Date.now();
+    var turnKey = [v.turnIndex, v.turnCount, v.round].join(':');
+    var turnChanged = ui.lastTurnVisual !== turnKey;
+    ui.lastTurnVisual = turnKey;
     var h = '<h3>PAWNS &amp; STATUS</h3><div class="plist">';
     v.players.forEach(function (p) {
       var disc = '';
       var sa = v.seatActive && v.seatActive[String(p.i)];
       if (sa && now - sa > 120000) disc = ' DISCONNECTED';
       else if (sa && now - sa > 60000 && p.i === v.turnIndex) disc = ' IDLE';
-      h += '<div class="prow' + (p.i === v.turnIndex ? ' current' : '') + (p.alive ? '' : ' dead') + disc + '">' +
+      h += '<div class="prow' + (p.i === v.turnIndex ? ' current' + (turnChanged ? ' turn-changed' : '') : '') + (p.alive ? '' : ' dead') + disc + '">' +
         '<span class="pnum">' + (p.i + 1) + '</span>' +
         '<span><span class="pname">' + esc(p.name) + '</span>' +
         '<span class="tags">' + p.statuses.map(function (s) { return '<span class="tag">' + esc(s) + '</span>'; }).join('') +
@@ -2237,6 +2370,7 @@
     if (v && v.log && v.log.length) ui.lastSeenLogN = v.log[v.log.length - 1].n;
     renderOverlay(v);
     renderCardBanner(v);
+    if (matchFirst) matchFirst.logOpened(matchFirstContext());
     if (citeN != null) {
       var row = $('#overlay .logline[data-log-n="' + citeN + '"]');
       if (row && row.scrollIntoView) row.scrollIntoView({ block: 'center' });
@@ -2544,6 +2678,8 @@
     var reviewButton = (tutorActive() || onlineTutor)
       ? '<button type="button" class="ghost" data-tutor-review>' + (reviewOpen ? 'HIDE TUTOR REVIEW' : 'TUTOR REVIEW') + '</button>'
       : '';
+    var recapButton = '<button type="button" class="ghost" data-match-recap>RULES RECAP</button>';
+    var overviewButton = '<button type="button" class="ghost" data-match-overview>ASK TUTOR: MOVE OVERVIEW</button>';
     var partsHtml = story && story.parts
       ? '<p class="win-prose">' + story.parts.map(function (pt) { return renderStoryProse(pt.text); }).join(' ') + '</p>'
       : '<p>' + esc(v.endReason || 'The game has ended.') + '</p>';
@@ -2576,7 +2712,7 @@
       '<h3><span>' + esc(explainHeading) + '</span><button type="button" class="ghost small" data-openlog>FULL MATCH LOG</button></h3>' +
       seqExtra + partsHtml + citedHtml +
       '</div>' + citeHelp + matchConclusionAnalysisHtml(v) + tutorReviewHtml(v) +
-      '<div class="actions">' + newGameButton + reviewButton +
+      '<div class="actions">' + newGameButton + reviewButton + recapButton + overviewButton +
       '<button type="button" class="ghost" data-menu>BACK TO MENU</button></div>';
   }
   function renderOverlay(v) {
@@ -2587,6 +2723,7 @@
     }
     if (ui.mode === 'local' && (ui.noPrivacy || ui.practiceBot || v.phase === 'gameover')) ui.privacySeat = focusSeat();
     var needPrivacy = (ui.mode === 'local' && !ui.noPrivacy && !ui.practiceBot && v.phase !== 'gameover' && ui.privacySeat !== focusSeat());
+    if (matchFirst) matchFirst.privacyScreen(matchFirstContext(), needPrivacy);
 
     // Keep search input focus alive while updating the Log Modal during polls/searches.
     if (ui.logModalOpen && !needPrivacy && !(v.banner && v.banner.kind === 'out') && ov.querySelector('#logModalSearch') && ov.querySelector('#logModalList')) {
@@ -2655,7 +2792,7 @@
       h = '<div class="kicker"><span>' + (p.cardId ? p.cardId.toUpperCase() + ' · ' : '') + 'DECISION</span></div><h2>' + esc(p.title) + '</h2><p>' + esc(p.text) + '</p>';
       if (p.peek && p.peek.length) h += '<div class="peek">' + p.peek.map(function (c) { return '<img src="' + c.img + '" title="' + c.id.toUpperCase() + ' — ' + esc(c.text) + '">'; }).join('') + '</div>';
       h += '<div class="optlist">' + p.options.map(function (o, i) {
-        return '<button type="button" class="opt" data-opt="' + i + '"' + (o.disabled ? ' disabled' : '') + '>' +
+        return '<button type="button" class="opt" data-opt="' + i + '" style="--option-index:' + i + '"' + (o.disabled ? ' disabled' : '') + '>' +
           (o.img ? '<img src="' + o.img + '" alt="">' : '') + '<span class="ol">' + esc(o.label) + '</span></button>';
       }).join('') + '</div>' +
       '<div class="actions">' + botPromptButtonHtml() + '<button type="button" class="ghost" data-openlog>LOG</button></div>';
@@ -2681,7 +2818,7 @@
       void ov.offsetWidth;
       ov.classList.add('overlay-animate');
       clearTimeout(ui.overlayTimer);
-      ui.overlayTimer = setTimeout(function () { ov.classList.remove('overlay-animate'); }, 240);
+      ui.overlayTimer = setTimeout(function () { ov.classList.remove('overlay-animate'); }, 600);
     }
   }
 
@@ -2914,6 +3051,12 @@
       var v = currentView();
       if (b.dataset.privacy !== undefined) { ui.privacySeat = focusSeat(); render(); }
       else if (b.dataset.botNext !== undefined) { promptBot(); }
+      else if (b.dataset.matchRecap !== undefined) {
+        var recapController = ensureMatchFirst();
+        if (recapController) recapController.openRecap();
+        return;
+      }
+      else if (b.dataset.matchOverview !== undefined) { openMatchOverview(); return; }
       else if (b.dataset.tutorReview !== undefined) {
         if (ui.mode === 'online') ui.onlineTutorReviewOpen = !ui.onlineTutorReviewOpen;
         else ui.tutorReviewOpen = !ui.tutorReviewOpen;
@@ -2987,6 +3130,7 @@
       else if (b.dataset.menu !== undefined) {
         if (ui.mode === 'online') { leaveRoom(); return; }
         stopBots(); pollGeneration++;
+        if (matchFirst) matchFirst.stop();
         clearCardBanners();
         ui.logModalOpen = false; ui.highlightedCite = null;
         ui.practiceBot = false; ui.prevState = null;
@@ -3028,6 +3172,7 @@
 
   function init() {
     bind();
+    ensureMatchFirst();
     renderNames();
     renderShareLine();
     try {

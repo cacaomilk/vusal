@@ -8,21 +8,41 @@
   'use strict';
 
   var EXPERIENCE_OPTIONS = [
-    { label: 'Not at all', value: 'not-at-all', level: 'beginner', response: 'Then we will start with the board, one small step at a time.' },
-    { label: 'Hardly', value: 'hardly', level: 'beginner', response: 'A little practice will go a long way. I will keep the basics close.' },
-    { label: 'A bit', value: 'a-bit', level: 'intermediate', response: 'Good. We will add a few decisions to the basics.' },
-    { label: 'Quite a bit', value: 'quite-a-bit', level: 'advanced', response: 'Then we will spend more time on strategy and tricky cards.' },
-    { label: 'A lot', value: 'a-lot', level: 'advanced', response: 'Impressive. I will keep the explanations short and the decisions interesting.' }
+    { label: 'Not at all', value: 'not-at-all', level: 'beginner', responseId: 'tb_onboarding_response_not_at_all', response: "Alrighty, we'll start with the basics!", audio: 'tb_onboarding_response_not_at_all.mp3' },
+    { label: 'Hardly', value: 'hardly', level: 'beginner', responseId: 'tb_onboarding_response_hardly', response: 'I see, I see. Some practice is in order!', audio: 'tb_onboarding_response_hardly.mp3' },
+    { label: 'A bit', value: 'a-bit', level: 'intermediate', responseId: 'tb_onboarding_response_a_bit', response: "Good to hear, yupyup! I'll help you shake things up.", audio: 'tb_onboarding_response_a_bit.mp3' },
+    { label: 'Quite a bit', value: 'quite-a-bit', level: 'advanced', responseId: 'tb_onboarding_response_quite_a_bit', response: "Now we're talking. I'll cover trickier stuff!", audio: 'tb_onboarding_response_quite_a_bit.mp3' },
+    { label: 'A lot', value: 'a-lot', level: 'advanced', responseId: 'tb_onboarding_response_a_lot', response: "...you know you're not forced to play, right?", audio: 'tb_onboarding_response_a_lot.mp3' }
   ];
+  // The retained source ends at the recorded yes response. The later no
+  // branch is intentionally not part of this introduction.
   var TUTORIAL_OPTIONS = [
-    { label: 'Yes, tutorial', value: 'yes' },
-    { label: 'No, just coach me', value: 'no' }
+    { label: 'Yes, tutorial', value: 'yes' }
   ];
 
   function esc(value) {
     return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
       return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
     });
+  }
+
+  function speechDuration(text) {
+    var length = String(text == null ? '' : text).length;
+    return Math.max(1200, Math.min(9000, length * 55));
+  }
+  function clockNow(win) {
+    try {
+      if (win && win.performance && typeof win.performance.now === 'function') return win.performance.now();
+    } catch (e) {}
+    return Date.now();
+  }
+  function audioProgress(audio, fallbackDuration) {
+    if (!audio) return null;
+    var current = Number(audio.currentTime), duration = Number(audio.duration);
+    if (!isFinite(current) || current < 0) return null;
+    if (isFinite(duration) && duration > 0) return Math.max(0, Math.min(1, current / duration));
+    if (fallbackDuration > 0) return Math.max(0, Math.min(1, current / (fallbackDuration / 1000)));
+    return null;
   }
 
   function illustrationHtml(type) {
@@ -99,6 +119,8 @@
     this.setTimeout = options.setTimeout || (this.window && typeof this.window.setTimeout === 'function' ? this.window.setTimeout.bind(this.window) : (typeof setTimeout !== 'undefined' ? setTimeout : null));
     this.clearTimeout = options.clearTimeout || (this.window && typeof this.window.clearTimeout === 'function' ? this.window.clearTimeout.bind(this.window) : (typeof clearTimeout !== 'undefined' ? clearTimeout : null));
     this.audioContext = null;
+    this.recordedAudio = null;
+    this.audioRequest = 0;
     this.audioDisabled = !!options.audioDisabled;
     this.soundEnabled = options.soundEnabled !== false;
     this.active = false;
@@ -108,6 +130,9 @@
     this.charIndex = 0;
     this.typing = false;
     this.timer = null;
+    this.typeAudio = null;
+    this.typeStartedAt = 0;
+    this.typeFallbackDuration = 0;
     this.onDone = null;
     this.onChoice = null;
     this.level = 'beginner';
@@ -132,13 +157,19 @@
 
   Controller.prototype.prefersReducedMotion = function () {
     try {
+      if (this.document && this.document.body && this.document.body.classList &&
+          (this.document.body.classList.contains('reduce-motion') || this.document.body.classList.contains('reduced-motion'))) return true;
       return !!(this.window && typeof this.window.matchMedia === 'function' && this.window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     } catch (e) { return false; }
   };
 
   Controller.prototype.reset = function () {
+    this.stopRecordedAudio();
     if (this.timer != null && this.clearTimeout) this.clearTimeout(this.timer);
     this.timer = null;
+    this.typeAudio = null;
+    this.typeStartedAt = 0;
+    this.typeFallbackDuration = 0;
     this.active = false;
     this.typing = false;
     this.lines = [];
@@ -195,25 +226,23 @@
     this.experience = '';
     this.tutorialChoice = null;
     var lines = [
-      { id: 'intro', text: "Hey, I'm Tutor Bot! Say, uh... how experienced are you?", illustration: 'portrait' },
-      { id: 'correction', text: 'Ahem. Not like that.', illustration: 'portrait' },
-      { id: 'experience', text: 'How much have you played VUSAL?', illustration: 'coach', options: EXPERIENCE_OPTIONS },
-      { id: 'tutorial', text: 'Great! Just to check, do you want a tutorial?', illustration: 'board', options: TUTORIAL_OPTIONS }
+      { id: 'tb_onboarding_intro', text: "Hey, I'm Tutor Bot! Say, uh... how experienced are you?", audio: 'tb_onboarding_intro.mp3', illustration: 'portrait' },
+      { id: 'tb_onboarding_correction', text: 'Ahem. Not like that.', audio: 'tb_onboarding_correction.mp3', illustration: 'portrait' },
+      { id: 'tb_onboarding_experience_question', text: 'How much have you played VUSAL?', audio: 'tb_onboarding_experience_question.mp3', illustration: 'coach', options: EXPERIENCE_OPTIONS },
+      { id: 'tb_onboarding_tutorial_question', text: 'And just to check, do you want a tutorial?', audio: 'tb_onboarding_tutorial_question.mp3', illustration: 'board', options: TUTORIAL_OPTIONS }
     ];
     return this.start(lines, {
       onChoice: function (line, option) {
-        if (line.id === 'experience') {
+        if (line.id === 'tb_onboarding_experience_question') {
           self.level = option.level;
           self.experience = option.value;
           if (options.onExperience) options.onExperience(option.value, option.level);
-          return [{ id: 'experience-response', text: option.response, illustration: 'coach' }];
+          return [{ id: option.responseId, text: option.response, audio: option.audio, illustration: 'coach' }];
         }
-        if (line.id === 'tutorial') {
+        if (line.id === 'tb_onboarding_tutorial_question') {
           self.tutorialChoice = option.value;
           if (options.onTutorialChoice) options.onTutorialChoice(option.value);
-          return [{ id: 'tutorial-response', text: option.value === 'yes'
-            ? 'Great! I will meet you at the board. Click through as we play.'
-            : 'No problem. I will keep the coaching here when you want it.', illustration: option.value === 'yes' ? 'board' : 'coach' }];
+          return [{ id: 'tb_onboarding_response_tutorial_yes', text: "Let's walk on over to the board.", audio: 'tb_onboarding_response_tutorial_yes.mp3', illustration: 'board' }];
         }
         return null;
       },
@@ -229,20 +258,26 @@
     this.current = this.lines[this.index];
     this.charIndex = 0;
     this.typing = true;
+    this.typeStartedAt = clockNow(this.window);
+    this.typeFallbackDuration = speechDuration(this.current.text);
     this.renderShell();
     this.updateText();
     this.renderActions();
+    this.playRecordedAudio();
+    this.typeAudio = this.recordedAudio;
+    this.typeStartedAt = clockNow(this.window);
     if (this.current.onShow) this.current.onShow(this.current);
     this.onFocus(this.current.focus || null);
     if (this.prefersReducedMotion()) {
       this.charIndex = String(this.current.text || '').length;
       this.typing = false;
+      this.typeAudio = null;
       this.updateText();
       this.renderActions();
     }
     this.focusControl();
     if (!this.typing) return;
-    this.scheduleTick(45);
+    this.scheduleTick(0);
   };
 
   Controller.prototype.renderShell = function () {
@@ -323,22 +358,29 @@
   Controller.prototype.typeTick = function () {
     if (!this.active || !this.typing || !this.current) return;
     var text = String(this.current.text || '');
-    if (this.charIndex >= text.length) { this.finishTyping(); return; }
-    var ch = text.charAt(this.charIndex);
-    this.charIndex += 1;
+    if (!text.length || this.charIndex >= text.length) { this.finishTyping(); return; }
+    var progress = audioProgress(this.typeAudio, this.typeFallbackDuration);
+    if (progress == null) {
+      var elapsed = Math.max(0, clockNow(this.window) - this.typeStartedAt);
+      progress = this.typeFallbackDuration > 0 ? elapsed / this.typeFallbackDuration : 1;
+    }
+    progress = Math.max(0, Math.min(1, progress));
+    var previous = this.charIndex;
+    var next = progress >= 1 ? text.length : Math.floor(progress * text.length);
+    if (next < previous) next = previous;
+    if (!this.typeAudio && previous === 0 && next === 0 && text.length) next = 1;
+    this.charIndex = next;
     this.updateText();
-    if (this.soundEnabled) this.beep(ch);
-    if (this.charIndex >= text.length) { this.finishTyping(); return; }
-    var delay = 45;
-    if (/[.!?]/.test(ch)) delay = 140;
-    else if (/[,;:—]/.test(ch)) delay = 85;
-    this.scheduleTick(delay);
+    if (this.soundEnabled && !(this.current && this.current.audio) && next > previous) this.beep(text.charAt(next - 1));
+    if (progress >= 1 || this.charIndex >= text.length) { this.finishTyping(); return; }
+    this.scheduleTick(32);
   };
 
   Controller.prototype.finishTyping = function () {
     if (!this.current) return;
     if (this.timer != null && this.clearTimeout) this.clearTimeout(this.timer);
     this.timer = null;
+    this.typeAudio = null;
     this.charIndex = String(this.current.text || '').length;
     this.typing = false;
     this.updateText();
@@ -351,6 +393,7 @@
     this.playClick();
     if (this.typing) { this.finishTyping(); return; }
     if (this.current && this.current.options && this.current.options.length) return;
+    this.stopRecordedAudio();
     this.index += 1;
     if (this.index >= this.lines.length) this.close();
     else this.showCurrent();
@@ -365,6 +408,7 @@
     }
     if (!option) return;
     this.playClick();
+    this.stopRecordedAudio();
     var line = this.current, nextLines = null;
     if (this.onChoice) nextLines = this.onChoice(line, option);
     if (!nextLines && option.next) nextLines = typeof option.next === 'function' ? option.next() : option.next;
@@ -415,13 +459,81 @@
 
   Controller.prototype.toggleSound = function () {
     this.soundEnabled = !this.soundEnabled;
-    if (this.soundEnabled) this.playClick();
+    if (!this.soundEnabled) {
+      this.stopRecordedAudio();
+      this.typeAudio = null;
+      if (this.typing) this.finishTyping();
+    } else {
+      this.playClick();
+      if (this.active && this.typing) this.showCurrent();
+      else {
+        this.playRecordedAudio();
+        this.typeAudio = this.recordedAudio;
+      }
+    }
     if (this.root) {
       var button = this.root.querySelector('[data-dialogue-sound]');
       if (button) {
         button.textContent = this.soundEnabled ? 'SOUND ON' : 'SOUND OFF';
         button.setAttribute('aria-pressed', this.soundEnabled ? 'true' : 'false');
       }
+    }
+  };
+
+  Controller.prototype.recordedAudioPath = function (filename) {
+    if (!filename) return '';
+    var w = this.window;
+    if (w && w.VusalMatchFirstTutorial && w.VusalMatchFirstTutorial.audioPath) {
+      return w.VusalMatchFirstTutorial.audioPath(filename, w);
+    }
+    if (w && w.VUSAL_AUDIO_FILES && w.VUSAL_AUDIO_FILES[filename]) return w.VUSAL_AUDIO_FILES[filename];
+    var name = String(filename);
+    if (!/\.wav$/i.test(name)) name += '.wav';
+    return 'assets/audio/' + name;
+  };
+
+  Controller.prototype.stopRecordedAudio = function () {
+    this.audioRequest = (this.audioRequest || 0) + 1;
+    this.typeAudio = null;
+    if (this.recordedAudio) {
+      try { this.recordedAudio.pause(); } catch (e) {}
+      try { this.recordedAudio.currentTime = 0; } catch (e) {}
+    }
+    this.recordedAudio = null;
+  };
+
+  Controller.prototype.playRecordedAudio = function () {
+    if (!this.soundEnabled || this.audioDisabled || !this.current || !this.current.audio ||
+        !this.window || typeof this.window.Audio !== 'function') return false;
+    this.stopRecordedAudio();
+    var self = this, request = this.audioRequest, line = this.current;
+    var src = this.recordedAudioPath(line.audio);
+    if (!src) return false;
+    try {
+      var audio = new this.window.Audio(src);
+      this.recordedAudio = audio;
+      audio.preload = 'auto';
+      function failed() {
+        if (request !== self.audioRequest || self.current !== line) return;
+        self.recordedAudio = null;
+        if (self.typeAudio === audio) self.typeAudio = null;
+        if (self.typing) self.finishTyping();
+      }
+      audio.onended = function () {
+        if (request !== self.audioRequest || self.current !== line) return;
+        self.recordedAudio = null;
+        if (self.typeAudio === audio) self.typeAudio = null;
+        if (self.typing) self.finishTyping();
+      };
+      audio.onerror = failed;
+      var playing = audio.play();
+      if (playing && playing.catch) playing.catch(failed);
+      return true;
+    } catch (e) {
+      this.recordedAudio = null;
+      this.typeAudio = null;
+      if (this.typing) this.finishTyping();
+      return false;
     }
   };
 
