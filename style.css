@@ -636,7 +636,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,su
   *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
   .mt-overview-row{opacity:1;transform:none}
 }
-body.reduce-motion *,body.reduce-motion *::before,body.reduce-motion *::after,body.reduced-motion *,body.reduced-motion *::before,body.reduced-motion *::after{
+body.reduce-motion *,body.reduce-motion *::before,body.reduce-motion *::after,body.reduced-motion *,body.reduced-motion *::before,body.reduced-motion *::after,body.tutor-reduced-motion *,body.tutor-reduced-motion *::before,body.tutor-reduced-motion *::after{
   animation:none!important;transition:none!important;scroll-behavior:auto!important
 }
 

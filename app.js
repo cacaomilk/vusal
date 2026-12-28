@@ -25,7 +25,7 @@
   }
   function reducedMotion() {
     try {
-      if (document.body && document.body.classList && (document.body.classList.contains('reduce-motion') || document.body.classList.contains('reduced-motion'))) return true;
+      if (document.body && document.body.classList && (document.body.classList.contains('reduce-motion') || document.body.classList.contains('reduced-motion') || document.body.classList.contains('tutor-reduced-motion'))) return true;
       return !!(typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     } catch (e) { return false; }
   }
@@ -409,10 +409,12 @@
   }
 
   /* ---------------- match-first visual novel, recap, and public overview ---------------- */
+  // Automatic explanations belong to Tutor-enabled matches. Ordinary games
+  // keep their normal flow; the explicit recap and overview buttons still work.
   function matchFirstEnabled() {
     if (ui.tutorialMode) return false;
     if (ui.screen !== 'game' || !currentView()) return false;
-    if (ui.mode === 'local') return !!ui.localState && !ui.drill;
+    if (ui.mode === 'local') return !!(ui.localState && ui.practiceBot && ui.tutorMode && !ui.drill);
     if (ui.mode === 'online') return !!(online.tutor && online.tutor.enabled);
     return false;
   }
