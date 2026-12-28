@@ -3424,8 +3424,14 @@
     });
     $('#practiceMode').addEventListener('click', function (e) {
       var b = e.target.closest('button'); if (!b) return;
-      ui.practiceMode = b.dataset.mode === 'tutor' ? 'tutor' : 'bots';
+      var nextMode = b.dataset.mode === 'tutor' ? 'tutor' : 'bots';
+      var firstTutorSelection = nextMode === 'tutor' && ui.practiceMode !== 'tutor' && !ui.tutorIntroDone;
+      ui.practiceMode = nextMode;
       renderPracticeMode();
+      // TUTOR is the learner's explicit entry point to the retained intro.
+      // Open it as soon as that mode is chosen, not only after a second click
+      // on START TUTOR; completed profiles keep their normal practice controls.
+      if (firstTutorSelection) startTutorOnboarding();
     });
     $('#startPractice').addEventListener('click', function () { startPractice(); });
     if ($('#tutorDrills')) $('#tutorDrills').addEventListener('click', function (e) {
@@ -3764,6 +3770,14 @@
       $('#onlineForms').appendChild(note);
     }
     go('setup');
+    // A new local profile gets the retained introduction without requiring a
+    // second START TUTOR click. Room joins stay in their requested online flow;
+    // returning profiles keep the normal menu and explicit REPLAY INTRO control.
+    if (!params.get('room') && !ui.tutorIntroDone) {
+      ui.practiceMode = 'tutor';
+      renderPracticeMode();
+      startTutorOnboarding();
+    }
   }
   init();
 })();
