@@ -1009,6 +1009,8 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
           <label class="field" id="practiceBotsLabel">BOTS
             <div class="seg" id="practiceBots"><button data-n="1" class="on">1</button><button data-n="2">2</button><button data-n="3">3</button></div>
           </label>
+          <label class="checkline auto-bot-turns"><input type="checkbox" id="autoBotTurns" checked> Automatic bot turns · Tutor Bot + practice bots</label>
+          <p class="muted auto-bot-turns-help">On: bots take their turns automatically. Off: use PROMPT BOT or PROMPT TUTOR BOT.</p>
           <div class="checks">
             <label><input type="checkbox" id="optPracticeExact" checked> Exact roll needed to land on 100</label>
             <label><input type="checkbox" id="optPracticeSequence" checked> 3 → 7 → 13 wins in order · one step per turn</label>
@@ -8637,6 +8639,12 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     return ((after && after.signals) || []).filter(function (s) { return !old[signalId(s)]; });
   }
 
+  function overviewLogContext(row) {
+    var n = finiteNumber(row && row.logN);
+    if (n == null || n <= 0 || Math.floor(n) !== n) return '';
+    return 'MATCH LOG #' + n;
+  }
+
   function overviewWhy(event) {
     var supplied = String(event && event.why || '').trim();
     // Older payloads sometimes stored the numeric reason in `why`. Never
@@ -9602,8 +9610,11 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
       var el = this.document.createElement('article');
       el.className = 'mt-overview-row mt-row-' + row.tier;
       if (el.style && el.style.setProperty) el.style.setProperty('--row-index', String(this.revealed - 1));
+      var logContext = overviewLogContext(row);
       el.innerHTML = '<div class="mt-row-copy"><b>' + esc(row.label) + '</b>' +
-        '<span class="mt-row-tier">' + esc(row.tierLabel) + '</span><p class="mt-row-why">' + esc(row.why || overviewWhy(row)) + '</p></div>';
+        '<span class="mt-row-tier">' + esc(row.tierLabel) + '</span>' +
+        (logContext ? '<span class="mt-row-context">' + esc(logContext) + '</span>' : '') +
+        '<p class="mt-row-why">' + esc(row.why || overviewWhy(row)) + '</p></div>';
       list.appendChild(el);
       void el.offsetWidth;
       el.classList.add('is-revealed');
@@ -9679,6 +9690,7 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     TIER_ORDER: TIER_ORDER, TIER_LABELS: TIER_LABELS, RATING_SFX: RATING_SFX,
     SEEN_KEY: SEEN_KEY, SOUND_KEY: SOUND_KEY,
     audioPath: audioPath, snapshot: snapshot, buildOverview: buildOverview,
+    overviewLogContext: overviewLogContext,
     ClipPlayer: ClipPlayer, create: function (options) { return new Controller(options); }, Controller: Controller
   };
 });
@@ -11691,7 +11703,7 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     screen: 'setup', mode: 'menu', localState: null, privacySeat: null,
     confirmCard: null, localPlayers: 2, onlinePlayers: 4,
     cardFilter: 'All', cardQuery: '', light: false, noPrivacy: false, toastTimer: null,
-    prevState: null, practiceBot: false, botBusy: false, botTimer: null,
+    prevState: null, practiceBot: false, botBusy: false, botTimer: null, autoBotTurns: true,
     winScenario: null, winScenarioAttempted: false,
     tutorMode: false, practiceMode: 'bots', tutorNote: '', tutorNoteVersion: -1, tutorLesson: 0, tutorLessonManual: false,
     tutorialMode: false, tutorLevel: 'beginner', tutorExperience: '', tutorIntroDone: false, tutorial: null,
@@ -12791,7 +12803,16 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     try {
       storageSet('vusal.light', ui.light ? '1' : '0');
       storageSet('vusal.noPrivacy', ui.noPrivacy ? '1' : '0');
+      storageSet('vusal.autoBotTurns', ui.autoBotTurns ? '1' : '0');
     } catch (e) {}
+  }
+  function setAutoBotTurns(checked) {
+    ui.autoBotTurns = !!checked;
+    savePrefs();
+    // Do not leave a scheduled timer running after the preference changes.
+    stopBots();
+    if (ui.screen === 'game') render();
+    else renderPracticeMode();
   }
   function toast(msg) {
     var t = $('#toast');
@@ -12942,6 +12963,8 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     if (help) help.textContent = tutor ? TUTOR_DIALOGUE.tutorSetup : TUTOR_DIALOGUE.botSetup;
     var start = $('#startPractice');
     if (start) start.textContent = tutor ? 'START TUTOR' : 'START PRACTICE';
+    var autoBotTurns = $('#autoBotTurns');
+    if (autoBotTurns) autoBotTurns.checked = ui.autoBotTurns;
     var drills = $('#tutorDrills');
     if (drills) {
       var drillList = tutor && Coach ? (Coach.publicDrills ? Coach.publicDrills() : Coach.DRILLS) : [];
@@ -13508,10 +13531,18 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     var b = s.banners[0];
     return !b.pendingPids || b.pendingPids.indexOf(0) >= 0;
   }
+  function automaticBotTurns() {
+    return !!ui.autoBotTurns;
+  }
+  function drillBlocksBotTurn() {
+    return !!(ui.drill && (ui.drill.completed || ui.drill.assessment));
+  }
   function manualBotPrompt() {
     if (tutorDialogue && tutorDialogue.active) return false;
     if (ui.tutorialMode && ui.tutorial && ui.tutorial.paused) return false;
-    if (!ui.tutorMode || !ui.practiceBot || ui.mode !== 'local' || ui.screen !== 'game' || !ui.localState) return false;
+    if (drillBlocksBotTurn()) return false;
+    if (!ui.practiceBot || ui.mode !== 'local' || ui.screen !== 'game' || !ui.localState) return false;
+    if (automaticBotTurns()) return false;
     var v = ui.localState;
     if (v.phase !== 'turn' || v.gameover || v.lastElimination || ui.confirmCard || ui.logModalOpen || hasBlockingBanner(v)) return false;
     var actorSeat = focusSeat();
@@ -13524,25 +13555,26 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     return true;
   }
   function botPromptButtonHtml() {
-    return manualBotPrompt() ? '<button type="button" class="primary" data-bot-next>PROMPT TUTOR BOT</button>' : '';
+    var label = ui.tutorMode ? 'PROMPT TUTOR BOT' : 'PROMPT BOT';
+    return manualBotPrompt() ? '<button type="button" class="primary" data-bot-next>' + label + '</button>' : '';
   }
   function maybeBotTurn() {
     if (tutorDialogue && tutorDialogue.active) return;
     if (ui.tutorialMode && ui.tutorial && ui.tutorial.paused) return;
+    if (drillBlocksBotTurn()) return;
     if (ui.botBusy || !ui.practiceBot || ui.mode !== 'local' || ui.screen !== 'game' || !ui.localState) return;
+    if (!automaticBotTurns()) return;
     var v = ui.localState;
     if (v.phase !== 'turn' || v.gameover || v.lastElimination || hasBlockingBanner(v) || ui.confirmCard || ui.logModalOpen) return;
     var actorSeat = focusSeat();
     if (actorSeat <= 0 || !v.players[actorSeat]) return;
-    // Ordinary tutor drills keep bot actions learner-controlled. The guided
-    // tutorial instead lets its single gentle bot take a readable turn.
-    if (ui.tutorMode && !ui.tutorialMode) { ui.botBusy = false; return; }
     ui.botBusy = true;
     ui.botTimer = setTimeout(botAct, 900);
   }
   function botAct() {
     if (tutorDialogue && tutorDialogue.active) { ui.botBusy = false; return; }
     if (ui.tutorialMode && ui.tutorial && ui.tutorial.paused) { ui.botBusy = false; return; }
+    if (drillBlocksBotTurn()) { ui.botBusy = false; return; }
     if (!ui.practiceBot || ui.mode !== 'local' || ui.screen !== 'game' || !ui.localState) {
       ui.botBusy = false; return;
     }
@@ -13579,7 +13611,9 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
       ui.botBusy = false;
       return;
     }
-    if (ui.tutorMode && !ui.tutorialMode) {
+    if (!automaticBotTurns()) {
+      // A manual prompt advances exactly one bot action. The next action waits
+      // for another prompt instead of chaining into an automatic timer.
       ui.botBusy = false;
       render();
       return;
@@ -14477,7 +14511,7 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     }
     if (manualPrompt) {
       h += '<div class="waiting-note">' + esc(turnName) + ' is waiting for your prompt.</div>' +
-        '<button class="bigbtn secondary" data-bot-next>PROMPT TUTOR BOT</button>';
+        '<button class="bigbtn secondary" data-bot-next>' + (ui.tutorMode ? 'PROMPT TUTOR BOT' : 'PROMPT BOT') + '</button>';
     } else if (v.phase === 'lobby') h += '<p class="muted">Waiting for the host to start.</p>';
     else if (blocked) h += '<div class="waiting-note">' + (v.banner ? 'Waiting for banner confirmation…' : 'Resolving a card…') + '</div>';
     else if (!isActor) h += '<div class="waiting-note">Waiting for ' + esc(turnName) + '.</div>';
@@ -15334,6 +15368,9 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
       if (firstTutorSelection) startTutorOnboarding();
     });
     $('#startPractice').addEventListener('click', function () { startPractice(); });
+    if ($('#autoBotTurns')) $('#autoBotTurns').addEventListener('change', function () {
+      setAutoBotTurns(this.checked);
+    });
     if ($('#tutorDrills')) $('#tutorDrills').addEventListener('click', function (e) {
       if (e.target.closest('[data-open-drill-menu]')) { openDrillMenu(); return; }
       if (e.target.closest('[data-replay-tutor-intro]')) { startTutorOnboarding(); return; }
@@ -15662,12 +15699,15 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     try {
       ui.light = storageGet('vusal.light') === '1';
       ui.noPrivacy = storageGet('vusal.noPrivacy') === '1';
+      // Automatic turns remain the default for existing practice games.
+      ui.autoBotTurns = storageGet('vusal.autoBotTurns') !== '0';
     } catch (e) {}
     getTutorProfile();
     applyTutorSettings(ui.tutorSettings);
     renderTutorAccessibility();
     document.body.classList.toggle('light', ui.light);
     $('#optPrivacy').checked = ui.noPrivacy;
+    $('#autoBotTurns').checked = ui.autoBotTurns;
     $('#invertBtn').textContent = ui.light ? 'BLACK' : 'INVERT';
     var params = new URLSearchParams(location.search);
     if (params.get('room')) { $('#joinCode').value = params.get('room').toUpperCase(); $('#joinName').focus(); }

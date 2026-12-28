@@ -4,7 +4,7 @@
 
 This is a **local, non-pass-and-play tutor/drill prototype**. It recognizes actions at the existing engine/review boundary, measures them in VUSAL games, and offers heuristic legal-move guidance inside the existing tutor panel. It is not a chess engine or an optimal-play solver. The separate `move_analysis.js` module provides engine-boundary ratings/rankings for local and online match views; see **MOVE-ANALYSIS.md**. The existing opt-in online tutor and its public-view privacy boundary remain separate.
 
-The current branch also has learner-prompted controls for tutor/drill bot advancement. Ordinary practice bots retain their automatic timers. This UI behavior does not change engine legal moves or game outcomes.
+The practice setup’s **AUTOMATIC BOT TURNS** preference is shared by Tutor Bot, drill bots, and ordinary practice bots. It is on by default; when off, each bot action waits for **PROMPT TUTOR BOT** or **PROMPT BOT**. Completed drills and answer assessments remain learner-controlled. This UI behavior does not change engine legal moves, game outcomes, or online rooms.
 
 ## Action categories
 

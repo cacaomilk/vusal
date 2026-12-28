@@ -50,7 +50,7 @@ These are the editable `TUTOR_DIALOGUE` values. The tutor uses them for setup he
 - **BLEEPED DIALOGUE**, **HINT**, **EXPLAIN**, **NEXT LESSON**, drill guidance, and review lesson selection use the compact companion in local tutor games, guided tutorials, drills, and opted-in online Tutor panels. Ordinary speech is triggered by those controls or by clicking the icon.
 - Rating-reaction templates are **Brilliant move: {move}. {rating}/100 versus reference {reference}/100.**, **Good move: {move}. The reference rated it {rating}/100.**, **Forced move: {move} had only one legal strategic alternative.**, and **Review {move}: {tier} ({rating}/100 versus {reference}/100). Not a certain mistake.** They use only sanitized public move labels and ratings.
 - Explanations animate existing tiles, pawns, and side-panel elements. There are no board-covering explanation bubbles, zoomed boards, or spotlight overlays.
-- Automatic per-action tutorial narration and automatic match-start/drill speech are removed. Tutorial and drill bots remain learner-controlled through **PROMPT TUTOR BOT**; only the rare rated move reactions can speak without a click.
+- Automatic per-action tutorial narration and automatic match-start/drill speech are removed. Bot movement is controlled separately by the practice setup’s **AUTOMATIC BOT TURNS** preference: on schedules Tutor Bot, drill bots, and ordinary practice bots; off provides **PROMPT TUTOR BOT** or **PROMPT BOT**. Only the rare rated move reactions can speak without a click.
 - Occasional move reactions use sanitized, scored, non-private local events or the requesting online seat's sanitized analysis moves. They have a 14% chance and an eight-second cooldown. Random rolls, acknowledgements, unscored actions, and redacted private choices stay silent.
 
 ### Local tutor review copy (`app.js`, `tutor_review.js`)
@@ -69,7 +69,8 @@ These labels and templates belong to the optional game-over review, not to pass-
 
 ### Local move-recognition copy (`app.js`, `move_recognition.js`)
 
-- Bot advancement controls: **PROMPT BOT**, **PROMPT TUTOR BOT**, and “{name} is waiting for your prompt.” Ordinary practice bots retain their automatic timers; tutor/drill bots use the learner-prompted controls in this working branch.
+- Bot advancement controls: **AUTOMATIC BOT TURNS** (practice setup, on by default), **PROMPT BOT**, **PROMPT TUTOR BOT**, and “{name} is waiting for your prompt.” On schedules local practice bots; off requires one prompt per bot action. Completed drills and answer assessments remain learner-controlled. Online rooms are unchanged.
+- Practice setup copy: **Automatic bot turns · Tutor Bot + practice bots** and “On: bots take their turns automatically. Off: use PROMPT BOT or PROMPT TUTOR BOT.”
 - Live panel: **MOVE RECOGNITION · LOCAL HEURISTIC**, **LEGAL NOW**, **RANDOM ROLL**, **MANUAL ROLL**, **CARD PLAY**, **HOLD TURN**, **PROMPT CHOICE**, **CONTINUE**, and **OTHER ACTION**. The caveat is: "Random dice, board events, and card outcomes are review data—not automatic mistakes."
 - Private legal-move marker: **PRIVATE DECISION**. It does not list private options or a chosen card.
 - Review panel: **MOVE RECOGNITION · LOCAL HEURISTIC**, with count labels **random rolls**, **manual rolls**, **card plays**, **hold turns**, **prompt choices**, and **resolutions**.
