@@ -424,10 +424,33 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
 .tutor-move strong{font:800 11px/1.4 monospace}
 .move-recognition{border-color:var(--line);background:var(--soft)}
 .move-recognition p:last-child{margin-bottom:0}
-.tutor-drills{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0 12px}
+.tutor-drills{display:block;margin:8px 0 12px}
 .tutor-drills[hidden]{display:none}
 .drill-label{width:100%;font:800 9px/1.4 monospace;letter-spacing:.1em;color:var(--mute)}
 .tutor-drills button{font-size:9px;padding:6px 7px}
+.drill-menu-trigger{width:100%;text-align:left;letter-spacing:.08em}
+.drill-menu{position:fixed;inset:0;z-index:1300;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(0,0,0,.62)}
+.drill-menu-backdrop{position:absolute;inset:0;background:rgba(0,0,0,.28);cursor:pointer}
+.drill-menu-card{position:relative;z-index:1;width:min(780px,100%);max-height:90vh;overflow:auto;padding:22px;background:var(--paper);color:var(--ink);border:2px solid var(--ink);box-shadow:0 12px 40px rgba(0,0,0,.35);outline:none;animation:modal-enter .22s ease-out both}
+.drill-menu-card:focus{outline:3px solid var(--ink);outline-offset:3px}
+.drill-menu-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+.drill-menu-head h2{margin:4px 0 8px;font-size:24px}
+.drill-menu-head .kicker{margin:0}
+.drill-menu-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:18px 0}
+.drill-menu-item{display:flex;flex-direction:column;gap:5px;min-height:88px;padding:11px;border:1px solid var(--line2);background:var(--soft);color:var(--ink);text-align:left}
+.drill-menu-item:hover,.drill-menu-item:focus{border-color:var(--ink);background:var(--ink);color:var(--paper);outline:none}
+.drill-menu-item b{font-size:13px;line-height:1.25;overflow-wrap:anywhere}
+.drill-menu-item span{font-size:11px;line-height:1.4;color:var(--mute);overflow-wrap:anywhere}
+.drill-menu-item:hover span,.drill-menu-item:focus span{color:inherit}
+.drill-menu-footer{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;border-top:1px solid var(--line2);padding-top:14px}
+body.reduce-motion .drill-menu-card,body.reduced-motion .drill-menu-card,body.tutor-reduced-motion .drill-menu-card{animation:none!important}
+@media(max-width:600px){
+  .drill-menu{padding:8px;align-items:flex-end}
+  .drill-menu-card{max-height:96vh;padding:14px}
+  .drill-menu-head h2{font-size:20px}
+  .drill-menu-list{grid-template-columns:1fr}
+  .drill-menu-item{min-height:0}
+}
 .tutor-drill-assessment{border:1px solid var(--line2);padding:10px;margin:10px 0;background:var(--paper)}
 .tutor-drill-assessment>b{font:800 9px/1.4 monospace;letter-spacing:.08em;color:var(--mute)}
 .tutor-drill-assessment>p{font-size:11px;line-height:1.45;margin:6px 0}
@@ -484,9 +507,9 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
    backdrop, spotlight, or focus trap: each line and its controls share one flow. */
 .tutor-dialogue{position:relative;display:block;min-width:0;margin:0 0 16px;color:var(--ink);cursor:default}
 .tutor-intro-card{position:relative;width:100%;min-width:0;padding:14px;background:var(--soft);border:1px solid var(--line2);overflow-wrap:anywhere;animation:tutor-intro-enter .18s ease-out both}
-.tutor-dialogue-speaker{display:flex;align-items:center;flex-wrap:wrap;gap:9px;margin-bottom:10px}
+.tutor-dialogue-speaker{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:9px;margin-bottom:10px}
 .tutor-bot-mark{display:inline-flex;align-items:center;justify-content:center;flex:none;width:30px;height:30px;border:1px solid var(--line);font:800 11px/1 monospace}
-.tutor-dialogue-identity{flex:1;min-width:0}
+.tutor-dialogue-identity{min-width:0}
 .tutor-dialogue-speaker b{display:block;font:800 10px/1.2 monospace;letter-spacing:.14em;overflow-wrap:anywhere}
 .tutor-dialogue-speaker small{display:block;margin-top:3px;font:700 8px/1.2 monospace;letter-spacing:.1em;color:var(--mute);overflow-wrap:anywhere}
 .tutor-dialogue-sound{flex:none;margin-left:auto;border:1px solid var(--line2);background:none;padding:5px 6px;font:700 8px/1.2 monospace;letter-spacing:.06em;white-space:nowrap}
@@ -563,6 +586,38 @@ body.light .card-banner.alert .cb-kicker{color:#8b1a1a}
 .mt-row-brilliant{border-left-color:var(--ink)}
 .mt-row-forced{border-left-style:dashed}
 .mt-overview-method{font-size:10px;line-height:1.45;margin:12px 0 0}
+.mt-tier{transition:transform .3s cubic-bezier(.22,1,.36,1),border-color .3s ease,background .3s ease}
+.mt-tier>span{display:inline-block}
+.mt-tier>b{display:inline-block;min-width:1.2em;margin-left:3px;font-size:11px;text-align:center}
+.mt-tier.is-ticking{animation:mt-tier-tick .48s cubic-bezier(.22,1,.36,1) both}
+.mt-tally-track{height:5px;margin:2px 0 5px;background:var(--line);overflow:hidden}
+.mt-tally-track>span{display:block;width:0;height:100%;background:var(--ink);transition:width .58s cubic-bezier(.22,1,.36,1)}
+.mt-tally-progress{margin:0 0 10px;font:700 9px/1.4 monospace;letter-spacing:.08em;color:var(--mute)}
+.mt-row-tier{display:inline-block!important;margin:3px 0 2px!important;padding:1px 5px;border:1px solid var(--line2);color:var(--ink)!important;letter-spacing:.04em}
+.mt-row-why{margin:5px 0 0;font:400 12px/1.45 inherit;color:var(--ink);overflow-wrap:anywhere}
+.mt-overview-row.is-revealed{animation:mt-overview-row-in .52s cubic-bezier(.22,1,.36,1) both}
+@keyframes mt-tier-tick{0%{transform:scale(1)}45%{transform:scale(1.12);background:var(--soft)}100%{transform:scale(1)}}
+@keyframes mt-overview-row-in{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}
+/* Bounded drill completion and the public post-drill lesson watch. These use
+   the same modal/option motion language as the tutorial, not onboarding. */
+.tutor-post-drill{max-height:92vh;overflow:auto}
+.tutor-post-drill h2{margin:4px 0 10px}
+.drill-outcome{font-size:15px;line-height:1.5;white-space:pre-wrap}
+.tutor-post-drill-watch{margin:12px 0;padding:10px;border:1px solid var(--line2);background:var(--soft)}
+.tutor-post-drill-watch b{display:block;font:800 10px/1.4 monospace;letter-spacing:.08em}
+.tutor-post-drill-watch p{margin:5px 0 0;font-size:12px;line-height:1.45}
+.tutor-post-drill-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+.tutor-post-drill-options .tutor-dialogue-option{min-height:52px;animation:tutor-option-float .32s cubic-bezier(.2,.8,.3,1.15) both;animation-delay:calc(80ms + var(--option-index,0) * 55ms)}
+.tutor-post-drill-options .tutor-dialogue-option:nth-child(2){--option-index:1}
+.tutor-post-drill-options .tutor-dialogue-option:nth-child(3){--option-index:2}
+.tutor-post-drill-options .tutor-dialogue-option:nth-child(4){--option-index:3}
+.drill-scenario-note,.lesson-watch-badge{margin:8px 0;padding:8px;border:1px solid var(--line2);background:var(--soft)}
+.drill-scenario-note b,.lesson-watch-badge b{display:block;font:800 9px/1.4 monospace;letter-spacing:.07em}
+.drill-scenario-note p,.lesson-watch-badge p{margin:4px 0 0;font-size:11px;line-height:1.4}
+.lesson-watch-badge>span{display:inline-block;margin-top:4px;font:800 8px/1.4 monospace;letter-spacing:.06em}
+.lesson-watch-review{margin:12px 0;padding:10px;border:1px solid var(--line2);background:var(--soft)}
+.lesson-watch-review b{display:block;font:800 10px/1.4 monospace;letter-spacing:.07em}
+.lesson-watch-review p{margin:5px 0 0;font-size:12px;line-height:1.45}
 .mt-board-highlight{animation:mt-board-highlight .9s ease-out both}
 .mt-turn-highlight,.mt-hand-highlight,.mt-card-highlight,.mt-log-highlight,.mt-privacy-highlight{animation:mt-element-highlight .85s ease-out both}
 .mt-die-highlight{animation:mt-die-highlight .75s ease-in-out both}
@@ -616,7 +671,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,su
 .die{transform-origin:center;transition:transform .2s ease,box-shadow .2s ease}
 .die.is-rolling{animation:die-tumble .58s cubic-bezier(.22,1,.36,1) both}
 .pawn{transition:transform .18s ease;will-change:transform}
-.pawn.flip-animating{animation:none!important}
+.pawn.flip-animating:not(.mt-fx-pawn-focus):not(.mt-fx-pawn-glide):not(.mt-fx-pawn-climb):not(.mt-fx-pawn-slide):not(.mt-fx-dragback){animation:none!important}
 .pawn.moved{animation:pawn-move .52s cubic-bezier(.22,1,.36,1) both}
 .tile.here.here-pulse{animation:current-tile-pulse .8s ease-out both}
 .prow.current.turn-changed{animation:turn-row-in .34s cubic-bezier(.22,1,.36,1) both}
@@ -646,6 +701,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,su
 @keyframes companion-enter{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
 @keyframes companion-speaking{0%,100%{transform:scale(1)}45%{transform:scale(1.08)}}
 @keyframes mt-subtitle-in{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
+@keyframes mt-subtitle-pawn-focus-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
 @keyframes tutor-pawn-glide{0%{transform:translate(var(--tutor-from-x,0),var(--tutor-from-y,0)) scale(.92)}65%{transform:translate(0,0) scale(1.07)}100%{transform:translate(0,0) scale(1)}}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
@@ -726,6 +782,116 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
   .tutor-modal-card,.tutor-dialogue-option,.tutor-dialogue-text.typing::after,.tile.tutor-tile-glow,.pawn.tutor-pawn-glide,.tutor-element-glow{animation:none!important}
   #board{transition:none!important;transform:none!important}
   .pawn.tutor-pawn-glide{transform:none!important}
+}
+
+/* ---------- manifest-driven match-first visual effects ---------- */
+/* These classes decorate the ordinary match rather than replacing it with a
+   separate lesson or scenario screen. The opening camera/pawn/dim states stay
+   for their dialogue beat; the controller clears them on the next beat/close. */
+.mt-fx-match-enter{animation:mt-fx-match-enter .7s cubic-bezier(.2,.8,.2,1) both}
+.mt-fx-turn-enter{animation:mt-fx-turn-enter .65s ease-out both}
+.mt-fx-borders{animation:mt-fx-borders .85s ease-out both}
+.mt-subtitle.mt-fx-subtitle-bottom{animation:mt-fx-subtitle-bottom .42s cubic-bezier(.2,.8,.2,1) both}
+/* The opening pawn is on the bottom-right tile. Move only these subtitles
+   left so the dialogue never covers the pawn whose glow we are asking users
+   to notice. Other dialogue keeps the established centered bottom position. */
+.mt-subtitle.mt-subtitle-pawn-focus{left:22px;transform:none;width:min(60vw,620px)}
+.mt-subtitle.mt-subtitle-pawn-focus.animate{animation:mt-subtitle-pawn-focus-in .28s cubic-bezier(.2,.8,.2,1) both}
+.mt-fx-board-slide{animation:mt-fx-board-slide .8s cubic-bezier(.2,.8,.2,1) both}
+.mt-fx-camera-zoom{animation:mt-fx-camera-zoom .65s ease-out both;transform-origin:85% 50%}
+.mt-fx-camera-hold{animation:mt-fx-camera-hold .65s ease-out both;transform-origin:85% 50%}
+/* Dimming is a held visual state, not a pulse that finishes while the line
+   is still being read. The transition also avoids a flash when beat 4 starts. */
+.mt-fx-dim{opacity:.42;transition:opacity .35s ease}
+.mt-fx-zoom-out{animation:mt-fx-zoom-out .75s ease-out both;transform-origin:50% 50%}
+.mt-fx-ordinary-ui{animation:mt-fx-ordinary-ui .8s ease-out both}
+.bigbtn.mt-fx-roll-light{animation:mt-fx-roll-light .8s ease-in-out both}
+.die.mt-fx-die-light{animation:mt-fx-die-light .8s ease-in-out both}
+.die.mt-fx-die-roll{animation:mt-fx-die-roll .8s ease-in-out both}
+.die.mt-fx-die-pulse{animation:mt-fx-die-pulse .8s ease-in-out both}
+.pawn.mt-fx-pawn-focus{animation:none;z-index:5;transform:scale(1.65);filter:drop-shadow(0 0 7px var(--ink)) drop-shadow(0 0 2px var(--paper));transition:transform .45s cubic-bezier(.2,.8,.2,1),filter .35s ease}
+.pawn.mt-fx-pawn-glide{animation:mt-fx-pawn-glide .8s cubic-bezier(.2,.8,.2,1) both}
+.pawn.mt-fx-pawn-climb{animation:mt-fx-pawn-climb .8s cubic-bezier(.2,.8,.2,1) both}
+.pawn.mt-fx-pawn-slide{animation:mt-fx-pawn-slide .8s ease-in-out both}
+.pawn.mt-fx-dragback{animation:mt-fx-dragback .8s ease-in-out both}
+.board .tile.mt-fx-pawn-origin{animation:mt-fx-pawn-origin .8s ease-out both;overflow:visible;z-index:3}
+#board.mt-fx-environment-dim .tile{opacity:.38;transition:opacity .35s ease}
+#board.mt-fx-environment-dim .tile.mt-fx-pawn-origin{opacity:1}
+.mt-fx-tile-glow,.board .tile.mt-fx-tile-glow{animation:mt-fx-tile-glow .85s ease-out both}
+.mt-fx-ladder-glow,.board .tile.mt-fx-ladder-glow{animation:mt-fx-ladder-glow .85s ease-out both}
+.mt-fx-snake-trail,.board .tile.mt-fx-snake-trail{animation:mt-fx-snake-trail .85s ease-out both}
+.board .tile.mt-fx-even-highlight{animation:mt-fx-even-highlight .65s ease-out both}
+.mt-fx-card-flip,.card-banner.mt-fx-card-flip{animation:mt-fx-card-flip .8s ease-in-out both}
+.mt-fx-card-play,.card-banner.mt-fx-card-play{animation:mt-fx-card-play .8s ease-out both}
+.mt-fx-hand{animation:mt-fx-hand .85s ease-out both}
+.mt-fx-privacy{position:relative;animation:mt-fx-privacy .85s ease-out both}
+.mt-fx-privacy::after{content:"PRIVATE";position:absolute;right:8px;top:8px;padding:3px 5px;border:1px solid currentColor;background:var(--paper);font:700 8px/1 monospace;letter-spacing:.08em;pointer-events:none}
+.mt-fx-log{animation:mt-fx-log .85s ease-out both}
+.logline.mt-fx-log-line{animation:mt-fx-log-line .7s ease-out both}
+.logline.mt-fx-rating,.match-analysis.mt-fx-rating{animation:mt-fx-rating .85s ease-out both}
+.board .tile.mt-fx-nemo-wave{animation:mt-fx-nemo-wave .85s ease-in-out both}
+.board .tile.mt-fx-finish-dim{animation:mt-fx-finish-dim .85s ease-out both}
+.board .tile.mt-fx-finish-pulse{animation:mt-fx-finish-pulse .85s ease-in-out both}
+.mt-fx-sequence{animation:mt-fx-sequence .85s ease-in-out both}
+.mt-fx-win{animation:mt-fx-win .9s ease-out both}
+.mt-fx-result{animation:mt-fx-result .9s ease-out both}
+#overlay .modal.mt-fx-prompt{animation:mt-fx-prompt .85s ease-in-out both}
+#overlay.privacy-screen.mt-fx-privacy-veil{animation:mt-fx-privacy-veil .85s ease-out both}
+/* Compose directions that share an element instead of letting the last class
+   silently cancel the earlier transition. */
+#board.mt-fx-borders.mt-fx-board-slide{animation:mt-fx-borders .85s ease-out both,mt-fx-board-slide .8s cubic-bezier(.2,.8,.2,1) both}
+#board.mt-fx-zoom-out.mt-fx-ordinary-ui{animation:mt-fx-zoom-out .75s ease-out both,mt-fx-ordinary-ui .8s ease-out both}
+@keyframes mt-fx-match-enter{from{opacity:.25;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+@keyframes mt-fx-turn-enter{from{opacity:.35;transform:translateX(12px)}to{opacity:1;transform:translateX(0)}}
+@keyframes mt-fx-borders{0%,100%{box-shadow:0 0 0 0 transparent}45%{box-shadow:0 0 0 4px var(--ink),0 0 0 12px transparent}}
+@keyframes mt-fx-subtitle-bottom{from{opacity:0;transform:translate(-50%,18px)}to{opacity:1;transform:translate(-50%,0)}}
+@keyframes mt-fx-board-slide{from{transform:translateX(-18px);opacity:.65}to{transform:translateX(0);opacity:1}}
+@keyframes mt-fx-camera-zoom{from{transform:scale(1)}to{transform:scale(1.1)}}
+@keyframes mt-fx-camera-hold{from{transform:scale(1.1)}to{transform:scale(1.14)}}
+@keyframes mt-fx-dim{0%,100%{opacity:.42}}
+@keyframes mt-fx-zoom-out{from{transform:scale(1.045)}to{transform:scale(1)}}
+@keyframes mt-fx-ordinary-ui{from{filter:contrast(1.2);opacity:.7}to{filter:none;opacity:1}}
+@keyframes mt-fx-roll-light{0%,100%{box-shadow:none;filter:none}45%{box-shadow:0 0 0 3px var(--ink);filter:contrast(1.25)}}
+@keyframes mt-fx-die-light{0%,100%{box-shadow:none}45%{box-shadow:0 0 0 3px var(--ink)}}
+@keyframes mt-fx-die-roll{0%,100%{transform:rotate(0) scale(1)}35%{transform:rotate(-14deg) scale(1.12)}70%{transform:rotate(12deg) scale(1.08)}}
+@keyframes mt-fx-die-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.18)}}
+@keyframes mt-fx-pawn-focus{0%,100%{transform:scale(1)}50%{transform:scale(1.35);filter:drop-shadow(0 0 4px var(--ink))}}
+@keyframes mt-fx-pawn-glide{from{transform:translate(var(--tutor-from-x,0px),var(--tutor-from-y,0px)) scale(.9)}to{transform:translate(0,0) scale(1)}}
+@keyframes mt-fx-pawn-climb{from{transform:translate(var(--tutor-from-x,0px),var(--tutor-from-y,0px)) scale(.9)}55%{transform:translate(0,-5px) scale(1.15)}to{transform:translate(0,0) scale(1)}}
+@keyframes mt-fx-pawn-slide{from{transform:translate(var(--tutor-from-x,0px),var(--tutor-from-y,0px))}to{transform:translate(0,0)}}
+@keyframes mt-fx-dragback{from{transform:translate(0,0)}45%{transform:translate(var(--tutor-from-x,0px),var(--tutor-from-y,0px)) scale(.85)}to{transform:translate(0,0)}}
+@keyframes mt-fx-pawn-origin{0%,100%{box-shadow:none}45%{box-shadow:inset 0 0 0 3px var(--ink)}}
+@keyframes mt-fx-tile-glow{0%,100%{box-shadow:none;filter:none}45%{box-shadow:inset 0 0 0 3px var(--ink);filter:contrast(1.2)}}
+@keyframes mt-fx-ladder-glow{0%,100%{background:var(--paper)}45%{background:var(--soft);box-shadow:inset 0 0 0 3px var(--ink)}}
+@keyframes mt-fx-snake-trail{0%,100%{filter:none;transform:translateX(0)}45%{filter:drop-shadow(0 0 4px var(--ink));transform:translateX(3px)}}
+@keyframes mt-fx-even-highlight{from{background:var(--paper);box-shadow:inset 0 0 0 0 var(--ink)}to{background:var(--soft);box-shadow:inset 0 0 0 3px var(--ink)}}
+@keyframes mt-fx-card-flip{0%,100%{transform:rotateY(0)}50%{transform:rotateY(18deg) scale(1.04)}}
+@keyframes mt-fx-card-play{from{opacity:.4;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@keyframes mt-fx-hand{0%,100%{box-shadow:none}45%{box-shadow:0 0 0 3px var(--ink)}}
+@keyframes mt-fx-privacy{0%,100%{box-shadow:none}45%{box-shadow:0 0 0 3px var(--ink)}}
+@keyframes mt-fx-log{0%,100%{box-shadow:none}45%{box-shadow:0 0 0 2px var(--ink)}}
+@keyframes mt-fx-log-line{from{opacity:.45;transform:translateX(5px)}to{opacity:1;transform:translateX(0)}}
+@keyframes mt-fx-rating{0%,100%{filter:none}45%{filter:contrast(1.3);box-shadow:0 0 0 2px var(--ink)}}
+@keyframes mt-fx-nemo-wave{0%,100%{transform:translateY(0)}45%{transform:translateY(4px)}}
+@keyframes mt-fx-finish-dim{0%,100%{opacity:1}45%{opacity:.35}}
+@keyframes mt-fx-finish-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
+@keyframes mt-fx-sequence{0%,100%{transform:scale(1)}50%{transform:scale(1.45)}}
+@keyframes mt-fx-win{0%,100%{transform:scale(1)}50%{transform:scale(1.018);filter:drop-shadow(0 0 5px var(--ink))}}
+@keyframes mt-fx-result{from{opacity:.5;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
+@keyframes mt-fx-prompt{0%,100%{box-shadow:none}50%{box-shadow:0 0 0 4px var(--ink)}}
+@keyframes mt-fx-privacy-veil{from{opacity:.55}to{opacity:1}}
+@media(max-width:720px){
+  .mt-subtitle.mt-subtitle-pawn-focus{left:12px;bottom:74px;width:min(70vw,620px)}
+}
+@media(prefers-reduced-motion:reduce){
+  #board.mt-fx-camera-zoom,#board.mt-fx-camera-hold{transform:none!important}
+  .pawn.mt-fx-pawn-focus{transform:none!important;filter:none!important}
+  #board.mt-fx-environment-dim .tile,.mt-fx-dim{opacity:1!important}
+}
+@media(max-width:520px){
+  .tutor-post-drill-options{grid-template-columns:1fr}
+  .tutor-post-drill{padding:12px}
+  .lesson-watch-badge p{font-size:10px}
 }
 
 </style>
@@ -1004,6 +1170,7 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
   </main>
 
   <div id="tutorDialogue" class="tutor-dialogue" hidden></div>
+  <div id="drillMenu" class="drill-menu" hidden></div>
   <div id="mobileBar" class="mobile-bar" hidden></div>
   <div id="overlay" class="overlay" hidden></div>
   <div id="matchFirstTutorial" hidden></div>
@@ -4080,13 +4247,13 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
   };
   var TIER_THRESHOLDS = { brilliant: 15, mistake: 5, blunder: 15 };
   var TIER_REASONS = {
-    brilliant: 'At least 15 points above the reference heuristic.',
-    good: 'Matches the reference or improves on it by less than 15 points.',
-    forced: 'Only one legal strategic alternative was available.',
-    inaccuracy: 'Between 1 and 4 points below the reference heuristic.',
-    mistake: 'Between 5 and 14 points below the reference heuristic.',
-    blunder: 'At least 15 points below the reference heuristic.',
-    unscored: 'No reliable scored comparison is available.'
+    brilliant: 'A strong decision in this public scenario.',
+    good: 'A sound decision in this public scenario.',
+    forced: 'Only one legal strategic choice was available.',
+    inaccuracy: 'Review the alternative landing or card timing.',
+    mistake: 'Review the decision and try a different line.',
+    blunder: 'Review the risk and choose a safer line next time.',
+    unscored: 'No reliable scenario rating is available.'
   };
   function tierLabel(tier) { return TIER_LABELS[tier] || TIER_LABELS.unscored; }
   function tierReason(tier) { return TIER_REASONS[tier] || TIER_REASONS.unscored; }
@@ -4592,10 +4759,117 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     if (!scored && category === CATEGORIES.RANDOM_ROLL) return 'Rolling is a legal action, but the die result is random. The roll outcome is not scored as a mistake.';
     if (!scored && category === CATEGORIES.ACKNOWLEDGMENT) return 'This is a resolution action, not a strategic move; it is not rated.';
     if (!scored) return 'This action could not be compared reliably with the reference policy; it is left unscored.';
-    if (comparison === 'matches_reference') return 'Chosen action matches the transparent heuristic reference policy.';
-    if (comparison === 'matches_reference_rating') return 'Chosen action has the same heuristic score as the reference, but is a different legal action.';
-    if (comparison === 'better_than_reference') return 'Chosen action scored above the reference heuristic; this is still not proof of optimal play.';
-    return 'Chosen action scored ' + rating + '/100 versus reference ' + referenceRating + '/100. Review the decision; this is not a certain mistake.';
+    if (comparison === 'matches_reference') return 'Chosen action fits the transparent review policy; use the scenario note to see why.';
+    if (comparison === 'matches_reference_rating') return 'Chosen action is a different legal line with the same review signal; compare the public consequences.';
+    if (comparison === 'better_than_reference') return 'Chosen action created a useful public position; name the cue that made it work.';
+    return 'Review this decision against the visible situation; the rating is only a review signal, not a certain mistake.';
+  }
+
+  // The numeric comparison is useful to the analysis engine, but learners do
+  // not need a table of heuristic scores.  Keep a short, concrete explanation
+  // beside each event instead.  These strings are built only from public
+  // action/state facts (or the learner's own card), never from another hand or
+  // a private prompt.
+  function cleanScenarioWhy(value) {
+    var text = String(value == null ? '' : value).replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
+    return text.slice(0, 280);
+  }
+  function hasTag(tags, tag) { return Array.isArray(tags) && tags.indexOf(tag) >= 0; }
+  function scenarioWhyFromEvent(event) {
+    event = event || {};
+    if (event.privateOptions) return 'Private choice details are redacted; no rating or scenario comparison is exposed.';
+    var supplied = cleanScenarioWhy(event.why);
+    if (supplied && !/(?:\b\d+\s*\/\s*100\b|\breference\s+(?:\d|rating|score)|\bheuristic\s+score|\brating\s+delta\b)/i.test(supplied)) return supplied;
+    var tags = Array.isArray(event.tags) ? event.tags : [];
+    var chosen = event.chosen && typeof event.chosen === 'object' ? event.chosen : {};
+    var label = String(chosen.label || 'that move');
+    if (chosen.privateOptions || /private (?:decision|choice)/i.test(label)) return 'Private choice details are redacted; no scenario comparison is exposed.';
+    if (hasTag(tags, 'nemo_exact_chosen') || hasTag(tags, 'nemo_exact_opportunity')) {
+      return 'You used the Point Nemo arithmetic to plan the escape. Count the two-tile drag before choosing the roll.';
+    }
+    if (hasTag(tags, 'exact_finish_chosen') || hasTag(tags, 'exact_finish')) {
+      return 'You used the exact finish. Before your next roll, check which face lands exactly on 100.';
+    }
+    if (hasTag(tags, 'sequence_chosen') || hasTag(tags, 'sequence_planning')) {
+      return 'You advanced the 3 → 7 → 13 sequence. Keep each sequence step on a separate turn.';
+    }
+    if (hasTag(tags, 'snake_risk')) {
+      return 'A snake was on the landing. Compare the other die faces for a safer route next time.';
+    }
+    if (hasTag(tags, 'ladder_opportunity')) {
+      return 'A ladder was available on the landing. Weigh that boost against the other faces.';
+    }
+    if (hasTag(tags, 'holding_cards')) {
+      return 'You ended with a playable card in hand. Decide whether to spend it now or preserve it for defence or a future line.';
+    }
+    if (hasTag(tags, 'no_playable_card')) {
+      return 'No playable card was available, so ending the turn avoided an unnecessary card decision.';
+    }
+    if (hasTag(tags, 'instant_win_card')) {
+      return 'You used a card with an immediate winning effect. Check whether another player can counter it before you play it.';
+    }
+    if (hasTag(tags, 'defense_card') || hasTag(tags, 'defense_timing')) {
+      return 'You considered a defensive card. Holding it can help later, but it also ties up a card you could use now.';
+    }
+    if (hasTag(tags, 'good_card') || hasTag(tags, 'bad_card') || hasTag(tags, 'vertigo_card')) {
+      return 'You made a card decision in this position. Compare playing it now with holding it for a later line.';
+    }
+    if (hasTag(tags, 'public_choice')) {
+      return 'You chose ' + label + ' in a public decision. Compare the visible consequences; hidden hands remain unknown.';
+    }
+    return 'Review the public situation at this decision point. Compare the next landing and card risk, then name the trade-off you would choose.';
+  }
+  function scenarioWhyForAction(before, after, chosen, comparison, tags, cardId) {
+    chosen = chosen || {};
+    var action = chosen.action || {}, pid = actionPid(before || {}, action);
+    if (chosen.privateOptions || /private (?:decision|choice)/i.test(String(chosen.label || ''))) {
+      return 'Private choice details are redacted; no scenario comparison is exposed.';
+    }
+    var p = player(before, pid), q = player(after, pid);
+    var from = p ? number(p.tile, 0) : null, to = q ? number(q.tile, from) : from;
+    var raw = action.type === 'ROLL' && action.value != null && action.value !== '' ? Number(action.value) : null;
+    if (raw == null && after && after.lastDieRaw != null && action.type === 'ROLL') raw = Number(after.lastDieRaw);
+    var target = from != null && raw != null && isFinite(raw) ? from + raw : null;
+    var seqBefore = p ? number(p.seq, 0) : 0, seqAfter = q ? number(q.seq, seqBefore) : seqBefore;
+    var id = String(cardId || chosen.cardId || '').toLowerCase();
+    if (!id && action.type === 'PLAY_CARD' && p && p.hand) {
+      var card = p.hand.filter(function (c) { return c.uid === action.uid; })[0];
+      id = String(card && card.id || '').toLowerCase();
+    }
+    if (from != null && from <= 0) {
+      if (to === 1 || hasTag(tags, 'nemo_exact_chosen')) return 'You used the Point Nemo arithmetic to escape. Count the two-tile drag before choosing the roll.';
+      if (to <= -9) return 'Point Nemo took you to the danger zone. On the next turn, calculate the drag and the roll needed to escape before rolling.';
+      return 'You made a Point Nemo recovery decision. Compare the drag, the exact escape roll, and the risk of overshooting zero.';
+    }
+    if (target === 100 || to === 100) return 'You reached the exact finish. Keep checking which die face lands exactly on 100 before you roll.';
+    if (target != null && target > 100 && to === from) return 'The roll overshot 100, so you stayed in place. From tile ' + from + ', look for the exact face instead of the largest number.';
+    if (seqAfter > seqBefore) return 'You advanced the 3 → 7 → 13 sequence. Keep each sequence step on a separate turn and check the next tile.';
+    if (target != null && E && E.SNAKES && E.SNAKES[target] != null && to === Number(E.SNAKES[target])) {
+      return 'You landed on the snake at ' + target + ' and moved to ' + to + '. Compare the other faces for a safer route next time.';
+    }
+    if (target != null && E && E.LADDERS && E.LADDERS[target] != null && to === Number(E.LADDERS[target])) {
+      return 'You took the ladder at ' + target + ' to ' + to + '. Weigh that boost against the other possible landings.';
+    }
+    if (action.type === 'END_TURN') {
+      var playable = playableCards(p).length;
+      if (playable) return 'You ended with ' + playable + ' playable card' + (playable === 1 ? '' : 's') + ' in hand. Was that a deliberate hold for defence or a future line?';
+      return 'No playable card was available, so ending the turn avoided an unnecessary card decision.';
+    }
+    if (action.type === 'PLAY_CARD') {
+      if (id === 'gc10' || id === 'vc34' || id === 'vc35') return 'You used an immediate winning card. Check for a counter before playing it in a normal match.';
+      if (id) return 'You played ' + id.toUpperCase() + '. Compare spending it now with holding it for defence or a later line.';
+      return 'You played a card in this position. Compare the immediate effect with the value of keeping it in hand.';
+    }
+    if (action.type === 'ANSWER') {
+      return 'You chose ' + String(chosen.label || 'an option') + ' in this public decision. Compare the visible consequences; hidden hands remain unknown.';
+    }
+    if (action.type === 'ROLL' && from != null && to != null) {
+      return 'You rolled from tile ' + from + ' to ' + to + '. Before the next roll, check the landing for a snake, ladder, draw, or exact-finish risk.';
+    }
+    if (from != null && to != null && from !== to) return 'You moved from tile ' + from + ' to ' + to + '. Compare the next landing, snake or ladder, and card draw before your next roll.';
+    if (comparison === 'better_than_reference') return 'This public choice created a useful position. Name the landing or card advantage that made it work so you can repeat it.';
+    if (comparison === 'matches_reference' || comparison === 'matches_reference_rating') return 'This public choice fit the situation. Name the cue you noticed so you can recognise it next time.';
+    return scenarioWhyFromEvent({ tags: tags || [], chosen: chosen, cardId: cardId });
   }
 
   function sanitizeEvent(event, options) {
@@ -4646,6 +4920,8 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     var tier = scored && isFinite(rating) && isFinite(referenceRating)
       ? tierForDelta(rating - referenceRating, true, alternativeCount) : TIERS.UNSCORED;
     if (privateOptions) tier = TIERS.UNSCORED;
+    var scenarioWhy = privateOptions ? 'Private choice details are redacted; no rating or scenario comparison is exposed.' :
+      scenarioWhyFromEvent(Object.assign({}, event, { tags: tags, chosen: chosen, cardId: cardId }));
     var out = { actionType: type || 'OTHER', pid: pid, seat: pid, category: category,
       recognitionCategory: category, chosen: chosen, referenceMove: reference,
       rating: scored ? rating : null,
@@ -4653,7 +4929,7 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
       ratingDelta: scored ? rating - referenceRating : null,
       comparison: comparison, scored: scored, privateOptions: privateOptions,
       tier: tier, tierLabel: tierLabel(tier), tierReason: tierReason(tier), alternativeCount: alternativeCount,
-      tags: tags, cardId: cardId, manualValue: manualValue,
+      tags: tags, cardId: cardId, manualValue: manualValue, why: scenarioWhy,
       promptOp: !privateOptions ? safePromptOp(event.promptOp) : null,
       logN: logN, cites: cites,
       reason: reasonFor(category, comparison, scored, rating, referenceRating, privateOptions) };
@@ -4704,10 +4980,10 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     else if (!scored && chosen.category === CATEGORIES.RANDOM_ROLL) reason = 'Rolling is a legal action, but the die result is random. The roll outcome is not scored as a mistake.';
     else if (!scored && chosen.category === CATEGORIES.ACKNOWLEDGMENT) reason = 'This is a resolution action, not a strategic move; it is not rated.';
     else if (!scored) reason = 'This action could not be compared reliably with the reference policy; it is left unscored.';
-    else if (comparison === 'matches_reference') reason = 'Chosen action matches the transparent heuristic reference policy.';
-    else if (comparison === 'matches_reference_rating') reason = 'Chosen action has the same heuristic score as the reference, but is a different legal action.';
-    else if (comparison === 'better_than_reference') reason = 'Chosen action scored above the reference heuristic; this is still not proof of optimal play.';
-    else reason = 'Chosen action scored ' + rating + '/100 versus reference ' + referenceRating + '/100. Review the decision; this is not a certain mistake.';
+    else if (comparison === 'matches_reference') reason = 'Chosen action fits the transparent review policy; use the scenario note to see why.';
+    else if (comparison === 'matches_reference_rating') reason = 'Chosen action is a different legal line with the same review signal; compare the public consequences.';
+    else if (comparison === 'better_than_reference') reason = 'Chosen action created a useful public position; name the cue that made it work.';
+    else reason = 'Review this decision against the visible situation; the rating is only a review signal, not a certain mistake.';
     var cardId = chosen.cardId || (action.type === 'PLAY_CARD' && player(before, pid) ? (player(before, pid).hand.filter(function (c) { return c.uid === action.uid; })[0] || {}).id : null);
     var manualValue = action.type === 'ROLL' && action.value != null && action.value !== '' ? Number(action.value) : null;
     var logs = newLogs(before, after), logN = null, cites = [];
@@ -4720,12 +4996,14 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
         cites = logs.slice(-2).map(function (l) { return number(l.n, 0); }).filter(function (n) { return n > 0; });
       }
     }
+    var eventTags = tagsFor(before, chosen);
+    var scenarioWhy = scenarioWhyForAction(before, after, chosen, comparison, eventTags, cardId);
     var event = { actionType: type || 'OTHER', pid: pid, seat: pid, category: category,
       chosen: moveView(chosen, false), referenceMove: moveView(reference, true),
       rating: rating, referenceRating: referenceRating, ratingDelta: scored && referenceRating != null ? rating - referenceRating : null,
       comparison: comparison, scored: scored, privateOptions: privateOptions,
       tier: tier, tierLabel: tierLabel(tier), tierReason: tierReason(tier), alternativeCount: alternativeCount,
-      tags: tagsFor(before, chosen), cardId: safeCardId(cardId), manualValue: manualValue,
+      tags: eventTags, cardId: safeCardId(cardId), manualValue: manualValue, why: scenarioWhy,
       promptOp: !privateOptions && before.prompt && before.prompt.data ? safePromptOp(before.prompt.data.op) : null,
       logN: logN, cites: cites, reason: reason };
     return sanitizeEvent(event, { detailed: true });
@@ -4923,10 +5201,12 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
       moves: evaluated.map(function (e) {
         var c = e.candidate, a = c.action || {};
         var tier = tierForDelta(e.scored && referenceScore != null ? e.score - referenceScore : null, e.scored, alternativeCount);
+        var previewWhy = c.privateOptions ? 'Private choice details are redacted; no rating or scenario comparison is exposed.' :
+          scenarioWhyForAction(state, null, c, 'review', tagsFor(state, c), c.cardId);
         return { actionType: safeActionType(a.type) || 'OTHER', category: c.category,
           label: c.privateOptions ? 'PRIVATE DECISION' : String(c.label || genericLabel(c.category, a.type, c.cardId, a.value)).slice(0, 80),
           rating: e.scored ? e.score : null, scored: e.scored, privateOptions: !!c.privateOptions,
-          tier: tier, tierLabel: tierLabel(tier), tierReason: tierReason(tier),
+          tier: tier, tierLabel: tierLabel(tier), tierReason: tierReason(tier), why: previewWhy,
           alternativeCount: c.privateOptions ? null : alternativeCount,
           cardId: c.category === CATEGORIES.CARD_PLAY ? safeCardId(c.cardId) : null,
           manualValue: a.type === 'ROLL' && a.value != null ? Number(a.value) : null };
@@ -4955,7 +5235,8 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     makeId: makeId, configKey: configKey, capture: capture, createSession: createSession,
     legalCandidates: legalCandidates, evaluateState: evaluateState, recordAction: recordAction,
     summarize: summarize, publicSummary: publicSummary, normalizeSession: normalizeSession,
-    preview: preview, roomPayload: roomPayload, sanitizeEvent: sanitizeEvent, isPrivatePrompt: isPrivatePrompt };
+    preview: preview, roomPayload: roomPayload, sanitizeEvent: sanitizeEvent, isPrivatePrompt: isPrivatePrompt,
+    scenarioWhyFromEvent: scenarioWhyFromEvent, scenarioWhyForAction: scenarioWhyForAction };
 });
 
 </script>
@@ -6386,6 +6667,89 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
   var LESSONS = Lessons ? Lessons.LESSONS : LEGACY_LESSONS;
   var DRILLS = Lessons ? Lessons.DRILLS : LEGACY_DRILLS;
 
+  /* The original catalog also contains answer-checking exercises for saved
+   * reviews.  The learner-facing drill flow uses these bounded, playable
+   * scenarios instead.  Keeping the two views separate preserves the old
+   * publicDrill/checkDrillAnswer API without showing a quiz as a drill. */
+  var SCENARIO_OVERRIDES = {
+    'exact-finish': { tile: 98, roll: 2, completeOn: 'roll',
+      instruction: 'You are on tile 98. Reach tile 100 with one manual-die roll; watch what an overshoot does.',
+      feedback: 'Exact finish: the winning face lands on 100. An overshoot stays on 98, so check the face before rolling next time.' },
+    'sequence-final': { tile: 12, seq: 2, roll: 1, completeOn: 'roll',
+      instruction: 'You have already reached 3 and 7. Choose a roll to attempt the separate final step onto 13.',
+      feedback: 'The final 13 is checked before its snake. Keep the three sequence steps on separate turns.' },
+    'nemo-recovery': { tile: 0, roll: 2, completeOn: 'roll',
+      instruction: 'You are on tile 0. Point Nemo will drag you back two tiles; choose a roll to escape onto tile 1.',
+      feedback: 'Point Nemo recovery: count the two-tile drag, then find the exact face that lands on zero.' },
+    'card-decision': { tile: 50, roll: 1, completeOn: 'decision',
+      instruction: 'You have GC10 after rolling. Play it for an immediate result, or end the turn and compare the counter-play risk.',
+      feedback: 'Card timing: GC10 can win immediately, but another player may hold GC11 or VC25. Compare the benefit with the risk.' },
+    'snake-risk': { tile: 16, roll: 1, completeOn: 'roll',
+      instruction: 'You are on tile 16. Choose a face and watch the snake at 17 resolve without chaining.',
+      feedback: 'Snake risk: the landing resolves once. Compare the other faces before choosing the next roll.' },
+    'decision-review': { tile: 50, roll: 1, hand: ['gc5'], botTile: 75, completeOn: 'decision',
+      instruction: 'You have GC5 and a player ahead. Roll, then choose a public swap target or end the turn; there is no guaranteed winning alternative.',
+      feedback: 'Decision review: compare the visible swap with holding the card. Separate the process from the final result.' },
+    'board-six-faces': { tile: 10, roll: 3, completeOn: 'roll',
+      instruction: 'You are on tile 10. Choose a face to test its landing, board effect, and draw. Replay after the result to map all six faces; the review lists the full map.',
+      feedback: 'Six-face map from 10: 1 → 11; 2 → 12 and draw; 3 → snake at 13 to −1; 4 → ladder at 14 to 40 and draw; 5 → 15; 6 → 16 and draw.' },
+    'endgame-winning-face': { tile: 94, roll: 6, completeOn: 'roll',
+      instruction: 'You are on tile 94. Choose a face to reach the exact finish at 100.',
+      feedback: 'Endgame arithmetic: 94 + 6 reaches 100 exactly; 94 + 5 lands on the snake at 99.' },
+    'endgame-snake-face': { tile: 98, roll: 1, completeOn: 'roll',
+      instruction: 'You are on tile 98. Choose a face and watch the difference between the snake at 99 and the finish at 100.',
+      feedback: 'Endgame risk: 98 + 1 hits the snake at 99 and sends you to 1; 98 + 2 wins at 100.' },
+    'nemo-escape-zero': { tile: 0, roll: 2, completeOn: 'roll',
+      instruction: 'You are on tile 0. During roll resolution Point Nemo drags you to −2; choose the face that reaches zero and escapes to tile 1.',
+      feedback: 'Nemo arithmetic: the drag takes 0 to −2; rolling 2 lands on zero and escapes to tile 1.' },
+    'nemo-no-single-escape': { tile: -5, roll: 6, completeOn: 'roll',
+      instruction: 'You are on tile −5. Choose a face and see why no single d6 face can escape directly to tile 1.',
+      feedback: 'Nemo survival: the drag takes −5 to −7. Every d6 face remains negative, so recovery needs a later turn or a card.' },
+    'sequence-one-step': { tile: 3, seq: 1, seqTurn: 0, roll: 4, completeOn: 'roll',
+      instruction: 'You reached 3 earlier this turn and now have seq 1. Roll toward 7 and test the one-sequence-step-per-turn rule.',
+      feedback: 'Sequence timing: only one sequence step is allowed per turn. The final 13 is a separate winning check, not an extra step.' },
+    'public-ledger': { tile: 50, roll: 1, hand: ['gc5'], botTile: 75, completeOn: 'decision',
+      instruction: 'A player ahead is visible, but their hand is hidden. Roll with GC5, then make a public target choice or hold it.',
+      feedback: 'Public ledger: a public play or visible position is known; a hidden hand remains unknown. Do not treat absence of a play as proof.' },
+    'process-review': { tile: 94, roll: 5, completeOn: 'roll',
+      instruction: 'You are on tile 94. Choose a face, then review the decision separately from the outcome it produced.',
+      feedback: 'Process over outcome: a sound decision can have an unlucky result. Name the cue you used before judging the result.' },
+    'table-conduct': { tile: 50, roll: 1, hand: ['bc1'], setupPlayCard: 'bc1', completeOn: 'answer',
+      instruction: 'BC1 has created a real table call. Make the forecast decision respectfully; the table, not Tutor Bot, decides the outcome.',
+      feedback: 'Table conduct: use consent, boundaries, and a non-demeaning choice. The engine does not verify the real-world forecast.' },
+    'card-hold-counterfactual': { tile: 5, roll: 1, deck: ['gc1'], completeOn: 'decision',
+      instruction: 'Roll from tile 5. An even landing draws the fixed GC1 card; after reading it, play or hold it and compare both lines. Replay to test another face.',
+      feedback: 'Play versus hold: GC1 moves you forward three. Compare spending it now with keeping it for defence or a later line.' },
+    'defence-counterfactual': { tile: 50, roll: 1, hand: ['gc10'], botHand: ['gc11'], completeOn: 'decision',
+      instruction: 'You have GC10 and the other player may hold GC11. Roll, then compare playing the instant win with holding back.',
+      feedback: 'Defence has a cost: GC11 can counter GC10, but holding it also gives up another line. Compare the counterfactual choices.' }
+  };
+
+  function playableDrill(drill) {
+    var raw = typeof drill === 'string' ? drillById(drill) : (drill && drill.definition ? drill.definition : drill);
+    if (!raw || !raw.id) return null;
+    var base = drillById(raw.id) || raw;
+    var override = SCENARIO_OVERRIDES[base.id] || {};
+    var out = Object.assign({}, base, override);
+    out.assessment = false;
+    out.scenario = true;
+    out.sourceAssessment = !!base.assessment;
+    out.completeOn = override.completeOn || base.completeOn ||
+      (base.id === 'card-decision' || base.id === 'decision-review' ? 'decision' : 'roll');
+    out.instruction = override.instruction || base.instruction || base.question || 'Play this public scenario.';
+    out.feedback = override.feedback || base.explanation || 'Review the public situation and choose one thing to try differently.';
+    return out;
+  }
+  function publicScenarioDrill(drill) {
+    var def = playableDrill(drill);
+    if (!def) return null;
+    return { id: def.id, lessonKey: def.lessonKey, title: def.title, tile: def.tile == null ? null : Number(def.tile),
+      seq: def.seq == null ? null : Number(def.seq), assessment: false, scenario: true,
+      question: def.instruction, instruction: def.instruction, evidence: def.evidence || 'OBSERVED',
+      sources: (def.sources || []).map(function (s) { return { artifact: String(s.artifact || ''), locator: String(s.locator || ''), claimLabel: s.claimLabel || 'OBSERVED' }; }),
+      privacy: PRIVACY_NOTE };
+  }
+
   function number(value, fallback) { var n = Number(value); return isFinite(n) ? n : (fallback || 0); }
   function clone(value) { return JSON.parse(JSON.stringify(value)); }
   function makeId() { return 'coach-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8); }
@@ -6417,7 +6781,7 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
       instruction: drill.instruction || '', options: drill.options || [],
       evidence: drill.evidence || 'OBSERVED', sources: drill.sources || [], privacy: PRIVACY_NOTE };
   }
-  function publicDrills() { return DRILLS.map(publicDrill); }
+  function publicDrills() { return DRILLS.map(publicScenarioDrill).filter(function (d) { return !!d; }); }
   function checkDrillAnswer(id, value) {
     if (Lessons && Lessons.checkDrillAnswer) return Lessons.checkDrillAnswer(id, value);
     var drill = drillById(id);
@@ -6443,6 +6807,24 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     // sessions. Elimination reasons are public match explanations.
     if (m.reason) out.reason = String(m.reason).replace(/\s*\[[0-9]+\]/g, '');
     return out;
+  }
+  var PUBLIC_WATCH_MILESTONES = {
+    roll: true, snake: true, ladder: true, nemo_in: true, nemo_out: true,
+    exact_miss: true, seq: true, sequence_win: true, win: true
+  };
+  function publicMilestones(state) {
+    // Online clients receive engine.view(), which deliberately removes raw
+    // milestones. Keep only the public events needed by the lesson watch.
+    // In particular, do not forward cardId, reason, hand, deck, prompt, or
+    // choice payloads from the server-side state.
+    return ((state && state.milestones) || []).map(function (m) {
+      if (!m || !PUBLIC_WATCH_MILESTONES[m.type]) return null;
+      var out = { type: String(m.type), pid: m.pid == null ? null : Number(m.pid), n: number(m.n, 0) };
+      ['round', 'turnCount', 'from', 'to', 'tile', 'step', 'raw', 'die', 'fromTile', 'target'].forEach(function (key) {
+        if (m[key] != null && isFinite(Number(m[key]))) out[key] = Number(m[key]);
+      });
+      return out;
+    }).filter(function (m) { return !!m; });
   }
   function isPrivatePrompt(prompt) {
     if (!prompt) return false;
@@ -6850,6 +7232,269 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     }
     return null;
   }
+  /* -------------------------------------------------------------------------
+   * Bounded scenario drills and public-only lesson watching.
+   * The raw catalog retains legacy answer-checking helpers; this flow uses
+   * playableDrill definitions and never persists a hand or private prompt.
+   */
+  function drillDefinition(drill) {
+    if (typeof drill === 'string') return playableDrill(drill);
+    if (drill && drill.definition) return playableDrill(drill.definition);
+    return playableDrill(drill);
+  }
+  function drillOutcomeText(def, before, after, action) {
+    var me = after && after.players ? after.players[0] : null;
+    var from = before && before.players && before.players[0] ? Number(before.players[0].tile) : null;
+    var to = me ? Number(me.tile) : null;
+    var text = String(def.feedback || 'Scenario complete. Review the public result and choose one thing to try differently.');
+    if (def.id === 'card-hold-counterfactual' && action && action.type === 'END_TURN' &&
+        !(me && (me.hand || []).some(function (card) { return String(card.id).toLowerCase() === 'gc1'; }))) {
+      text = 'No GC1 was drawn on this line. Replay with a face that lands on an even tile to compare playing and holding that card.';
+    }
+    if (action && action.type === 'ROLL' && from != null && to != null && isFinite(from) && isFinite(to)) {
+      text += ' You moved from tile ' + from + ' to ' + to + '.';
+    }
+    return text.slice(0, 360);
+  }
+  function freshDrillMilestones(before, after, type, pid) {
+    var old = {};
+    ((before && before.milestones) || []).forEach(function (m) {
+      if (m) old[[m.type, m.pid, m.n, m.from, m.to, m.tile].join('|')] = true;
+    });
+    return ((after && after.milestones) || []).filter(function (m) {
+      return m && m.type === type && (pid == null || Number(m.pid) === Number(pid)) &&
+        !old[[m.type, m.pid, m.n, m.from, m.to, m.tile].join('|')];
+    });
+  }
+  function rollActionAccepted(before, after, action, seat) {
+    if (!after || String(action.type).toUpperCase() !== 'ROLL') return false;
+    if (freshDrillMilestones(before, after, 'roll', seat).length) return true;
+    return !!(!before.rolledThisTurn && after.rolledThisTurn) ||
+      (after.lastDieRaw != null && before.lastDieRaw !== after.lastDieRaw);
+  }
+  function cardActionAccepted(before, after, action, seat) {
+    if (!after || String(action.type).toUpperCase() !== 'PLAY_CARD') return false;
+    var p = before && before.players ? before.players[seat] : null;
+    var q = after.players ? after.players[seat] : null;
+    if (p && Array.isArray(p.hand) && action.uid != null) {
+      var had = p.hand.some(function (c) { return c && c.uid === action.uid; });
+      var still = !!(q && Array.isArray(q.hand) && q.hand.some(function (c) { return c && c.uid === action.uid; }));
+      var logs = (after.log || []).filter(function (l) {
+        return l && Number(l.n || 0) > Number((before.log || []).slice(-1)[0] && (before.log || []).slice(-1)[0].n || 0) && / plays /.test(String(l.text || ''));
+      });
+      return had && (!still || logs.length > 0);
+    }
+    return after.version !== before.version;
+  }
+  function endActionAccepted(before, after) {
+    if (!after || !before || before.canEndTurn !== true) return false;
+    var extraRoll = before.rolledThisTurn && after.turnCount === before.turnCount && after.rolledThisTurn === false;
+    return after.turnIndex !== before.turnIndex || after.turnCount !== before.turnCount || after.gameover || extraRoll;
+  }
+  function answerActionAccepted(before, after) {
+    return !!(before && before.prompt && after && after.version !== before.version);
+  }
+  function drillOutcome(drill, before, after, action) {
+    var def = drillDefinition(drill);
+    if (!def || !before || !after) return null;
+    action = action || {};
+    var type = String(action.type || '').toUpperCase();
+    var seat = action.seat == null ? 0 : Number(action.seat);
+    // Drill Bot may take a normal match turn later, but it cannot complete
+    // the learner's bounded scenario for them.
+    if (seat !== 0) return null;
+    var accepted = false;
+    if (def.completeOn === 'answer') accepted = type === 'ANSWER' && answerActionAccepted(before, after);
+    else if (def.completeOn === 'roll') accepted = rollActionAccepted(before, after, action, seat);
+    else if (def.completeOn === 'decision') {
+      if (type === 'ROLL') return null;
+      if (type === 'PLAY_CARD') {
+        accepted = cardActionAccepted(before, after, action, seat);
+        // A card such as GC5 creates a real target decision.  Finish only
+        // after that public answer, rather than cutting the scenario short.
+        if (accepted && after.prompt) accepted = false;
+      } else if (type === 'END_TURN') accepted = endActionAccepted(before, after);
+      else if (type === 'ANSWER') accepted = answerActionAccepted(before, after) && !!before.prompt;
+    }
+    if (!accepted) return null;
+    var me = after.players ? after.players[seat] : null;
+    var won = !!(after.gameover && after.winner != null && Number(after.winner) === Number(seat));
+    var lost = !!(after.gameover && !won);
+    var success = !after.gameover || won;
+    if (def.id === 'exact-finish' || def.id === 'endgame-winning-face' || def.id === 'sequence-final') success = won;
+    if (def.id === 'nemo-recovery' || def.id === 'nemo-escape-zero') success = !lost && !!(me && Number(me.tile) === 1);
+    if (def.id === 'snake-risk') success = !lost && !!(me && Number(me.tile) === 14);
+    return { completed: true, success: success, kind: def.completeOn,
+      text: drillOutcomeText(def, before, after, action), tile: me ? Number(me.tile) : null };
+  }
+  function createLessonWatch(drill, options) {
+    var def = drillDefinition(drill);
+    if (!def) return null;
+    options = options || {};
+    return { drillId: def.id, lessonKey: def.lessonKey, title: def.title,
+      seat: options.seat == null ? 0 : Number(options.seat), status: 'watching',
+      evidence: 'Watching public moves only; private hands and choices stay hidden.',
+      version: options.version == null ? 0 : Number(options.version) || 0,
+      gameId: options.gameId || '', updates: 0, metCount: 0, reviewCount: 0,
+      sawDraw: false, completedAt: 0, matchOver: false };
+  }
+  function watchHandCount(p) {
+    if (!p) return null;
+    if (p.handCount != null && isFinite(Number(p.handCount))) return Number(p.handCount);
+    return Array.isArray(p.hand) ? p.hand.length : null;
+  }
+  function publicWatchSnapshot(state, seat) {
+    if (!state) return null;
+    seat = Number(seat);
+    var timeline = Array.isArray(state.publicMilestones) ? state.publicMilestones : (state.milestones || []);
+    var prompt = null;
+    if (state.prompt && Number(state.prompt.forPid) === seat) {
+      // The watch only needs to know whether a prompt exists and whether it
+      // was private. Titles, labels, choices, card data, and peeks never do.
+      prompt = { forPid: seat, privateOptions: isPrivatePrompt(state.prompt) };
+    }
+    return {
+      version: number(state.version, 0), phase: String(state.phase || ''), gameover: !!state.gameover,
+      winner: state.winner == null ? null : Number(state.winner),
+      turnIndex: state.turnIndex == null ? null : Number(state.turnIndex),
+      lastDieRaw: state.lastDieRaw == null ? null : Number(state.lastDieRaw),
+      cfg: { sequenceWin: !state.cfg || state.cfg.sequenceWin !== false },
+      players: (state.players || []).map(function (p, i) {
+        return { i: i, tile: number(p && p.tile, 0), seq: number(p && p.seq, 0),
+          alive: !p || p.alive !== false, handCount: watchHandCount(p) };
+      }),
+      prompt: prompt,
+      publicMilestones: publicMilestones({ milestones: timeline })
+    };
+  }
+  function publicWatchAction(action) {
+    action = action || {};
+    var type = String(action.type || '').toUpperCase(), out = { type: type };
+    if (action.seat != null && isFinite(Number(action.seat))) out.seat = Number(action.seat);
+    if (action.pid != null && isFinite(Number(action.pid))) out.pid = Number(action.pid);
+    // A die value is public. ANSWER values, card UIDs, chosen labels, and all
+    // other action payloads are deliberately not copied into the watch.
+    if (type === 'ROLL' && action.value != null && isFinite(Number(action.value))) out.value = Number(action.value);
+    return out;
+  }
+  function watchMilestones(state) {
+    if (!state) return [];
+    // A public online snapshot carries the whitelist instead of raw engine
+    // milestones. Local scenarios already have the raw public timeline.
+    return Array.isArray(state.publicMilestones) ? state.publicMilestones : (state.milestones || []);
+  }
+  function watchFreshMilestones(before, after) {
+    var old = {};
+    watchMilestones(before).forEach(function (m) {
+      if (m) old[[m.type, m.pid, m.n, m.from, m.to, m.tile].join('|')] = true;
+    });
+    return watchMilestones(after).filter(function (m) {
+      return m && !old[[m.type, m.pid, m.n, m.from, m.to, m.tile].join('|')];
+    });
+  }
+  function watchPrivatePrompt(prompt) {
+    if (!prompt) return false;
+    // publicWatchSnapshot has already reduced a prompt to this one flag.
+    // Never inspect raw prompt data or selected action values here.
+    return !!prompt.privateOptions;
+  }
+  function observeLessonWatch(watch, before, after, action) {
+    if (!watch || !after) return watch || null;
+    // This is the public-only boundary. Callers may pass a full engine state
+    // and action; only the explicit whitelist below reaches observations.
+    before = publicWatchSnapshot(before, watch.seat == null ? 0 : watch.seat);
+    after = publicWatchSnapshot(after, watch.seat == null ? 0 : watch.seat);
+    action = publicWatchAction(action);
+    var seat = Number(watch.seat == null ? 0 : watch.seat);
+    // Do not copy arbitrary caller properties: a watch is a small public
+    // record, not a container for a previously attached engine snapshot.
+    var next = {
+      drillId: String(watch.drillId || ''), lessonKey: String(watch.lessonKey || ''),
+      title: String(watch.title || ''), seat: seat, active: watch.active === true,
+      status: String(watch.status || 'watching'), evidence: String(watch.evidence || ''),
+      version: number(watch.version, 0), gameId: String(watch.gameId || ''),
+      updates: number(watch.updates, 0), metCount: number(watch.metCount, 0),
+      reviewCount: number(watch.reviewCount, 0), sawDraw: !!watch.sawDraw,
+      completedAt: number(watch.completedAt, 0), matchOver: !!watch.matchOver
+    };
+    var version = Number(after.version || 0);
+    if (!action.type && version <= Number(watch.version || 0)) return watch;
+    next.version = version;
+    var actor = action.seat != null ? Number(action.seat) : (action.pid != null ? Number(action.pid) :
+      (before && before.turnIndex != null ? Number(before.turnIndex) : seat));
+    var own = actor === seat;
+    var type = String(action.type || '').toUpperCase();
+    var beforeMe = before && before.players ? before.players[seat] : null;
+    var afterMe = after.players ? after.players[seat] : null;
+    var fresh = watchFreshMilestones(before, after).filter(function (m) { return Number(m.pid) === seat; });
+    var handBefore = watchHandCount(beforeMe), handAfter = watchHandCount(afterMe);
+    var draw = fresh.some(function (m) { return m.type === 'draw'; }) ||
+      (handBefore != null && handAfter != null && handAfter > handBefore);
+    if (draw) next.sawDraw = true;
+    next.lastPublicTile = afterMe && afterMe.tile != null ? Number(afterMe.tile) : next.lastPublicTile;
+    next.lastActionType = type || next.lastActionType;
+    if (after.gameover) { next.matchOver = true; next.completedAt = Date.now(); }
+    function result(status, evidence) {
+      next.status = status;
+      next.evidence = String(evidence || '').slice(0, 240);
+      next.updates = Number(watch.updates || 0) + 1;
+      if (status === 'met') next.metCount = Number(watch.metCount || 0) + 1;
+      if (status === 'practice' || status === 'review') next.reviewCount = Number(watch.reviewCount || 0) + 1;
+      return next;
+    }
+    if (!own && !fresh.length) return next;
+    var key = watch.lessonKey;
+    if (key === 'lesson1') {
+      if (fresh.some(function (m) { return m.type === 'win' || m.type === 'seq' || m.type === 'sequence_win'; }) ||
+          (afterMe && Number(afterMe.tile) === 100) || (afterMe && beforeMe && Number(afterMe.seq || 0) > Number(beforeMe.seq || 0))) {
+        return result('met', 'You completed a winning-path decision. Name the tile or sequence cue you used.');
+      }
+      if (fresh.some(function (m) { return m.type === 'exact_miss'; })) {
+        return result('practice', 'The exact finish was missed. Check the face that lands exactly on 100 before rolling.');
+      }
+      if (type === 'ROLL') return result('observed', 'You rolled from tile ' + (beforeMe ? beforeMe.tile : '—') + ' to ' + (afterMe ? afterMe.tile : '—') + '. Compare the next winning-path cue.');
+    } else if (key === 'lesson2') {
+      if ((type === 'PLAY_CARD' || type === 'END_TURN') && (next.sawDraw || draw)) {
+        return result(type === 'PLAY_CARD' ? 'met' : 'practice', type === 'PLAY_CARD'
+          ? 'You chose to play a card after the draw. Name why now was better than holding it.'
+          : 'You chose to hold after the draw. Decide whether that was for defence or a future line.');
+      }
+      if (draw) return result('observed', 'An even-tile draw was observed. Read the card before making the next play-versus-hold decision.');
+    } else if (key === 'lesson3') {
+      var snake = fresh.some(function (m) { return m.type === 'snake'; });
+      var ladder = fresh.some(function (m) { return m.type === 'ladder'; });
+      if (snake || ladder) return result('practice', 'A ' + (snake ? 'snake' : 'ladder') + ' resolved on your landing. Compare the other die faces next time.');
+      var raw = type === 'ROLL' && action.value != null ? Number(action.value) : (after.lastDieRaw == null ? null : Number(after.lastDieRaw));
+      if (type === 'ROLL' && raw >= 1 && raw <= 6 && beforeMe && Number(beforeMe.tile) > 0 && Lessons && Lessons.boardOutcomes) {
+        var outcomes = Lessons.boardOutcomes(Number(beforeMe.tile), { seq: Number(beforeMe.seq || 0), sequenceWin: !(before && before.cfg) || before.cfg.sequenceWin !== false });
+        var chosen = outcomes[raw - 1];
+        var risky = outcomes.some(function (o) { return (o.events || []).indexOf('snake') >= 0 || (o.events || []).indexOf('ladder') >= 0; });
+        var chosenRisk = chosen && ((chosen.events || []).indexOf('snake') >= 0 || (chosen.events || []).indexOf('ladder') >= 0);
+        if (risky && !chosenRisk) return result('met', 'You chose a face that avoided the board risk. Name the snake or ladder you avoided.');
+        if (chosenRisk) return result('practice', 'Your face hit a snake or ladder. Compare the other faces before your next roll.');
+      }
+    } else if (key === 'lesson4') {
+      if (fresh.some(function (m) { return m.type === 'nemo_out'; }) || (type === 'ROLL' && beforeMe && Number(beforeMe.tile) <= 0 && afterMe && Number(afterMe.tile) === 1)) {
+        return result('met', 'You escaped Point Nemo with the exact roll. Count the drag before your next recovery.');
+      }
+      if (fresh.some(function (m) { return m.type === 'nemo_in'; }) || (type === 'ROLL' && beforeMe && Number(beforeMe.tile) <= 0)) {
+        return result(afterMe && Number(afterMe.tile) <= -9 ? 'practice' : 'observed', 'Point Nemo changed your position. Check the two-tile drag and the exact escape roll.');
+      }
+    } else if (key === 'lesson5') {
+      if (type === 'PLAY_CARD') return result('met', 'You chose to play a card. Name the immediate benefit and the value of holding it.');
+      if (type === 'END_TURN' && handBefore > 0) return result('practice', 'You ended with cards in hand. Was that a deliberate hold for defence or a future line?');
+      if (type === 'ANSWER' && before && before.prompt && !watchPrivatePrompt(before.prompt)) return result('observed', 'You reviewed a public card decision. Compare play, hold, and counter-play.');
+    } else if (key === 'lesson6') {
+      if (type === 'ANSWER' && before && before.prompt) {
+        if (watchPrivatePrompt(before.prompt)) return result('observed', 'A private choice was not inspected. Keep hidden information unknown.');
+        return result('met', 'You made a public decision. Separate what was known, inferred, and still unknown.');
+      }
+      if (type === 'ROLL' || type === 'PLAY_CARD' || type === 'END_TURN') return result('observed', 'Public move recorded. Review the decision process separately from the outcome.');
+    }
+    if (after.gameover && own) return result('observed', 'The match ended. Review the public result and choose one lesson to carry forward.');
+    return next;
+  }
+
   function chooseLesson(history, state, seat, preferredKey) {
     var preferred = lessonByKey(preferredKey);
     if (preferred) return preferred;
@@ -6892,7 +7537,8 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
   function guidance(state, seat, options) {
     options = options || {};
     seat = Number(seat);
-    var drill = options.drill ? drillById(options.drill.id || options.drill) : null;
+    var drillOption = options.drill;
+    var drill = drillOption ? ((drillOption.scenario || drillOption.assessment === false || drillOption.definition) ? drillDefinition(drillOption) : drillById(drillOption.id || drillOption)) : null;
     var lesson = chooseLesson(options.history || [], state, seat, options.lessonKey || (drill && drill.lessonKey));
     if (drill && drill.assessment) {
       return { note: drill.title + ': ' + drill.question, hint: 'Choose an answer in the lesson drill; try again if you want another pass.',
@@ -6947,32 +7593,51 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
       canRecommend: !!move && !!move.action, privacy: PRIVACY_NOTE };
   }
 
+  function scenarioCard(state, id) {
+    return { uid: state.nextUid++, id: String(id), meta: {} };
+  }
   function createDrill(engine, id) {
-    var def = drillById(id);
+    var raw = drillById(id);
+    var def = playableDrill(raw);
     if (!engine || !def) return null;
     var state = engine.newGame({ players: 2, names: ['You', 'Drill Bot'], practiceBot: true, tutorMode: true,
       manualDice: true, exactFinish: true, sequenceWin: true });
-    var me = state.players[0];
-    me.tile = def.tile; me.seq = def.seq || 0; me.seqTurn = def.seqTurn == null ? -1 : def.seqTurn; me.history = [def.tile];
-    if (def.botTile != null && state.players[1]) {
-      state.players[1].tile = Number(def.botTile);
-      state.players[1].history = [Number(def.botTile)];
-    }
-    if (def.hand) me.hand = def.hand.map(function (cardId) {
-      return { uid: state.nextUid++, id: cardId, type: engine.CARDS[cardId] ? engine.CARDS[cardId].type : null,
-        text: engine.CARDS[cardId] ? engine.CARDS[cardId].text : '', meta: {}, sticky: false, playable: true, passive: false };
-    });
     engine.apply(state, { type: 'START' });
-    return { state: state, definition: def };
+    var me = state.players[0], bot = state.players[1];
+    var tile = def.tile == null ? 1 : Number(def.tile);
+    me.tile = tile; me.prevTile = tile; me.seq = def.seq || 0;
+    me.seqTurn = def.seqTurn == null ? -1 : def.seqTurn;
+    me.history = [tile]; me.hand = []; me.lastRoll = 0; me.drewThisTurn = false;
+    me.hand = (def.hand || []).map(function (cardId) { return scenarioCard(state, cardId); });
+    bot.tile = def.botTile == null ? 1 : Number(def.botTile);
+    bot.prevTile = bot.tile; bot.history = [bot.tile]; bot.hand = [];
+    bot.hand = (def.botHand || []).map(function (cardId) { return scenarioCard(state, cardId); });
+    // A small fixed deck makes even-tile draws observable without exposing a
+    // random deck or any other player's hand. GC1 is kept, not auto-played.
+    state.deck = (def.deck || ['gc1']).map(function (cardId) { return scenarioCard(state, cardId); });
+    state.discard = []; state.queue = []; state.reveal = null; state.prompt = null;
+    state.banners = []; state.lastElimination = null; state.gameover = false; state.winner = null;
+    state.phase = 'turn'; state.turnIndex = 0; state.turnCount = 0; state.round = 1;
+    state.rolledThisTurn = false; state.canEndTurn = false; state.lastDieRaw = null; state.lastDie = null;
+    state.turnStartTile = tile; state.history = [];
+    if (def.setupPlayCard) {
+      engine.apply(state, { type: 'ROLL', value: def.roll == null ? 1 : def.roll, seat: 0 });
+      var card = me.hand.filter(function (c) { return c.id === def.setupPlayCard; })[0];
+      if (card) engine.apply(state, { type: 'PLAY_CARD', uid: card.uid, seat: 0 });
+    }
+    return { state: state, definition: def, rawDefinition: raw };
   }
 
   return { LESSONS: LESSONS, DRILLS: DRILLS, PRIVACY_NOTE: PRIVACY_NOTE,
-    makeId: makeId, configKey: configKey, capture: capture, createSession: createSession,
+    makeId: makeId, configKey: configKey, capture: capture, publicMilestones: publicMilestones, createSession: createSession,
     recordAction: recordAction, summarize: summarize, roomPayload: roomPayload, publicSummary: publicSummary,
     normalizeSession: normalizeSession, normalizeTutor: normalizeTutor,
-    publicLesson: publicLesson, publicDrill: publicDrill, publicDrills: publicDrills, checkDrillAnswer: checkDrillAnswer,
+    publicLesson: publicLesson, publicDrill: publicDrill, publicDrills: publicDrills,
+    publicScenarioDrill: publicScenarioDrill, playableDrill: playableDrill, checkDrillAnswer: checkDrillAnswer,
     chooseLesson: chooseLesson, guidance: guidance, recommendMove: recommendMove,
-    createDrill: createDrill, drillById: drillById, lessonByKey: lessonByKey, cardRestriction: cardRestriction };
+    createDrill: createDrill, drillById: drillById, drillDefinition: drillDefinition,
+    drillOutcome: drillOutcome, createLessonWatch: createLessonWatch, observeLessonWatch: observeLessonWatch,
+    lessonByKey: lessonByKey, cardRestriction: cardRestriction };
 });
 
 </script>
@@ -7295,7 +7960,7 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     "id": "mt_card_play_first",
     "audio": "mt_card_play_first.mp3",
     "kind": "spoken",
-    "text": "We have move ratings, by the way.",
+    "text": "We can look at why that choice fit the situation.",
     "trigger": "first_card_play",
     "key": "first_card_play_once",
     "sequence": "match:07.01",
@@ -7307,7 +7972,7 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     "id": "mt_card_play_first_02",
     "audio": "mt_card_play_first_02.mp3",
     "kind": "spoken",
-    "text": "Hopefully you played that well?",
+    "text": "What public cue would you use next time?",
     "trigger": "first_card_play",
     "key": "first_card_play_once",
     "sequence": "match:07.02",
@@ -7553,8 +8218,8 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     "trigger": "post_match_recap",
     "key": "",
     "sequence": "recap:03",
-    "element": "#cardActivity; #handPanel",
-    "animation": "card-flip;hand-highlight",
+    "element": "#board .tile; #cardActivity; #handPanel",
+    "animation": "highlight-non-nemo-even-tiles;card-flip;hand-highlight",
     "step": "3"
   },
   {
@@ -7619,6 +8284,9 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
   }
   var SEEN_KEY = 'vusal.matchFirst.seen.v1';
   var SOUND_KEY = 'vusal.matchFirst.sound.v1';
+  // Audio paces the reveal, but a completed sentence must remain readable.
+  // The old 180 ms hand-off replaced most full lines almost immediately.
+  var SEQUENCE_HOLD_MS = 1400;
 
   function esc(value) {
     return String(value == null ? '' : value).replace(/[&<>"']/g, function (c) {
@@ -7875,7 +8543,8 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
       if (signal.n != null) signal.n = Number(signal.n);
       out.signals.push(signal);
     }
-    var milestones = detailed && Array.isArray(state.milestones) ? state.milestones : [];
+    var milestones = detailed ? (Array.isArray(state.publicMilestones) ? state.publicMilestones :
+      (Array.isArray(state.milestones) ? state.milestones : [])) : [];
     milestones.forEach(function (m) {
       if (!m || !m.type) return;
       var pid = m.pid == null ? null : Number(m.pid), n = m.n == null ? null : Number(m.n);
@@ -7968,9 +8637,29 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     return ((after && after.signals) || []).filter(function (s) { return !old[signalId(s)]; });
   }
 
+  function overviewWhy(event) {
+    var supplied = String(event && event.why || '').trim();
+    // Older payloads sometimes stored the numeric reason in `why`. Never
+    // render that legacy comparison to a learner; regenerate a public note.
+    if (supplied && !/(?:\b\d+\s*\/\s*100\b|\breference\s+(?:\d|rating|score)|\bheuristic\s+score|\brating\s+delta\b)/i.test(supplied)) {
+      return supplied.slice(0, 280);
+    }
+    var tags = event && Array.isArray(event.tags) ? event.tags : [];
+    function has(tag) { return tags.indexOf(tag) >= 0; }
+    if (has('nemo_exact_chosen')) return 'You used the Point Nemo arithmetic to plan the escape. Count the drag before your next roll.';
+    if (has('exact_finish_chosen') || has('exact_finish')) return 'You used the exact finish. Check the exact face before your next roll.';
+    if (has('sequence_chosen') || has('sequence_planning')) return 'You advanced the sequence. Keep each step on a separate turn.';
+    if (has('snake_risk')) return 'A snake was on the landing. Compare the other faces for a safer route.';
+    if (has('ladder_opportunity')) return 'A ladder was available. Weigh its boost against the other faces.';
+    if (has('holding_cards')) return 'You held a playable card. Decide whether to spend it now or preserve it for later.';
+    if (has('instant_win_card')) return 'You used an immediate winning card. Check for a counter before playing it next time.';
+    return 'Review the public situation at this decision point and name the trade-off you would choose next time.';
+  }
+
   /* Public, scored learner moves only. Sorting is deterministic: rating
-   * delta, rating, public log order, then original match order. Forced is a
-   * lack-of-choice label, not a separate quality rank. */
+   * delta, rating, public log order, then original match order. Forced moves
+   * are omitted while another scored decision is available; if every scored
+   * move was forced, they remain visible as the only available lessons. */
   function buildOverview(payload, options) {
     options = options || {};
     var moves = Array.isArray(payload) ? payload : (payload && payload.summary && Array.isArray(payload.summary.moves) ? payload.summary.moves :
@@ -7992,7 +8681,11 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
       var declaredTier = String(event.tier || '');
       if (TIER_ORDER.indexOf(declaredTier) < 0) return;
       var alternativeCount = finiteNumber(event.alternativeCount);
-      var tier = ratingTier(delta, alternativeCount);
+      var derivedTier = ratingTier(delta, alternativeCount);
+      // Respect an existing forced label even when an older event did not
+      // retain alternativeCount. A missing count must never make a forced
+      // move look like an ordinary notable decision.
+      var tier = declaredTier === 'forced' || derivedTier === 'forced' ? 'forced' : derivedTier;
       var chosen = event.chosen && typeof event.chosen === 'object' ? event.chosen : {};
       var label = String(chosen.label || 'PUBLIC MOVE').slice(0, 120);
       if (/PRIVATE DECISION/i.test(label)) return;
@@ -8000,16 +8693,18 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
         index: index, logN: finiteNumber(event.logN),
         label: label, rating: rating, referenceRating: reference,
         ratingDelta: delta, tier: tier, tierLabel: TIER_LABELS[tier],
-        alternativeCount: alternativeCount
+        alternativeCount: alternativeCount, why: overviewWhy(event)
       });
     });
+    var notable = rows.filter(function (row) { return row.tier !== 'forced'; });
+    if (notable.length) rows = notable;
     rows.sort(function (a, b) {
       return (b.ratingDelta - a.ratingDelta) || (b.rating - a.rating) ||
         ((a.logN == null ? a.index : a.logN) - (b.logN == null ? b.index : b.logN)) || (a.index - b.index);
     });
     rows.forEach(function (row, i) { row.rank = i + 1; counts[row.tier] += 1; });
     return { moves: rows, tiers: counts, total: rows.length,
-      method: 'Public scored learner moves; best-to-worst by rating delta, then rating and match order.' };
+      method: 'Public learner decisions with short scenario notes. Forced moves are omitted when a notable scored decision is available.' };
   }
 
   function Controller(options) {
@@ -8018,14 +8713,15 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     this.window = options.window || (typeof window !== 'undefined' ? window : null);
     this.root = options.root || (this.document ? this.document.getElementById('matchFirstTutorial') : null);
     this.onAnimate = options.onAnimate || function () {};
+    this.onClear = options.onClear || function () {};
     this.onClose = options.onClose || function () {};
     this.storage = options.storage || null;
     if (!this.storage && this.window) {
       try { this.storage = this.window.localStorage; } catch (e) {}
     }
     this.seat = 0; this.mode = 'local'; this.active = false; this.gameId = '';
-    this.seen = {}; this.pending = []; this.lastSnapshot = null;
-    this.currentSequence = null; this.panelMode = null; this.recapIndex = 0; this.overview = null; this.revealed = 0;
+    this.seen = {}; this.pending = []; this.lastSnapshot = null; this.currentAnimation = null; this.animationHold = false;
+    this.currentSequence = null; this.panelMode = null; this.recapIndex = 0; this.overview = null; this.revealed = 0; this.overviewCounts = {};
     this.privacyVisible = false;
     this.sequenceTimer = null; this.revealTimer = null; this.animationTimer = null; this.animatedElements = [];
     this.typeTimer = null; this.typeToken = 0; this.typeAudio = null; this.typeStartedAt = 0;
@@ -8063,6 +8759,13 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     this.seen[key] = true;
     this.saveSeen();
   };
+  Controller.prototype.resetSeen = function () {
+    // A learner explicitly starting a new Tutor session is asking for the
+    // guided experience again. Keep the sound preference, but do not let an
+    // earlier match's emitted keys hide every automatic explanation.
+    this.seen = {};
+    this.saveSeen();
+  };
   Controller.prototype.prefersReducedMotion = function () {
     try {
       if (this.document && this.document.body && this.document.body.classList &&
@@ -8087,8 +8790,12 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     if (context.gameId != null) this.gameId = String(context.gameId || '');
     return { seat: this.seat, mode: this.mode, active: this.active, gameId: this.gameId };
   };
-  Controller.prototype.startMatch = function (context) {
+  Controller.prototype.startMatch = function (context, options) {
+    options = options || {};
     this.stop();
+    // Replay is deliberate for a new local Tutor session. A resumed match
+    // uses the default path and retains its one-time explanation history.
+    if (options.replay) this.resetSeen();
     var ctx = context || {};
     this.context(ctx);
     if (ctx.active == null) this.active = true;
@@ -8347,7 +9054,7 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     this.updateBeatActions(sequence);
     if (!String(beat.text || '').length) {
       this.finishTyping();
-      this.scheduleSequenceAdvance(sequence, 180);
+      this.scheduleSequenceAdvance(sequence, SEQUENCE_HOLD_MS);
       return;
     }
     this.scheduleTypewriterTick(token, 0);
@@ -8369,7 +9076,7 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     this.updateBeatText(sequence, beat);
     if (progress >= 1 || this.charIndex >= text.length) {
       this.finishTyping();
-      this.scheduleSequenceAdvance(sequence, 180);
+      this.scheduleSequenceAdvance(sequence, SEQUENCE_HOLD_MS);
       return;
     }
     this.scheduleTypewriterTick(token, 32);
@@ -8402,7 +9109,14 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
       if (initialSubtext) initialSubtext.textContent = beat.subtext;
     }
     this.updateBeatActions(sequence);
-    this.animate(this.animationFor(sequence.trigger, sequence.candidate));
+    var animation = this.animationFor(sequence.trigger, sequence.candidate, beat.row);
+    this.animate(animation);
+    if (subtitle.classList) {
+      var pawnCamera = !reduced && (animation.selectors || []).some(function (item) {
+        return item.className === 'mt-fx-pawn-focus';
+      });
+      subtitle.classList.toggle('mt-subtitle-pawn-focus', pawnCamera);
+    }
     var played = false, finished = false;
     if (beat.audio && this.soundEnabled) {
       played = this.player.play(beat.audio, {
@@ -8410,7 +9124,7 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
           if (finished || self.currentSequence !== sequence || sequence.index !== beatIndex) return;
           finished = true;
           self.finishTyping();
-          self.scheduleSequenceAdvance(sequence, 180);
+          self.scheduleSequenceAdvance(sequence, SEQUENCE_HOLD_MS);
         },
         onError: function () {
           if (finished || self.currentSequence !== sequence || sequence.index !== beatIndex) return;
@@ -8418,7 +9132,7 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
           self.typeAudio = null;
           if (reduced) {
             self.finishTyping();
-            self.scheduleSequenceAdvance(sequence, 0);
+            self.scheduleSequenceAdvance(sequence, SEQUENCE_HOLD_MS);
           } else {
             // Audio is optional: keep the same visible, animated line with a
             // bounded text-only clock instead of jumping to the full answer.
@@ -8429,7 +9143,7 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     }
     if (finished) return;
     if (reduced) {
-      if (!played) this.scheduleSequenceAdvance(sequence, speechDuration(beat.text));
+      if (!played) this.scheduleSequenceAdvance(sequence, speechDuration(beat.text) + SEQUENCE_HOLD_MS);
       return;
     }
     this.startTypewriter(sequence, beat, played && this.player.current ? this.player.current : null);
@@ -8448,6 +9162,7 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     } else this.closeSequence(false);
   };
   Controller.prototype.closeSequence = function (clearPending) {
+    this.clearAnimation();
     this.cancelTypewriter();
     if (this.sequenceTimer != null && this.window) this.window.clearTimeout(this.sequenceTimer);
     this.sequenceTimer = null;
@@ -8460,12 +9175,106 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     if (clearPending) this.pending = [];
     else this.emitNext();
   };
-  Controller.prototype.animationFor = function (trigger, candidate) {
+  function isCardDrawAnimation(animation) {
+    if (!animation) return false;
+    if (animation.trigger === 'first_even_tile_draw') return true;
+    if ((animation.effects || []).indexOf('highlight-non-nemo-even-tiles') >= 0) return true;
+    return (animation.selectors || []).some(function (item) {
+      return item.className === 'mt-fx-even-highlight' || item.className === 'mt-even-highlight';
+    });
+  }
+  // Manifest effect names are presentation metadata, not selectors to execute
+  // blindly.  These fixed mappings only touch public, already-rendered match
+  // elements.  In particular, no hand, deck, prompt option, or private choice
+  // is ever inserted into a selector or an effect payload.
+  function effectSelectors(animation, name) {
+    var out = [], pid = animation.pid, tile = animation.tile;
+    var from = animation.fromTile, to = animation.toTile != null ? animation.toTile : tile;
+    // A recap has no event signal. Use the public snake/ladder head tiles,
+    // rather than painting the whole board or relying on a current pawn tile.
+    // Keep these lists synchronized with Engine.SNAKES and Engine.LADDERS.
+    var recapSnakeTiles = [13, 17, 46, 73, 84, 99];
+    var recapLadderTiles = [14, 21, 28, 57, 62];
+    function add(selector, className) { if (selector && className) out.push({ selector: selector, className: className }); }
+    function pawn(className) { add(pid == null ? '#board [data-pawn]' : '#board [data-pawn="' + Number(pid) + '"]', className); }
+    function tileAt(value, className) {
+      if (value != null && isFinite(Number(value))) add('#board [data-tile="' + Number(value) + '"]', className);
+    }
+    function tileList(values, className) { values.forEach(function (value) { tileAt(value, className); }); }
+    function glowTile(className) {
+      tileAt(tile, className);
+      if (tile == null && animation.trigger === 'post_match_recap') add('#board .tile.here', className);
+    }
+    switch (name) {
+      case 'trigger-animation-effects-sequence':
+        add('#board', 'mt-fx-match-enter'); add('#turnPanel', 'mt-fx-turn-enter'); break;
+      case 'borders-fall-apart': add('#board', 'mt-fx-borders'); break;
+      case 'text-to-bottom-subtitles': add('#matchFirstTutorial .mt-subtitle', 'mt-fx-subtitle-bottom'); break;
+      case 'board-slide-centre': add('#board', 'mt-fx-board-slide'); break;
+      case 'camera-zoom-player-pawn':
+        add('#board', 'mt-fx-camera-zoom'); pawn('mt-fx-pawn-focus'); tileAt(tile, 'mt-fx-pawn-origin'); break;
+      case 'camera-zoom-hold':
+        add('#board', 'mt-fx-camera-hold'); pawn('mt-fx-pawn-focus'); tileAt(tile, 'mt-fx-pawn-origin'); break;
+      case 'background-dim':
+        add('#board', 'mt-fx-environment-dim');
+        add('#turnPanel, #handPanel, #playersPanel, #logPanel, #deckPanel', 'mt-fx-dim');
+        break;
+      case 'zoom-out': add('#board', 'mt-fx-zoom-out'); break;
+      case 'transition-ordinary-ui':
+        add('#board', 'mt-fx-ordinary-ui'); add('#turnPanel', 'mt-fx-turn-enter'); break;
+      case 'roll-d6-illuminate':
+        add('#turnPanel [data-roll]', 'mt-fx-roll-light'); add('#turnPanel .die', 'mt-fx-die-light'); break;
+      case 'dice-roll':
+        add('#turnPanel .die', 'mt-fx-die-roll'); add('#turnPanel [data-roll]', 'mt-fx-roll-light'); break;
+      case 'dice-pulse':
+        add('#turnPanel .die', 'mt-fx-die-pulse'); add('#turnPanel [data-roll]', 'mt-fx-roll-light'); break;
+      case 'pawn-glide':
+        pawn('mt-fx-pawn-glide'); tileAt(from, 'mt-fx-pawn-origin'); glowTile('mt-fx-tile-glow'); break;
+      case 'pawn-climb':
+        pawn('mt-fx-pawn-climb'); tileAt(to, 'mt-fx-ladder-glow'); break;
+      case 'pawn-slide':
+        pawn('mt-fx-pawn-slide'); tileAt(from, 'mt-fx-snake-trail'); tileAt(to, 'mt-fx-snake-trail'); break;
+      case 'dragback':
+        pawn('mt-fx-dragback'); tileAt(from, 'mt-fx-nemo-wave'); tileAt(to, 'mt-fx-nemo-wave'); add('#board .nemo', 'mt-fx-nemo-wave'); break;
+      case 'tile-glow': glowTile('mt-fx-tile-glow'); break;
+      case 'ladder-glow':
+        tileAt(to, 'mt-fx-ladder-glow'); tileAt(from, 'mt-fx-ladder-glow');
+        if (from == null && to == null && animation.trigger === 'post_match_recap') tileList(recapLadderTiles, 'mt-fx-ladder-glow'); break;
+      case 'snake-trail':
+        tileAt(from, 'mt-fx-snake-trail'); tileAt(to, 'mt-fx-snake-trail');
+        if (from == null && to == null && animation.trigger === 'post_match_recap') tileList(recapSnakeTiles, 'mt-fx-snake-trail'); break;
+      case 'highlight-non-nemo-even-tiles': add('#board .tile', 'mt-fx-even-highlight'); break;
+      case 'card-flip': add('#cardActivityFace, #cardBanner, #handPanel .hcard', 'mt-fx-card-flip'); break;
+      case 'card-play': add('#cardActivityFace, #cardBanner', 'mt-fx-card-play'); break;
+      case 'hand-highlight': add('#handPanel .handgrid, #handPanel .hcard', 'mt-fx-hand'); break;
+      case 'privacy-icon': add('#handPanel', 'mt-fx-privacy'); break;
+      case 'log-highlight': add('#logPanel', 'mt-fx-log'); add('#logPanel .logline', 'mt-fx-log-line'); break;
+      case 'move-rating-highlight': add('#logPanel .logline, #overlay .match-analysis', 'mt-fx-rating'); break;
+      case 'nemo-wave': add('#board .nemo', 'mt-fx-nemo-wave'); break;
+      case 'finish-dim': add('[data-tile="100"]', 'mt-fx-finish-dim'); break;
+      case 'finish-pulse': add('[data-tile="100"]', 'mt-fx-finish-pulse'); break;
+      case 'sequence-complete': add('#board .seqdot', 'mt-fx-sequence'); break;
+      case 'sequence-pulse': add('#board .seqdot', 'mt-fx-sequence'); break;
+      case 'win-pulse': add('#overlay .win-story', 'mt-fx-win'); break;
+      case 'result-settle': add('#overlay .win-story', 'mt-fx-result'); break;
+      case 'prompt-pulse': add('#overlay .modal', 'mt-fx-prompt'); break;
+      case 'privacy-veil': add('#overlay.privacy-screen', 'mt-fx-privacy-veil'); break;
+      default: break;
+    }
+    return out;
+  }
+  Controller.prototype.animationFor = function (trigger, candidate, row) {
     var signal = candidate && candidate.signal ? candidate.signal : {}, after = candidate && candidate.after ? candidate.after : this.lastSnapshot;
     var pid = signal.pid != null ? Number(signal.pid) : (after && after.winner != null ? Number(after.winner) : this.seat);
     var player = after && after.players ? after.players.filter(function (p) { return Number(p.i) === Number(pid); })[0] : null;
-    var animation = { trigger: trigger, pid: pid, tile: player ? player.tile : null, fromTile: signal.from != null ? signal.from : null, selectors: [] };
-    function add(selector, className) { animation.selectors.push({ selector: selector, className: className }); }
+    var animation = { trigger: trigger, pid: pid, tile: player ? player.tile : null,
+      fromTile: signal.from != null ? signal.from : null, toTile: signal.to != null ? signal.to : null, selectors: [], effects: [] };
+    function add(selector, className) {
+      if (!selector || !className) return;
+      if (!animation.selectors.some(function (item) { return item.selector === selector && item.className === className; })) {
+        animation.selectors.push({ selector: selector, className: className });
+      }
+    }
     if (trigger === 'match_start') { add('#board', 'mt-board-highlight'); add('#turnPanel', 'mt-turn-highlight'); }
     else if (trigger === 'first_roll') { add('#turnPanel .die', 'mt-die-highlight'); add('#board', 'mt-board-highlight'); }
     else if (trigger === 'first_ladder' || trigger === 'first_snake') add('#board', 'mt-board-highlight');
@@ -8478,31 +9287,81 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     else if (trigger === 'first_match_win' || trigger === 'first_match_loss_or_no_winner') { add('#overlay .win-story', 'mt-win-highlight'); add('#logPanel', 'mt-log-highlight'); }
     else if (trigger === 'first_log_review_after_event') add('#logPanel', 'mt-log-highlight');
     else if (trigger === 'first_table_call_prompt' || trigger === 'first_private_reveal') add('#overlay', 'mt-privacy-highlight');
+    var names = row && row.animation ? String(row.animation).split(';') : [];
+    names.forEach(function (name) {
+      name = name.trim();
+      if (!name) return;
+      animation.effects.push(name);
+      effectSelectors(animation, name).forEach(function (item) { add(item.selector, item.className); });
+    });
     return animation;
   };
   Controller.prototype.clearAnimation = function () {
+    if (this.animationTimer != null && this.window) this.window.clearTimeout(this.animationTimer);
+    this.animationTimer = null;
     this.animatedElements.forEach(function (item) { if (item.el && item.el.classList) item.el.classList.remove(item.className); });
     this.animatedElements = [];
+    this.currentAnimation = null;
+    this.animationHold = false;
+    // The companion and the manifest controller share board decorations.
+    // Clear those too, rather than leaving a pawn or tile behind after a beat.
+    if (this.onClear) { try { this.onClear(); } catch (e) {} }
   };
-  Controller.prototype.animate = function (animation) {
-    this.clearAnimation();
+  Controller.prototype.applyAnimation = function (animation) {
     if (!animation || !this.document) return;
     (animation.selectors || []).forEach(function (item) {
       var elements = this.document.querySelectorAll(item.selector);
       Array.prototype.forEach.call(elements, function (el) {
+        // Even-tile highlighting is resolved below with numeric tile data;
+        // do not let the generic selector paint odd or Nemo tiles as well.
+        if (item.className === 'mt-fx-even-highlight' || item.className === 'mt-even-highlight') return;
         el.classList.add(item.className);
         this.animatedElements.push({ el: el, className: item.className });
       }, this);
     }, this);
-    if (animation.trigger === 'first_even_tile_draw' || (animation.selectors || []).some(function (s) { return s.className === 'mt-even-highlight'; })) {
+    var evenDraw = isCardDrawAnimation(animation);
+    if (evenDraw) {
       Array.prototype.forEach.call(this.document.querySelectorAll('#board .tile'), function (el) {
         var tile = Number(el.getAttribute('data-tile'));
-        if (tile > 0 && tile % 2 === 0) { el.classList.add('mt-even-highlight'); this.animatedElements.push({ el: el, className: 'mt-even-highlight' }); }
+        if (tile > 0 && tile % 2 === 0 && !el.classList.contains('nemo')) {
+          el.classList.add('mt-even-highlight', 'mt-fx-even-highlight');
+          this.animatedElements.push({ el: el, className: 'mt-even-highlight' });
+          this.animatedElements.push({ el: el, className: 'mt-fx-even-highlight' });
+        }
       }, this);
     }
+  };
+  Controller.prototype.animate = function (animation) {
+    this.clearAnimation();
+    if (!animation || !this.document) return;
+    // Motion is optional; the subtitle and all game controls remain available.
+    if (this.prefersReducedMotion && this.prefersReducedMotion()) return;
+    this.currentAnimation = animation;
+    this.animationHold = isCardDrawAnimation(animation) || (animation.selectors || []).some(function (item) {
+      return ['mt-fx-camera-zoom', 'mt-fx-camera-hold', 'mt-fx-pawn-focus', 'mt-fx-environment-dim', 'mt-fx-dim'].indexOf(item.className) >= 0;
+    });
+    this.applyAnimation(animation);
     try { this.onAnimate(animation); } catch (e) {}
-    var self = this;
-    if (this.window) this.animationTimer = this.window.setTimeout(function () { self.clearAnimation(); }, 1100);
+    // Opening camera/pawn/dim and card-draw tile states belong to their
+    // dialogue beat. showBeat()/closeSequence() replace or clear them. Other
+    // manifest effects retain their original bounded cleanup so gameplay is
+    // unchanged.
+    if (!this.animationHold && this.window) {
+      var self = this;
+      this.animationTimer = this.window.setTimeout(function () { self.clearAnimation(); }, 1500);
+    }
+  };
+  Controller.prototype.refreshAnimation = function () {
+    // renderBoard() replaces pawn and tile nodes. Reapply only the held public
+    // opening/card-draw effect to those new nodes without restarting dialogue or audio.
+    var animation = this.currentAnimation;
+    if (!animation || !this.animationHold || !this.document) return;
+    if (this.prefersReducedMotion && this.prefersReducedMotion()) { this.clearAnimation(); return; }
+    this.clearAnimation();
+    this.currentAnimation = animation;
+    this.animationHold = true;
+    this.applyAnimation(animation);
+    try { this.onAnimate(animation); } catch (e) {}
   };
   Controller.prototype.setSound = function (enabled) {
     this.soundEnabled = !!enabled;
@@ -8511,7 +9370,7 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
       var wasTyping = this.typing;
       this.typeAudio = null;
       if (wasTyping) this.finishTyping();
-      this.scheduleSequenceAdvance(this.currentSequence, wasTyping ? 500 : 180);
+      this.scheduleSequenceAdvance(this.currentSequence, SEQUENCE_HOLD_MS);
     } else if (!this.soundEnabled && this.panelMode === 'recap') {
       this.typeAudio = null;
       if (this.typing) this.finishRecapTyping();
@@ -8638,14 +9497,20 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
   };
   Controller.prototype.recapAnimation = function (index) {
     var animations = [
-      { pid: this.seat, selectors: [{ selector: '#turnPanel .die', className: 'mt-die-highlight' }, { selector: '#board', className: 'mt-board-highlight' }] },
-      { pid: this.seat, selectors: [{ selector: '#board', className: 'mt-board-highlight' }] },
-      { pid: this.seat, selectors: [{ selector: '#cardActivity', className: 'mt-card-highlight' }, { selector: '#handPanel', className: 'mt-hand-highlight' }] },
-      { pid: this.seat, selectors: [{ selector: '#board', className: 'mt-nemo-highlight' }] },
-      { pid: this.seat, selectors: [{ selector: '[data-tile="100"]', className: 'mt-finish-highlight' }, { selector: '#board .seqdot', className: 'mt-sequence-highlight' }, { selector: '#overlay .win-story', className: 'mt-win-highlight' }] },
-      { pid: this.seat, selectors: [{ selector: '#logPanel', className: 'mt-log-highlight' }] }
+      { selectors: [{ selector: '#turnPanel .die', className: 'mt-die-highlight' }, { selector: '#board', className: 'mt-board-highlight' }] },
+      { selectors: [{ selector: '#board', className: 'mt-board-highlight' }] },
+      { selectors: [{ selector: '#cardActivity', className: 'mt-card-highlight' }, { selector: '#handPanel', className: 'mt-hand-highlight' }] },
+      { selectors: [{ selector: '#board', className: 'mt-nemo-highlight' }] },
+      { selectors: [{ selector: '[data-tile="100"]', className: 'mt-finish-highlight' }, { selector: '#board .seqdot', className: 'mt-sequence-highlight' }, { selector: '#overlay .win-story', className: 'mt-win-highlight' }] },
+      { selectors: [{ selector: '#logPanel', className: 'mt-log-highlight' }] }
     ];
-    return animations[index] || { selectors: [] };
+    var base = animations[index] || { selectors: [] }, row = RECAP[index];
+    var animation = this.animationFor('post_match_recap', { signal: {}, after: this.lastSnapshot }, row);
+    animation.pid = this.seat;
+    animation.selectors = base.selectors.concat(animation.selectors.filter(function (item) {
+      return !base.selectors.some(function (old) { return old.selector === item.selector && old.className === item.className; });
+    }));
+    return animation;
   };
   Controller.prototype.recapNext = function () {
     if (this.panelMode !== 'recap') return;
@@ -8664,9 +9529,11 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     this.context(context || {});
     this.closeSequence(true); this.closePanel(true);
     this.overview = buildOverview(payload, { seat: this.seat });
+    this.overviewCounts = {};
+    TIER_ORDER.forEach(function (tier) { this.overviewCounts[tier] = 0; }, this);
     this.revealed = 0; this.panelMode = 'overview';
     this.renderOverviewShell();
-    this.revealNextRow(true);
+    this.revealNextRow(false);
     return true;
   };
   Controller.prototype.renderOverviewShell = function () {
@@ -8675,18 +9542,53 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     if (!backdrop || !panel) return;
     backdrop.hidden = false;
     var tally = TIER_ORDER.filter(function (tier) { return this.overview.tiers[tier] > 0; }, this).map(function (tier) {
-      return '<span class="mt-tier mt-tier-' + tier + '">' + esc(TIER_LABELS[tier]) + ' × ' + this.overview.tiers[tier] + '</span>';
+      return '<span class="mt-tier mt-tier-' + tier + '" data-overview-tier="' + tier + '">' +
+        '<span>' + esc(TIER_LABELS[tier]) + '</span> <b data-overview-count="' + tier + '">0</b></span>';
     }, this).join('');
-    panel.innerHTML = '<div class="kicker"><span>TUTOR BOT</span><span>PUBLIC SCORED MOVES</span></div>' +
+    panel.innerHTML = '<div class="kicker"><span>TUTOR BOT</span><span>PUBLIC MOVE NOTES</span></div>' +
       '<h2>ASK TUTOR: MOVE OVERVIEW</h2><div class="mt-overview-tally">' + (tally || '<span>No rated moves</span>') + '</div>' +
+      (this.overview.total ? '<div class="mt-tally-track" aria-hidden="true"><span data-overview-fill></span></div><p class="mt-tally-progress" data-overview-progress>0 of ' + this.overview.total + ' notes</p>' : '') +
       '<div class="mt-overview-rows" aria-live="polite"></div>' +
       (this.overview.total ? '' : '<p class="muted">No public scored learner moves are available. Unscored actions are not included.</p>') +
       '<div class="actions mt-panel-actions"><button type="button" class="primary" data-mt-next' + (this.overview.total ? '' : ' disabled') + '>REVEAL NEXT</button>' +
       '<button type="button" class="ghost" data-mt-reveal-all' + (this.overview.total ? '' : ' disabled') + '>REVEAL ALL</button>' +
       '<button type="button" class="ghost" data-mt-close>CLOSE</button><button type="button" class="ghost small" data-mt-sound aria-pressed="' + (this.soundEnabled ? 'true' : 'false') + '">' + (this.soundEnabled ? 'SOUND ON' : 'SOUND OFF') + '</button></div>' +
-      '<p class="muted mt-overview-method">Best to worst by rating delta, then rating and match order. Heuristic ratings are not win probabilities.</p>';
+      '<p class="muted mt-overview-method">Each note explains the situation and what to try next. Forced moves stay hidden while another scored decision is available.</p>';
+    this.updateOverviewTally(false);
     var next = panel.querySelector('[data-mt-next]');
     if (next && next.focus && this.overview.total) next.focus();
+  };
+  Controller.prototype.updateOverviewTally = function (animate) {
+    if (this.panelMode !== 'overview' || !this.root || !this.overview) return;
+    var self = this;
+    TIER_ORDER.forEach(function (tier) {
+      var count = self.root.querySelector('[data-overview-count="' + tier + '"]');
+      if (!count) return;
+      count.textContent = String(self.overviewCounts[tier] || 0);
+      if (animate) {
+        var chip = self.root.querySelector('[data-overview-tier="' + tier + '"]');
+        if (chip && chip.classList) {
+          chip.classList.remove('is-ticking');
+          void chip.offsetWidth;
+          chip.classList.add('is-ticking');
+        }
+      }
+    });
+    var fill = this.root.querySelector('[data-overview-fill]');
+    var progress = this.root.querySelector('[data-overview-progress]');
+    var ratio = this.overview.total ? this.revealed / this.overview.total : 0;
+    if (fill) {
+      if (fill.style && fill.style.setProperty) fill.style.setProperty('--tally-progress', String(ratio * 100) + '%');
+      fill.style.width = (ratio * 100) + '%';
+    }
+    if (progress) progress.textContent = this.revealed + ' of ' + this.overview.total + ' notes';
+    var next = this.root.querySelector('[data-mt-next]');
+    var all = this.root.querySelector('[data-mt-reveal-all]');
+    if (next) {
+      next.disabled = this.revealed >= this.overview.total;
+      next.textContent = this.revealed >= this.overview.total ? 'ALL NOTES REVEALED' : 'REVEAL NEXT';
+    }
+    if (all) all.disabled = this.revealed >= this.overview.total;
   };
   Controller.prototype.revealNextRow = function (schedule) {
     if (this.panelMode !== 'overview' || !this.overview || !this.root) return;
@@ -8695,17 +9597,18 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     if (this.revealed >= this.overview.moves.length) return;
     var row = this.overview.moves[this.revealed], list = this.root.querySelector('.mt-overview-rows');
     this.revealed += 1;
+    this.overviewCounts[row.tier] = (this.overviewCounts[row.tier] || 0) + 1;
     if (list) {
       var el = this.document.createElement('article');
       el.className = 'mt-overview-row mt-row-' + row.tier;
       if (el.style && el.style.setProperty) el.style.setProperty('--row-index', String(this.revealed - 1));
-      var delta = (row.ratingDelta >= 0 ? '+' : '') + row.ratingDelta;
-      el.innerHTML = '<div class="mt-row-rank">#' + row.rank + '</div><div class="mt-row-copy"><b>' + esc(row.label) + '</b>' +
-        '<span>' + esc(row.tierLabel) + ' · ' + row.rating + '/100 vs ' + row.referenceRating + '/100 · delta ' + esc(delta) + '</span></div>';
+      el.innerHTML = '<div class="mt-row-copy"><b>' + esc(row.label) + '</b>' +
+        '<span class="mt-row-tier">' + esc(row.tierLabel) + '</span><p class="mt-row-why">' + esc(row.why || overviewWhy(row)) + '</p></div>';
       list.appendChild(el);
       void el.offsetWidth;
       el.classList.add('is-revealed');
     }
+    this.updateOverviewTally(true);
     // Exactly one queued SFX request per revealed rated row; unscored rows
     // never reach this function.
     this.player.playQueued(RATING_SFX[row.tier]);
@@ -8713,7 +9616,7 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
       if (this.prefersReducedMotion()) this.revealNextRow(true);
       else {
         var self = this;
-        this.revealTimer = this.window.setTimeout(function () { self.revealNextRow(true); }, 420);
+        this.revealTimer = this.window.setTimeout(function () { self.revealNextRow(true); }, 680);
       }
     }
   };
@@ -8744,7 +9647,7 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     if (button.hasAttribute('data-mt-sound')) { this.setSound(!this.soundEnabled); return; }
     if (button.hasAttribute('data-mt-next')) {
       if (this.panelMode === 'recap') this.recapNext();
-      else if (this.panelMode === 'overview') this.revealNextRow(true);
+      else if (this.panelMode === 'overview') this.revealNextRow(false);
       else this.advanceSequence();
       return;
     }
@@ -8766,7 +9669,7 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     if (this.panelMode === 'recap' && event.key === 'ArrowLeft') { event.preventDefault(); this.recapBack(); return; }
     if ((event.key === 'ArrowRight' || event.key === 'Enter') && !/input|textarea|select/i.test(target && target.tagName || '')) {
       if (this.panelMode === 'recap') { event.preventDefault(); this.recapNext(); }
-      else if (this.panelMode === 'overview') { event.preventDefault(); this.revealNextRow(true); }
+      else if (this.panelMode === 'overview') { event.preventDefault(); this.revealNextRow(false); }
       else if (this.currentSequence) { event.preventDefault(); this.advanceSequence(); }
     }
   };
@@ -9408,7 +10311,7 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
         '<path d="M160 17V7M150 7h20" stroke="currentColor" stroke-width="3"/>' +
         '<circle cx="130" cy="48" r="7" fill="currentColor"/><circle cx="190" cy="48" r="7" fill="currentColor"/>' +
         '<path d="M130 82h60" stroke="currentColor" stroke-width="3"/>' +
-        '<text x="160" y="108" text-anchor="middle" font-family="monospace" font-size="12" font-weight="700" fill="currentColor">TUTOR BOT</text>';
+        '<text x="160" y="128" text-anchor="middle" font-family="monospace" font-size="12" font-weight="700" fill="currentColor">TUTOR BOT</text>';
     } else if (type === 'board' || type === 'tile') {
       body = '<rect x="12" y="18" width="296" height="70" fill="none" stroke="currentColor" stroke-width="2"/>' +
         '<path d="M25 75L82 42L145 72L211 32L292 61" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="5 4"/>' +
@@ -9466,8 +10369,11 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
       body = '<path d="M80 105V15M80 18h120l-25 25 25 25H80" fill="none" stroke="currentColor" stroke-width="4"/>' +
         '<text x="160" y="112" text-anchor="middle" font-family="monospace" font-size="11" fill="currentColor">TILE 100 / WIN</text>';
     }
+    // The robot caption sits below the robot, so give that illustration a
+    // taller view box instead of clipping or overlapping the caption.
+    var viewBox = (type === 'portrait' || type === 'coach') ? '0 0 320 140' : '0 0 320 120';
     return '<div class="tutor-illustration tutor-illustration-' + esc(type) + '">' +
-      '<svg class="tutor-illustration-svg" viewBox="0 0 320 120" role="img" aria-label="' + esc(labels[type]) + '">' + body + '</svg></div>';
+      '<svg class="tutor-illustration-svg" viewBox="' + viewBox + '" role="img" aria-label="' + esc(labels[type]) + '">' + body + '</svg></div>';
   }
 
   function Controller(options) {
@@ -9698,10 +10604,11 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
   };
   Controller.prototype.startRetainedOnboarding = function (options) {
     options = options || {};
-    var self = this;
-    this.level = 'beginner';
-    this.proficiency = 1;
-    this.experience = '';
+    var self = this, initial = options.profile || {};
+    var initialProficiency = proficiencyNumber(initial.proficiency != null ? initial.proficiency : 3);
+    this.level = proficiencyLevel(initialProficiency);
+    this.proficiency = initialProficiency;
+    this.experience = initial.experience || EXPERIENCE_OPTIONS[initialProficiency - 1].value;
     this.tutorialChoice = null;
     this.tutorialOfferChoice = null;
     this.tutorialConfirmed = null;
@@ -10746,11 +11653,21 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
       pawn.classList.add('flip-animating');
       pawn.classList.remove('moved');
       try {
-        pawn.animate([
+        var transition = pawn.animate([
           { transform: 'translate(' + dx + 'px,' + dy + 'px) scale(.92)' },
           { transform: 'translate(0,0) scale(1.08)', offset: .72 },
           { transform: 'translate(0,0) scale(1)' }
         ], { duration: 520, easing: 'cubic-bezier(.22,1,.36,1)', fill: 'both' });
+        // Do not leave the marker behind: later Tutor effects and ordinary
+        // pawn transitions must be able to run on this same element.
+        var clearMarker = function () { pawn.classList.remove('flip-animating'); };
+        transition.onfinish = function () {
+          clearMarker();
+          // The last keyframe is the identity transform. Do not leave a
+          // finished fill animation masking the Tutor's CSS pawn glide.
+          transition.cancel();
+        };
+        transition.oncancel = clearMarker;
       } catch (e) {
         pawn.classList.remove('flip-animating');
         pawn.classList.add('moved');
@@ -10779,7 +11696,8 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     tutorMode: false, practiceMode: 'bots', tutorNote: '', tutorNoteVersion: -1, tutorLesson: 0, tutorLessonManual: false,
     tutorialMode: false, tutorLevel: 'beginner', tutorExperience: '', tutorIntroDone: false, tutorial: null,
     tutorProfile: null, tutorSettings: null, tutorProficiency: 3, tutorialDebriefChoice: null,
-    tutorSession: null, tutorReview: null, tutorReviewOpen: false, drill: null, localAnalysis: null,
+    tutorSession: null, tutorReview: null, tutorReviewOpen: false, drill: null, drillMenuOpen: false, localAnalysis: null,
+    lessonWatch: null, pendingLessonWatch: null,
     tutorWelcomeKey: '', tutorWelcomePending: false, tutorReactionAt: null, tutorAnimationTimer: null,
     onlineTutorNote: '', onlineTutorNoteVersion: -1, onlineTutorReviewOpen: false, onlineTutorLesson: 0, onlineTutorLessonManual: false,
     pawnPositions: {}, lastDieVisual: '', lastHereVisual: '', lastTurnVisual: '', overlaySignature: '', cardBannerSignature: '',
@@ -11106,15 +12024,23 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
   // Automatic explanations belong to Tutor-enabled matches. Ordinary games
   // keep their normal flow; the explicit recap and overview buttons still work.
   function matchFirstEnabled() {
-    if (ui.tutorialMode) return false;
+    if (ui.tutorialMode || ui.drill) return false;
     if (ui.screen !== 'game' || !currentView()) return false;
-    if (ui.mode === 'local') return !!(ui.localState && ui.practiceBot && ui.tutorMode && !ui.drill);
+    // A post-drill match keeps the tutorial's presentation while the tutor
+    // watches the selected lesson, even when the chosen match is pass & play
+    // or a bot lobby rather than a full Tutor session.
+    if (ui.lessonWatch && ui.lessonWatch.active) return true;
+    if (ui.mode === 'local') return !!(ui.localState && ui.practiceBot && ui.tutorMode);
     if (ui.mode === 'online') return !!(online.tutor && online.tutor.enabled);
     return false;
   }
+  function lessonWatchActive() {
+    return !!(ui.lessonWatch && ui.lessonWatch.active);
+  }
   function legacyTutorSidebarSuppressed() {
-    // The requested layout change is for the local match-first flow. Online
-    // Tutor keeps its existing panel, including the in-game privacy opt-out.
+    // A post-drill watch is compact and public-only in every mode. Ordinary
+    // online Tutor keeps its existing opt-in panel outside that watch flow.
+    if (lessonWatchActive()) return true;
     return ui.mode === 'local' && matchFirstEnabled();
   }
   function matchFirstContext(active) {
@@ -11130,6 +12056,7 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
       matchFirst = MatchFirst.create({
         document: document, window: window,
         onAnimate: animateTutorBoard,
+        onClear: clearTutorBoardAnimation,
         onClose: function () { if (ui.screen === 'game') renderOverlay(currentView()); }
       });
     }
@@ -11147,7 +12074,8 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
   function startMatchFirst(state, resume) {
     var controller = ensureMatchFirst();
     if (!controller || !state) return;
-    controller.startMatch(matchFirstContext(matchFirstEnabled()));
+    var newLocalTutorSession = !resume && ui.mode === 'local' && ui.practiceBot && ui.tutorMode;
+    controller.startMatch(matchFirstContext(matchFirstEnabled()), { replay: newLocalTutorSession });
     var after = matchFirstSnapshot(state, true);
     if (resume) controller.lastSnapshot = after;
     else controller.observe(null, after, { type: 'START' }, null, matchFirstContext(matchFirstEnabled()));
@@ -11288,6 +12216,9 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
   }
   function tutorCompanionEnabled(v) {
     if (!v || ui.screen !== 'game' || v.phase === 'lobby') return false;
+    // The post-drill watch is deliberately public and compact. It may remain
+    // visible over the tutorial-style match without restoring the old panel.
+    if (ui.lessonWatch && ui.lessonWatch.active) return true;
     // Local match-first explanations replace the compact companion welcome and
     // the legacy in-match coaching controls. Explicit drills keep their flow.
     if (legacyTutorSidebarSuppressed()) return false;
@@ -11306,6 +12237,10 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
           var v = currentView();
           var welcome = !!ui.tutorWelcomePending;
           if (welcome) ui.tutorWelcomePending = false;
+          if (ui.lessonWatch && ui.lessonWatch.active) return {
+            text: lessonWatchMessage(ui.lessonWatch), animation: currentTutorAnimation(v, { selector: '#turnPanel' }),
+            autoHide: 6500
+          };
           return {
             text: welcome ? "Hi, I'm Tutor Bot! Call me if you need me!" : tutorHint(v),
             animation: currentTutorAnimation(v, { selector: '#turnPanel' }),
@@ -11395,13 +12330,29 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
   }
   function animateTutorBoard(animation) {
     clearTutorBoardAnimation();
+    // The match-first controller refreshes this hook after renderBoard() has
+    // replaced the pawn/tile DOM. Keep the same effect attached to those new
+    // nodes; the controller clears it on the next beat, not a fixed timer.
+    if (matchFirst && matchFirst.currentAnimation && matchFirst.animationHold &&
+        (!matchFirst.panelMode || matchFirst.panelMode === 'recap')) {
+      applyTutorBoardAnimation(animation);
+      return;
+    }
+    if (!animation || typeof document === 'undefined') return;
+    applyTutorBoardAnimation(animation);
+    ui.tutorAnimationTimer = setTimeout(clearTutorBoardAnimation, 900);
+  }
+  function applyTutorBoardAnimation(animation) {
     if (!animation || typeof document === 'undefined') return;
     var tile = animation.tile != null ? $('#board [data-tile="' + Number(animation.tile) + '"]') : null;
     var target = animation.selector ? $(animation.selector) : null;
     if (tile) tile.classList.add('tutor-tile-glow');
     if (target && target !== tile && target.id !== 'board') target.classList.add('tutor-element-glow');
     var pawn = animation.pid != null ? $('#board [data-pawn="' + Number(animation.pid) + '"]') : null;
-    if (pawn && !(pawn.classList && pawn.classList.contains('flip-animating'))) {
+    var manifestPawn = animation && Array.isArray(animation.effects) && animation.effects.some(function (name) {
+      return ['pawn-glide', 'pawn-climb', 'pawn-slide', 'dragback'].indexOf(name) >= 0;
+    });
+    if (pawn && (manifestPawn || !(pawn.classList && pawn.classList.contains('flip-animating')))) {
       if (animation.fromTile != null && animation.tile != null && Number(animation.fromTile) !== Number(animation.tile)) {
         var from = $('#board [data-tile="' + Number(animation.fromTile) + '"]');
         if (from && from.getBoundingClientRect && pawn.getBoundingClientRect) {
@@ -11416,7 +12367,6 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
       var pawnTile = pawn.closest ? pawn.closest('.tile') : null;
       if (pawnTile) pawnTile.classList.add('tutor-pawn-origin');
     }
-    ui.tutorAnimationTimer = setTimeout(clearTutorBoardAnimation, 900);
   }
   function openTutorMessage(text, focus, illustration, image) {
     var v = currentView();
@@ -11443,6 +12393,10 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     var profile = getTutorProfile();
     var dialogue = ensureTutorDialogue();
     if (!dialogue || !dialogue.root) { startPracticeGame(false, ui.tutorLevel); return; }
+    // An explicit replay is an active onboarding session too; do not let the
+    // previously completed flag hide it after a reload.
+    saveTutorProfile({ onboardingDone: false });
+    ui.tutorIntroDone = false;
     stopBots();
     stopTutorDialogue();
     ui.tutorialMode = false;
@@ -11457,21 +12411,34 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
       profile: profile,
       settings: ui.tutorSettings,
       onExperience: function (value, level, option) {
-        saveTutorProfile({ proficiency: option && option.proficiency != null ? option.proficiency : ui.tutorProficiency, experience: value, onboardingDone: true });
+        // Choosing an answer is not completion. Keep the introduction open and
+        // persist the answer without hiding it on the next page load.
+        saveTutorProfile({ proficiency: option && option.proficiency != null ? option.proficiency : ui.tutorProficiency, experience: value });
       },
       onTutorialChoice: function (choice) {
         saveTutorProfile({ tutorialAccepted: choice === 'yes' });
       },
       onDone: function (result) {
+        var previous = getTutorProfile();
+        var accepted = result.tutorial == null ? previous.tutorialAccepted : result.tutorial === 'yes';
         var saved = saveTutorProfile({
           proficiency: result.proficiency, experience: result.experience,
-          tutorialAccepted: result.tutorial === 'yes', tutorialBeat: 'welcome',
+          tutorialAccepted: accepted, tutorialBeat: 'welcome',
           onboardingDone: true, settings: result.settings
         });
         ui.tutorIntroDone = true;
         ui.tutorWelcomeKey = '';
         ui.tutorWelcomePending = false;
         ui.tutorReactionAt = null;
+        if (result.exit) {
+          // EXIT is a real exit, not an accidental match start. Keep the
+          // completed profile so the introduction does not auto-open again.
+          if (matchFirst) matchFirst.stop();
+          go('setup');
+          return;
+        }
+        // Skip and the retained FINISH action both lead into the same ordinary
+        // local match; startMatchFirst() then supplies the visual-novel beats.
         startPracticeGame(false, saved.level);
       }
     });
@@ -11487,7 +12454,7 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     return 'lesson1';
   }
   function showTutorMatchWelcome() {
-    if (ui.tutorialMode || legacyTutorSidebarSuppressed()) return false;
+    if (ui.tutorialMode || (ui.lessonWatch && ui.lessonWatch.active) || legacyTutorSidebarSuppressed()) return false;
     var v = currentView();
     if (!tutorCompanionEnabled(v) || v.phase === 'gameover') return false;
     var key;
@@ -11504,10 +12471,61 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     companion.setVisible(true);
     return true;
   }
+  function lessonWatchMessage(watch) {
+    if (!watch) return '';
+    var status = watch.status === 'met' ? 'lesson fulfilled' :
+      (watch.status === 'practice' ? 'a useful practice cue' : 'watching public moves');
+    return 'Lesson watch · ' + watch.title + ': ' + status + '. ' + (watch.evidence || '');
+  }
+  function lessonWatchBadgeHtml() {
+    var watch = ui.lessonWatch;
+    if (!watch || !watch.active) return '';
+    var status = watch.status === 'met' ? 'LESSON FULFILLED' :
+      (watch.status === 'practice' ? 'PRACTICE CUE' : 'WATCHING PUBLIC MOVES');
+    return '<div class="lesson-watch-badge" role="status" aria-live="polite"><b>TUTOR WATCH · ' + esc(watch.title) + '</b>' +
+      '<span>' + esc(status) + '</span><p>' + esc(watch.evidence || '') + '</p></div>';
+  }
+  function activatePendingLessonWatch() {
+    if (!Coach || !ui.pendingLessonWatch) return null;
+    var state = ui.mode === 'local' ? ui.localState : (ui.mode === 'online' ? online.state : null);
+    if (!state || (ui.mode === 'online' && state.phase === 'lobby')) return null;
+    var seat = ui.mode === 'online' ? online.seat : 0;
+    var gameId = ui.mode === 'online' ? String(online.code || '') : String(ui.localState && (ui.localState.analysisGameId || ui.localState.tutorReviewGameId) || 'active');
+    var watch = Coach.createLessonWatch(ui.pendingLessonWatch.drillId, { seat: seat, version: state.version, gameId: gameId });
+    if (!watch) return null;
+    watch.active = true;
+    ui.lessonWatch = watch;
+    ui.pendingLessonWatch = null;
+    ui.tutorWelcomeKey = ''; ui.tutorWelcomePending = false;
+    var v = currentView(), companion = ensureTutorCompanion();
+    if (companion && v) {
+      companion.setVisible(true);
+      companion.say(lessonWatchMessage(watch), { animation: currentTutorAnimation(v, { selector: '#turnPanel' }), autoHide: 6500 });
+    }
+    return watch;
+  }
+  function updateLessonWatch(before, after, action) {
+    if (!Coach || !ui.lessonWatch || !ui.lessonWatch.active || !after) return;
+    var previous = ui.lessonWatch;
+    var next = Coach.observeLessonWatch(previous, before, after, action || {});
+    if (!next || next === previous) return;
+    var changed = next.status !== previous.status || next.evidence !== previous.evidence || next.matchOver !== previous.matchOver;
+    ui.lessonWatch = next;
+    if (changed) {
+      var v = currentView(), companion = ensureTutorCompanion();
+      if (companion && v && tutorCompanionEnabled(v)) companion.say(next.evidence, {
+        animation: currentTutorAnimation(v, { selector: '#turnPanel' }), autoHide: 5000
+      });
+    }
+  }
+  function clearLessonWatch() {
+    ui.lessonWatch = null;
+    if (tutorCompanion) tutorCompanion.clearMessage();
+  }
   function renderTutorCompanion(v) {
-    // Do not even construct the legacy companion in a local match-first game.
-    // This keeps its TB button and welcome out of the visual-novel presentation.
-    if (legacyTutorSidebarSuppressed()) {
+    // Do not construct the legacy companion in an ordinary match-first game.
+    // A post-drill lesson watch is the one intentional compact exception.
+    if (legacyTutorSidebarSuppressed() && !(ui.lessonWatch && ui.lessonWatch.active)) {
       if (tutorCompanion) tutorCompanion.setVisible(false);
       return;
     }
@@ -11521,14 +12539,13 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
   }
   function tutorReactionText(event) {
     var label = event.chosen && event.chosen.label ? event.chosen.label : 'that move';
-    var rating = Number(event.rating), reference = Number(event.referenceRating);
     var tier = String(event.tier || '');
-    if (tier === 'brilliant') return 'Brilliant move: ' + label + '. ' + rating + '/100 versus reference ' + reference + '/100.';
-    if (tier === 'good') return 'Good move: ' + label + '. The reference rated it ' + rating + '/100.';
-    if (tier === 'forced') return 'Forced move: ' + label + ' had only one legal strategic alternative.';
-    return 'Review ' + label + ': ' + String(event.tierLabel || 'heuristic tier').toLowerCase() + ' (' + rating + '/100 versus ' + reference + '/100). Not a certain mistake.';
+    var why = event.why || 'Review the public situation at this decision point and name the trade-off you would choose next time.';
+    if (tier === 'forced') return 'Forced move: ' + label + '. ' + why;
+    return String(event.tierLabel || 'Move review') + ': ' + label + '. ' + why;
   }
   function maybeTutorMoveReaction(event, before, after, action, fromBot) {
+    if (lessonWatchActive()) return false;
     if (fromBot || !action || (matchFirst && matchFirst.isBusy())) return false;
     event = cleanAnalysisEvent(event);
     if (!event || !event.scored || event.privateOptions || event.tier === 'unscored' || event.pid == null) return false;
@@ -11857,12 +12874,16 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     if (screen !== 'game' && matchFirst) matchFirst.stop();
     ui.screen = screen;
     render();
+    // Setup can be scrolled before START. Do not carry that offset into the
+    // match, where it hides the board rows and their animated pawn targets.
+    if (screen === 'game' && typeof window !== 'undefined' && window.scrollTo) window.scrollTo(0, 0);
   }
   function render() {
     if (rendering) return;
     rendering = true;
     try {
       if (ui.mode === 'online' && online.state && online.state.phase !== 'lobby' && ui.screen === 'setup') ui.screen = 'game';
+      if (ui.screen !== 'setup') ui.drillMenuOpen = false;
       $$('.screen').forEach(function (s) { s.classList.toggle('active', s.id === 'screen-' + ui.screen); });
       $$('.nav-btn').forEach(function (b) { b.classList.toggle('on', b.dataset.screen === ui.screen); });
       // Never let a game overlay (privacy, reveal, prompt, game over) linger over another screen.
@@ -11883,6 +12904,7 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
       if (ui.screen === 'setup') renderMenu();
       if (ui.screen === 'game') renderGame();
       if (ui.screen === 'cards') renderCards();
+      renderDrillMenu();
       if (ui.screen !== 'game' && tutorCompanion) tutorCompanion.setVisible(false);
       if (ui.tutorialMode && ui.tutorial && ui.tutorial.paused && ui.tutorial.currentFocus) applyTutorialFocus(ui.tutorial.currentFocus);
     } finally { rendering = false; }
@@ -11922,14 +12944,56 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     if (start) start.textContent = tutor ? 'START TUTOR' : 'START PRACTICE';
     var drills = $('#tutorDrills');
     if (drills) {
-      drills.hidden = !tutor || !Coach;
-      drills.innerHTML = tutor && Coach ? '<span class="drill-label">GUIDED DRILLS</span>' + (Coach.publicDrills ? Coach.publicDrills() : Coach.DRILLS).map(function (d) {
-        return '<button type="button" class="ghost small" data-drill="' + esc(d.id) + '" title="' + esc(d.instruction) + '">' + esc(d.title) + '</button>';
-      }).join('') + '<button type="button" class="ghost small" data-replay-tutor-intro>REPLAY INTRO</button>' : '';
+      var drillList = tutor && Coach ? (Coach.publicDrills ? Coach.publicDrills() : Coach.DRILLS) : [];
+      if (!drillList.length) ui.drillMenuOpen = false;
+      drills.hidden = !drillList.length;
+      drills.innerHTML = drillList.length
+        ? '<button type="button" class="ghost small drill-menu-trigger" data-open-drill-menu aria-haspopup="dialog" aria-controls="drillMenu">GUIDED DRILLS · ' + drillList.length + '</button>'
+        : '';
     }
     var accessibility = $('#tutorAccessibility');
     if (accessibility) accessibility.hidden = !tutor;
     if (tutor) renderTutorAccessibility();
+  }
+  function drillMenuHtml() {
+    if (!Coach) return '';
+    var drills = Coach.publicDrills ? Coach.publicDrills() : Coach.DRILLS;
+    return '<div class="drill-menu-backdrop" data-close-drill-menu></div>' +
+      '<section class="drill-menu-card" role="dialog" aria-modal="true" aria-labelledby="drillMenuTitle" tabindex="-1">' +
+      '<div class="drill-menu-head"><div><div class="kicker">TUTOR · GUIDED DRILLS</div><h2 id="drillMenuTitle">CHOOSE A SCENARIO</h2></div>' +
+      '<button type="button" class="ghost small" data-close-drill-menu aria-label="Close guided drills">CLOSE</button></div>' +
+      '<p class="muted">Choose one bounded scenario. The setup menu stays clear while you decide.</p>' +
+      '<div class="drill-menu-list">' + drills.map(function (d) {
+        return '<button type="button" class="drill-menu-item" data-drill="' + esc(d.id) + '" title="' + esc(d.instruction) + '">' +
+          '<b>' + esc(d.title) + '</b><span>' + esc(d.instruction) + '</span></button>';
+      }).join('') + '</div>' +
+      '<div class="drill-menu-footer"><button type="button" class="ghost small" data-replay-tutor-intro>REPLAY TUTOR INTRO</button>' +
+      '<button type="button" class="ghost small" data-close-drill-menu>CLOSE</button></div></section>';
+  }
+  function renderDrillMenu() {
+    var menu = $('#drillMenu');
+    if (!menu) return;
+    var open = !!(ui.drillMenuOpen && ui.screen === 'setup' && ui.practiceMode === 'tutor' && Coach);
+    menu.hidden = !open;
+    if (!open) { menu.innerHTML = ''; return; }
+    var html = drillMenuHtml();
+    if (menu.innerHTML !== html) menu.innerHTML = html;
+  }
+  function openDrillMenu() {
+    if (!Coach || ui.screen !== 'setup' || ui.practiceMode !== 'tutor') return;
+    ui.drillMenuOpen = true;
+    renderDrillMenu();
+    var card = $('#drillMenu .drill-menu-card');
+    if (card && card.focus) card.focus();
+  }
+  function closeDrillMenu(restoreFocus) {
+    var wasOpen = ui.drillMenuOpen;
+    ui.drillMenuOpen = false;
+    renderDrillMenu();
+    if (wasOpen && restoreFocus !== false) {
+      var trigger = $('#tutorDrills [data-open-drill-menu]');
+      if (trigger && trigger.focus) trigger.focus();
+    }
   }
   function stopBots() {
     clearTimeout(ui.botTimer);
@@ -11943,6 +13007,7 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     ui.tutorialMode = false;
     ui.tutorial = null;
     ui.drill = null;
+    if (!ui.pendingLessonWatch) clearLessonWatch();
     ui.prevState = null;
     clearCardBanners();
     ui.logModalOpen = false;
@@ -11995,8 +13060,9 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     ui.mode = 'local';
     ui.privacySeat = ui.noPrivacy ? focusSeat() : null;
     ui.confirmCard = null;
-    if (ui.practiceBot && ui.tutorMode) ensureTutorSession();
+    if (ui.practiceBot && ui.tutorMode && !lessonWatchActive()) ensureTutorSession();
     ensureLocalAnalysis();
+    activatePendingLessonWatch();
     saveLocal();
     go('game');
     startMatchFirst(ui.localState, resume);
@@ -12029,6 +13095,7 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     stopTutorDialogue();
     ui.tutorWelcomeKey = ''; ui.tutorWelcomePending = false; ui.tutorReactionAt = null;
     ui.drill = null;
+    if (!ui.pendingLessonWatch) clearLessonWatch();
     ui.prevState = null;
     clearCardBanners();
     ui.logModalOpen = false;
@@ -12067,12 +13134,13 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     ui.tutorReview = null;
     ui.tutorReviewOpen = false;
     ui.localAnalysis = null; ui.analysisPreviewKey = ''; ui.analysisPreview = null;
-    if (tutor && R) {
+    if (tutor && R && !lessonWatchActive()) {
       ui.localState.tutorReviewGameId = R.makeId();
       ui.tutorSession = R.createSession(ui.localState, ui.localState.tutorReviewGameId);
       saveTutorSession();
     }
     ensureLocalAnalysis();
+    activatePendingLessonWatch();
     saveLocal();
     go('game');
     startMatchFirst(ui.localState, false);
@@ -12349,6 +13417,7 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     if (ui.mode === 'online') { toast('LEAVE THE ONLINE ROOM BEFORE STARTING A LOCAL DRILL'); return; }
     var drill = Coach.createDrill(E, id);
     if (!drill) { toast('DRILL NOT AVAILABLE'); return; }
+    ui.drillMenuOpen = false;
     stopBots();
     resetInteractionVisuals();
     stopTutorDialogue();
@@ -12356,13 +13425,16 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     ui.tutorWelcomeKey = ''; ui.tutorWelcomePending = false; ui.tutorReactionAt = null;
     ui.tutorialMode = false;
     ui.tutorial = null;
+    clearLessonWatch();
+    ui.pendingLessonWatch = null;
     clearCardBanners();
     ui.localState = drill.state;
     ui.mode = 'local'; ui.screen = 'game'; ui.practiceMode = 'tutor';
     ui.practiceBot = true; ui.tutorMode = true; ui.noPrivacy = true; ui.privacySeat = null;
     ui.prevState = null; ui.logModalOpen = false; ui.highlightedCite = null; ui.confirmCard = null;
-    ui.drill = { id: drill.definition.id, roll: drill.definition.roll == null ? null : drill.definition.roll, used: false,
-      assessment: !!drill.definition.assessment, answer: null, feedback: null, attempts: 0, completed: false };
+    ui.drill = { id: drill.definition.id, definition: drill.definition, scenario: true,
+      completeOn: drill.definition.completeOn, roll: drill.definition.roll == null ? null : drill.definition.roll, used: false,
+      assessment: false, answer: null, feedback: null, attempts: 0, completed: false, choiceOpen: false, outcome: null };
     ui.tutorLesson = Math.max(0, TUTOR_LESSONS.indexOf(drill.definition.lessonKey));
     ui.tutorLessonManual = false; ui.tutorNote = ''; ui.tutorNoteVersion = -1;
     ui.tutorReview = null; ui.tutorReviewOpen = false; ui.localAnalysis = null;
@@ -12373,6 +13445,63 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     saveTutorSession(); saveLocal(); go('game');
     toast('DRILL: ' + drill.definition.title.toUpperCase());
     showTutorMatchWelcome();
+    ui.tutorWelcomePending = false;
+    var companion = ensureTutorCompanion(), v = currentView();
+    if (companion && v) companion.say(drill.definition.instruction, {
+      animation: currentTutorAnimation(v, { selector: '#turnPanel' }), autoHide: 9000
+    });
+  }
+  function completeDrill(outcome) {
+    if (!ui.drill || ui.drill.completed || !outcome) return;
+    ui.drill.completed = true;
+    ui.drill.outcome = outcome;
+    ui.drill.choiceOpen = true;
+    stopBots();
+    clearCardBanners();
+    ui.confirmCard = null;
+    ui.logModalOpen = false;
+  }
+  function postDrillChoiceHtml() {
+    var drill = ui.drill, def = drill && (drill.definition || Coach.playableDrill(drill.id));
+    if (!drill || !def) return '';
+    var lesson = Coach.lessonByKey(def.lessonKey);
+    var outcome = drill.outcome && drill.outcome.text ? drill.outcome.text : def.feedback;
+    return '<div class="kicker">SCENARIO COMPLETE · TUTOR BOT</div><h2>' + esc(def.title) + '</h2>' +
+      '<p class="drill-outcome">' + esc(outcome || def.feedback) + '</p>' +
+      '<div class="tutor-post-drill-watch"><b>TUTOR WILL WATCH THE LESSON</b><p>' +
+      esc(lesson ? lesson.title : def.lessonKey) + '. I will use public moves only; private hands, decks, and choices stay hidden.</p></div>' +
+      '<div class="tutor-post-drill-options" role="group" aria-label="Choose a normal match">' +
+      '<button type="button" class="tutor-dialogue-option" data-post-drill="pass">PASS &amp; PLAY</button>' +
+      '<button type="button" class="tutor-dialogue-option" data-post-drill="tutor">TUTOR SANDBOX</button>' +
+      '<button type="button" class="tutor-dialogue-option" data-post-drill="bots">BOT LOBBY</button>' +
+      '<button type="button" class="tutor-dialogue-option" data-post-drill="online">ONLINE</button></div>' +
+      '<div class="actions"><button type="button" class="ghost small" data-drill-replay>REPLAY SCENARIO</button></div>';
+  }
+  function choosePostDrill(mode) {
+    if (!ui.drill || !ui.drill.completed || ['pass', 'tutor', 'bots', 'online'].indexOf(mode) < 0) return;
+    var def = ui.drill.definition || Coach.playableDrill(ui.drill.id);
+    ui.pendingLessonWatch = { drillId: ui.drill.id, lessonKey: def && def.lessonKey, title: def && def.title };
+    ui.drill.choiceOpen = false;
+    stopBots(); stopTutorDialogue(); clearCardBanners();
+    if (matchFirst) matchFirst.stop();
+    if (mode === 'online') {
+      ui.drill = null; ui.localState = null; ui.mode = 'menu'; ui.screen = 'setup';
+      ui.practiceBot = false; ui.tutorMode = false;
+      go('setup');
+      $('#onlineForms').hidden = false; $('#roomCard').hidden = true;
+      toast('CREATE OR JOIN A ROOM · YOUR TUTOR WATCH WILL FOLLOW');
+      var name = $('#createName'); if (name && name.focus) name.focus();
+      return;
+    }
+    ui.drill = null;
+    if (mode === 'pass') {
+      ui.practiceMode = 'bots';
+      ui.localPlayers = Math.max(2, Number(ui.localPlayers) || 2);
+      startLocal(false);
+      return;
+    }
+    ui.practiceMode = mode === 'tutor' ? 'tutor' : 'bots';
+    startPracticeGame(false, ui.tutorLevel);
   }
   function hasBlockingBanner(s) {
     if (!s || !s.banners || !s.banners.length) return false;
@@ -12470,6 +13599,7 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
   /* Local tutor review is intentionally separate from the live game save.
    * Only the review module's compact session/summary data is persisted here. */
   function tutorActive() {
+    if (ui.drill || lessonWatchActive()) return false;
     return !!(R && ui.mode === 'local' && ui.practiceBot && ui.tutorMode && ui.localState && R.eligible(ui.localState));
   }
   function readTutorJSON(key, fallback) {
@@ -12643,6 +13773,8 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     ui.tutorMode = false;
     ui.onlineTutorNote = ''; ui.onlineTutorNoteVersion = -1; ui.onlineTutorReviewOpen = false;
     ui.onlineTutorLesson = 0; ui.onlineTutorLessonManual = false;
+    ui.drill = null;
+    ui.pendingLessonWatch = null; clearLessonWatch();
     clearCardBanners();
     ui.logModalOpen = false;
     ui.highlightedCite = null;
@@ -12750,6 +13882,7 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
       online = { code: d.code, seat: d.seat, token: d.token, version: d.version, state: d.state, jazz: d.jazz || null,
         analysis: d.analysis || null, tutor: d.tutor || { enabled: false } };
       ui.mode = 'online';
+      activatePendingLessonWatch();
       setRoomQuery(d.code);
       renderRoomCard(); applyOnlineJazz(d.jazz); startPoll();
       toast('ROOM ' + d.code + ' CREATED');
@@ -12777,6 +13910,7 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
       online = { code: d.code, seat: d.seat, token: d.token, version: d.version, state: d.state, jazz: d.jazz || null,
         analysis: d.analysis || null, tutor: d.tutor || { enabled: false } };
       ui.mode = 'online';
+      activatePendingLessonWatch();
       setRoomQuery(d.code);
       renderRoomCard(); applyOnlineJazz(d.jazz); startPoll();
       toast('JOINED AS SEAT ' + (d.seat + 1));
@@ -12830,8 +13964,18 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
             if (d.tutor) online.tutor = d.tutor;
             rememberOnlineTutorReview(online.tutor);
             applyOnlineJazz(online.jazz);
+            var watchedBefore = ui.lessonWatch && ui.lessonWatch.active ? previousOnlineState : null;
+            activatePendingLessonWatch();
+            if (watchedBefore) updateLessonWatch(watchedBefore, d.state, null);
             var startedOnline = onlineMatchStarted(previousOnlineState, d.state);
-            if (startedOnline) resetInteractionVisuals();
+            var joiningWatchedMatch = lessonWatchActive() && ui.screen === 'setup' && d.state.phase !== 'lobby' && d.state.phase !== 'gameover';
+            if (startedOnline || joiningWatchedMatch) {
+              // The room card is still on screen here. Enter the game screen
+              // before starting match-first so its context is actually active.
+              ui.screen = 'game';
+              resetInteractionVisuals();
+              if (matchFirstEnabled()) startMatchFirst(d.state, false);
+            }
             if (ui.screen === 'setup' && d.state.phase === 'lobby') renderRoomCard();
             else render();
             syncMatchFirst(matchFirstSnapshot(previousOnlineState, false), matchFirstSnapshot(d.state, false), null, null);
@@ -12888,8 +14032,16 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
         if (d.tutor) online.tutor = d.tutor;
         rememberOnlineTutorReview(online.tutor);
         applyOnlineJazz(online.jazz);
+        var watchedBefore = ui.lessonWatch && ui.lessonWatch.active ? beforeState : null;
+        activatePendingLessonWatch();
+        if (watchedBefore) updateLessonWatch(watchedBefore, d.state, action || null);
         var startedOnline = onlineMatchStarted(beforeState, d.state);
-        if (startedOnline) resetInteractionVisuals();
+        var joiningWatchedMatch = lessonWatchActive() && ui.screen === 'setup' && d.state.phase !== 'lobby' && d.state.phase !== 'gameover';
+        if (startedOnline || joiningWatchedMatch) {
+          ui.screen = 'game';
+          resetInteractionVisuals();
+          if (matchFirstEnabled()) startMatchFirst(d.state, false);
+        }
         render();
         if (startedOnline) showTutorMatchWelcome();
         accepted = true;
@@ -12925,6 +14077,8 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     ui.tutorReview = null;
     ui.tutorReviewOpen = false;
     ui.localState = null;
+    ui.drill = null;
+    ui.pendingLessonWatch = null; clearLessonWatch();
     render();
     toast(TUTOR_DIALOGUE.leftLocal);
   }
@@ -12952,6 +14106,13 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
   function act(action, fromBot) {
     if (tutorDialogue && tutorDialogue.active && ui.tutorialMode) return false;
     if (ui.tutorialMode && ui.tutorial && ui.tutorial.paused) return false;
+    var drillGameplayAction = !!(action && ['ROLL', 'PLAY_CARD', 'END_TURN', 'ANSWER', 'ACK', 'ACK_BANNER', 'ACK_ELIM'].indexOf(action.type) >= 0);
+    if (ui.drill && action && action.type === 'UNDO') { toast('REPLAY THE SCENARIO INSTEAD OF UNDOING'); return false; }
+    if (ui.drill && action && !drillGameplayAction) {
+      toast(ui.drill.completed ? 'SCENARIO COMPLETE · CHOOSE A NORMAL MATCH' : 'REPLAY THE SCENARIO INSTEAD OF CHANGING ITS SETUP');
+      return false;
+    }
+    if (ui.drill && ui.drill.completed && drillGameplayAction) return false;
     if (!fromBot && (!ui.practiceBot || focusSeat() === 0 || (action && (action.type === 'ACK_BANNER' || action.type === 'ACK_ELIM')))) {
       if (action && ['ROLL', 'PLAY_CARD', 'END_TURN', 'ANSWER', 'ACK', 'ACK_BANNER', 'ACK_ELIM'].indexOf(action.type) >= 0) {
         shiftCardBanner();
@@ -12968,7 +14129,7 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
       }
       var reviewBefore = null, recognitionBefore = null, analysisBefore = null, analysisEvent = null;
       var tutorialBefore = ui.tutorialMode && ui.tutorial ? cloneTutorialState(ui.localState) : null;
-      if (MoveAnalysis) {
+      if (MoveAnalysis && !lessonWatchActive()) {
         ensureLocalAnalysis();
         var analysisSeat = action && action.seat != null ? Number(action.seat) : focusSeat();
         analysisBefore = MoveAnalysis.capture(ui.localState, analysisSeat);
@@ -12979,7 +14140,14 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
         if (MoveRecognition) recognitionBefore = MoveRecognition.capture(ui.localState);
       }
       var matchFirstBefore = matchFirstSnapshot(ui.localState, true);
+      var drillBefore = ui.drill && !ui.drill.completed ? cloneTutorialState(ui.localState) : null;
+      var lessonWatchBefore = ui.lessonWatch && ui.lessonWatch.active ? cloneTutorialState(ui.localState) : null;
       E.apply(ui.localState, action);
+      if (ui.drill && drillBefore && Coach) {
+        var drillResult = Coach.drillOutcome(ui.drill.definition || ui.drill, drillBefore, ui.localState, action || {});
+        if (drillResult) completeDrill(drillResult);
+      }
+      if (lessonWatchBefore) updateLessonWatch(lessonWatchBefore, ui.localState, action || {});
       if (analysisBefore && ui.localAnalysis) {
         try { analysisEvent = MoveAnalysis.recordAction(ui.localAnalysis, analysisBefore, ui.localState, action || {}); }
         catch (e) { /* analysis must never block the engine action */ }
@@ -13272,6 +14440,10 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     ui.pawnPositions = nextPawns;
     $('#board').innerHTML = html;
     animatePawnTransitions(previousPawns, nextPawns, previousRects);
+    // renderBoard() replaces the pawn/tile nodes; retain the visible opening
+    // effect on the replacements without advancing or replaying the dialogue.
+    if (matchFirst && matchFirst.currentAnimation && matchFirst.animationHold &&
+        (!matchFirst.panelMode || matchFirst.panelMode === 'recap')) matchFirst.refreshAnimation();
   }
   function renderTurn(v) {
     var isActor = v.yourSeat === v.turnIndex;
@@ -13282,12 +14454,21 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     var rolling = v.lastDieRaw != null && ui.lastDieVisual !== dieKey;
     ui.lastDieVisual = dieKey;
     var h = '<h3>TURN</h3><div class="turn-line"><b>' + esc(turnName) + '</b><span>SEAT ' + (v.turnIndex + 1) + ' / TILE ' + (v.players[v.turnIndex] ? v.players[v.turnIndex].tile : '—') + '</span></div>';
+    h += lessonWatchBadgeHtml();
     h += '<div class="die' + (rolling ? ' is-rolling' : '') + '" aria-live="polite" aria-atomic="true" aria-label="Last roll: ' + esc(v.lastDieRaw == null ? 'none' : v.lastDieRaw) + '">' + (v.lastDieRaw == null ? '–' : v.lastDieRaw) + '</div>';
     if (v.lastDieRaw != null && v.lastDie !== v.lastDieRaw) h += '<p class="muted" style="margin-top:-8px">modified roll → ' + v.lastDie + '</p>';
     if (ui.tutorialMode && ui.tutorial && ui.tutorial.paused) {
       h += '<div class="waiting-note">Tutor Bot is explaining. The match is paused.</div>';
       $('#turnPanel').innerHTML = h;
       return;
+    }
+    if (ui.drill && ui.drill.completed) {
+      h += '<div class="waiting-note drill-complete-note">SCENARIO COMPLETE · CHOOSE A NORMAL MATCH</div>';
+      $('#turnPanel').innerHTML = h;
+      return;
+    }
+    if (ui.drill && ui.drill.definition && ui.drill.definition.instruction) {
+      h += '<div class="drill-scenario-note"><b>SCENARIO · ' + esc(ui.drill.definition.title) + '</b><p>' + esc(ui.drill.definition.instruction) + '</p></div>';
     }
     if (ui.drill && ui.drill.assessment && !ui.drill.completed) {
       h += '<div class="waiting-note">Answer the lesson drill in Tutor Bot before rolling.</div>';
@@ -13308,7 +14489,7 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
       }
     } else if (v.canEndTurn) {
       h += '<button class="bigbtn" data-end>END TURN</button>';
-      if (ui.mode === 'local' || online.seat === 0) h += '<button class="bigbtn secondary" data-undo>UNDO LAST ACTION</button>';
+      if ((ui.mode === 'local' || online.seat === 0) && !ui.drill) h += '<button class="bigbtn secondary" data-undo>UNDO LAST ACTION</button>';
     } else h += '<div class="waiting-note">Resolving…</div>';
     $('#turnPanel').innerHTML = h;
   }
@@ -13541,7 +14722,7 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     text.textContent = c.id.toUpperCase() + ' · ' + c.text;
   }
   function renderDM(v) {
-    var allowed = ui.mode === 'local' || online.seat === 0;
+    var allowed = !ui.drill && (ui.mode === 'local' || online.seat === 0);
     $('#dmPanel').hidden = !allowed;
     if (!allowed) return;
     var h = '<select id="dmPlayer">' + v.players.map(function (p) {
@@ -13755,18 +14936,22 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
       return n + ' ' + (n === 1 ? names[0] : names[1]);
     }).filter(function (text) { return !!text; }).join(' · ');
   }
+  function learnerScenarioWhy(event) {
+    event = event || {};
+    if (event.privateOptions) return 'Private choice details are redacted; no scenario comparison is exposed.';
+    var why = String(event.why || '').trim();
+    if (why && !/(?:\b\d+\s*\/\s*100\b|\breference\s+(?:\d|rating|score)|\bheuristic\s+score|\brating\s+delta\b)/i.test(why)) return why;
+    return 'Review the public situation at this decision point and name the trade-off you would choose next time.';
+  }
   function analysisPreviewPanelHtml(preview) {
     if (!preview || !Array.isArray(preview.moves) || !preview.moves.length) return '';
-    var reference = preview.referenceMove;
-    var referenceText = reference ? reference.label + (preview.referenceRating == null ? ' · unscored' : ' · ' + preview.referenceRating + '/100') +
-      (preview.referenceTierLabel ? ' · ' + preview.referenceTierLabel : '') : 'no rated alternative';
-    var moves = preview.moves.filter(function (m) { return m && typeof m === 'object'; }).slice(0, 8).map(function (m) {
-      var tier = m.tierLabel ? ' · ' + esc(m.tierLabel) : '';
-      return esc(m.label) + ' (' + (m.scored ? Number(m.rating) + '/100' : 'unscored') + tier + ')';
-    }).join(' · ');
-    return '<div class="tutor-move move-analysis"><b>REFERENCE COMPARISON · HEURISTIC</b>' +
-      '<p><strong>REFERENCE</strong> — ' + esc(referenceText) + '</p><p>' + moves + '</p>' +
-      '<p class="muted">Relative 0–100 heuristic scores, not win probabilities or proof of optimal play. Random dice and private choices are unscored.</p></div>';
+    var moves = preview.moves.filter(function (m) {
+      return m && typeof m === 'object' && !m.privateOptions && !/private decision/i.test(String(m.label || ''));
+    }).slice(0, 4).map(function (m) {
+      return '<p class="analysis-preview-note"><strong>' + esc(m.label) + '</strong> — ' + esc(learnerScenarioWhy(m)) + '</p>';
+    }).join('');
+    return '<div class="tutor-move move-analysis"><b>MOVE CHECK · SCENARIO NOTES</b>' + moves +
+      '<p class="muted">A short “why” for each legal choice. No heuristic scores or private choices are shown.</p></div>';
   }
   function localAnalysisPreview() {
     if (!MoveAnalysis || !ui.localState) return null;
@@ -13784,43 +14969,37 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     if (payload && payload.enabled === false) return '';
     var summary = payload && payload.summary ? payload.summary : payload;
     if (!summary || typeof summary !== 'object') return '';
-    var rankings = (Array.isArray(summary.rankings) ? summary.rankings : []).filter(function (p) { return p && typeof p === 'object'; });
     var players = (Array.isArray(summary.players) ? summary.players : []).filter(function (p) { return p && typeof p === 'object'; });
     var overallTiers = analysisTierCountsText(summary.tiers);
-    var rankHtml = rankings.map(function (p) {
-      var strategy = p.strategy || {}, tierText = analysisTierCountsText(p.tierCounts);
-      return '<div class="analysis-rank"><b>#' + Number(p.rank || 0) + ' ' + esc(p.name) + '</b>' +
-        '<span>' + (p.rating == null ? 'unranked' : Number(p.rating) + '/100') + ' · ' + Number(p.scoredMoves || 0) + ' scored · ' +
-        Number(p.referenceMatches || 0) + ' reference match(es)</span>' +
-        (tierText ? '<p class="analysis-tier-counts">' + esc(tierText) + '</p>' : '') +
-        '<p><b>' + esc(strategy.title || 'Observable pattern') + '</b> — ' + esc(p.behavioralHypothesis || strategy.text || '') + '</p></div>';
-    }).join('');
-    if (!rankHtml) rankHtml = '<p class="muted">No scored decisions yet. Players are not ranked from random rolls, private choices, or resolutions alone.</p>';
-    var moves = (Array.isArray(summary.moves) ? summary.moves : []).filter(function (e) { return e && typeof e === 'object'; }).slice(options.compact ? -4 : -10);
+    var moves = (Array.isArray(summary.moves) ? summary.moves : []).filter(function (e) {
+      if (!e || typeof e !== 'object' || e.privateOptions) return false;
+      var label = e.chosen && typeof e.chosen === 'object' ? e.chosen.label : '';
+      return !/private decision/i.test(String(label || ''));
+    });
+    var scored = moves.filter(function (e) { return e.scored && e.tier !== 'unscored'; });
+    var hasNotable = scored.some(function (e) { return e.tier !== 'forced'; });
+    if (hasNotable) moves = moves.filter(function (e) { return e.tier !== 'forced'; });
+    moves = moves.slice(options.compact ? -4 : -10);
     var moveHtml = moves.map(function (e) {
-      var chosen = e.chosen && typeof e.chosen === 'object' ? e.chosen : {}, reference = e.referenceMove && typeof e.referenceMove === 'object' ? e.referenceMove : {};
+      var chosen = e.chosen && typeof e.chosen === 'object' ? e.chosen : {};
       var tierLabel = e.tierLabel || analysisTierLabel(e.tier);
-      var score = e.scored ? Number(e.rating) + '/100 vs reference ' + Number(e.referenceRating) + '/100' : 'unscored';
-      var deltaText = e.scored && e.ratingDelta != null ? ' · delta ' + (Number(e.ratingDelta) >= 0 ? '+' : '') + Number(e.ratingDelta) : '';
-      var tierReason = e.tierReason ? '<p class="analysis-tier-reason">' + esc(e.tierReason) + '</p>' : '';
-      var comparison = e.comparison === 'matches_reference' ? 'matches reference' :
-        (e.comparison === 'matches_reference_rating' ? 'same heuristic score' :
-          (e.comparison === 'better_than_reference' ? 'above reference' : (e.scored ? 'review' : 'not rated')));
+      var why = learnerScenarioWhy(e);
       var seatName = e.pid == null ? '' : ((players.filter(function (p) { return Number(p.seat) === Number(e.pid); })[0] || {}).name || ('Seat ' + (Number(e.pid) + 1)));
       var cites = (Array.isArray(e.cites) ? e.cites : []).slice(0, 2).map(function (n) {
         return '<button type="button" class="cite-pill" data-openlog-n="' + Number(n) + '">[' + Number(n) + ']</button>';
       }).join('');
       return '<div class="analysis-move"><b>' + esc(seatName) + ' · ' + esc(String(e.category || 'other').replace(/_/g, ' ').toUpperCase()) + '</b>' +
         '<span class="analysis-tier">' + esc(tierLabel) + '</span>' +
-        '<span>' + esc(score + deltaText) + ' · ' + esc(comparison) + '</span>' + tierReason +
-        '<p>Chosen: ' + esc(chosen.label || 'other action') + ' → Reference: ' + esc(reference.label || 'no rated alternative') + '</p>' +
+        '<p class="analysis-tier-reason">' + esc(why) + '</p>' +
+        '<p>Chosen: ' + esc(chosen.label || 'other action') + '</p>' +
         (cites ? '<div class="review-cites">MATCH LOG ' + cites + '</div>' : '') + '</div>';
     }).join('');
-    return '<section class="match-analysis" aria-label="Match ratings and rankings"><div class="kicker">MATCH ANALYSIS · HEURISTIC REFERENCE</div>' +
-      '<h3>RATINGS &amp; RANKINGS</h3><div class="analysis-rankings">' + rankHtml + '</div>' +
+    return '<section class="match-analysis" aria-label="Public move notes"><div class="kicker">MOVE NOTES · PUBLIC SCENARIOS</div>' +
+      '<h3>WHY THESE MOVES</h3>' +
       (overallTiers ? '<p class="analysis-tier-counts analysis-overall-tiers">' + esc(overallTiers) + '</p>' : '') +
-      (moves.length ? '<details class="analysis-moves"' + (options.compact ? '' : ' open') + '><summary>MOVE COMPARISONS (' + moves.length + ' shown)</summary>' + moveHtml + '</details>' : '') +
-      '<p class="muted analysis-method">Relative 0–100 heuristic scores, not win probabilities or proof of optimal play. Named tiers use rating-delta thresholds; forced means only one legal strategic alternative. Random rolls, private choices, and resolutions are unscored. Rankings use observable scored decisions; behavioral text is a hypothesis, not a claim about private knowledge.</p></section>';
+      (moves.length ? '<details class="analysis-moves"' + (options.compact ? '' : ' open') + '><summary>SCENARIO NOTES (' + moves.length + ' shown)</summary>' + moveHtml + '</details>' :
+        '<p class="muted">No public scored learner moves are available yet. Random rolls, private choices, and resolutions are not ranked as mistakes.</p>') +
+      '<p class="muted analysis-method">Short scenario notes explain the review label without exposing heuristic scores or player rankings. Forced moves are hidden while another notable scored decision is available.</p></section>';
   }
   function matchAnalysisHtml(payload, options) {
     try { return matchAnalysisHtmlUnsafe(payload, options); }
@@ -13938,9 +15117,9 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     var w = v.winner == null ? null : v.players[v.winner];
     var story = v.winStory;
     if (tutorActive() && v.phase === 'gameover') archiveTutorGame();
-    var onlineTutor = ui.mode === 'online' && online.tutor && online.tutor.enabled;
+    var onlineTutor = ui.mode === 'online' && online.tutor && online.tutor.enabled && !lessonWatchActive();
     var reviewOpen = ui.mode === 'online' ? ui.onlineTutorReviewOpen : ui.tutorReviewOpen;
-    var reviewButton = (tutorActive() || onlineTutor)
+    var reviewButton = !lessonWatchActive() && (tutorActive() || onlineTutor)
       ? '<button type="button" class="ghost" data-tutor-review>' + (reviewOpen ? 'HIDE TUTOR REVIEW' : 'TUTOR REVIEW') + '</button>'
       : '';
     var recapButton = '<button type="button" class="ghost" data-match-recap>RULES RECAP</button>';
@@ -13971,12 +15150,15 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     var citeHelp = story && story.citedLogs && story.citedLogs.length
       ? '<p class="muted">Tap any bracketed number like [1] to highlight the exact log event below, or open the full match log.</p>'
       : '';
+    var watchReview = ui.lessonWatch && ui.lessonWatch.active
+      ? '<section class="lesson-watch-review"><b>TUTOR LESSON WATCH · ' + esc(ui.lessonWatch.title) + '</b><p>' + esc(lessonWatchMessage(ui.lessonWatch)) + '</p></section>'
+      : '';
     return '<div class="kicker">GAME OVER</div>' +
       '<h2>' + esc(story ? story.headline : (w ? w.name + ' WINS' : 'NO ONE WINS')) + '</h2>' +
       '<div class="seqbreak win-story">' +
       '<h3><span>' + esc(explainHeading) + '</span><button type="button" class="ghost small" data-openlog>FULL MATCH LOG</button></h3>' +
       seqExtra + partsHtml + citedHtml +
-      '</div>' + citeHelp + matchConclusionAnalysisHtml(v) + tutorReviewHtml(v) +
+      '</div>' + citeHelp + watchReview + (lessonWatchActive() ? '' : matchConclusionAnalysisHtml(v) + tutorReviewHtml(v)) +
       '<div class="actions">' + newGameButton + reviewButton + recapButton + overviewButton +
       '<button type="button" class="ghost" data-menu>BACK TO MENU</button></div>';
   }
@@ -14000,7 +15182,10 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
 
     var h = '', cls = 'modal', passive = false, privacy = false;
 
-    if (v.banner && v.banner.kind === 'out') {
+    if (ui.drill && ui.drill.completed && ui.drill.choiceOpen) {
+      cls = 'modal wide tutor-post-drill';
+      h = postDrillChoiceHtml();
+    } else if (v.banner && v.banner.kind === 'out') {
       cls = 'modal banner';
       h = renderBannerHtml(v);
     } else if (ui.logModalOpen && !needPrivacy) {
@@ -14140,7 +15325,9 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
       var nextMode = b.dataset.mode === 'tutor' ? 'tutor' : 'bots';
       var firstTutorSelection = nextMode === 'tutor' && ui.practiceMode !== 'tutor' && !ui.tutorIntroDone;
       ui.practiceMode = nextMode;
+      ui.drillMenuOpen = false;
       renderPracticeMode();
+      renderDrillMenu();
       // TUTOR is the learner's explicit entry point to the retained intro.
       // Open it as soon as that mode is chosen, not only after a second click
       // on START TUTOR; completed profiles keep their normal practice controls.
@@ -14148,8 +15335,15 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
     });
     $('#startPractice').addEventListener('click', function () { startPractice(); });
     if ($('#tutorDrills')) $('#tutorDrills').addEventListener('click', function (e) {
+      if (e.target.closest('[data-open-drill-menu]')) { openDrillMenu(); return; }
       if (e.target.closest('[data-replay-tutor-intro]')) { startTutorOnboarding(); return; }
       var b = e.target.closest('[data-drill]'); if (b) startDrill(b.dataset.drill);
+    });
+    if ($('#drillMenu')) $('#drillMenu').addEventListener('click', function (e) {
+      if (e.target.closest('[data-close-drill-menu]')) { closeDrillMenu(); return; }
+      if (e.target.closest('[data-replay-tutor-intro]')) { closeDrillMenu(false); startTutorOnboarding(); return; }
+      var b = e.target.closest('[data-drill]');
+      if (b) { closeDrillMenu(false); startDrill(b.dataset.drill); }
     });
     if ($('#tutorAccessibilityControls')) {
       $('#tutorAccessibilityControls').addEventListener('input', handleTutorSettingInput);
@@ -14329,6 +15523,12 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
       }
       if (isPrivacy && b.dataset.privacy === undefined) { ui.privacySeat = focusSeat(); render(); return; }
       var v = currentView();
+      if (b.dataset.postDrill !== undefined) { choosePostDrill(b.dataset.postDrill); return; }
+      if (b.dataset.drillReplay !== undefined) {
+        var replayDrillId = ui.drill && ui.drill.id;
+        if (replayDrillId) startDrill(replayDrillId);
+        return;
+      }
       if (b.dataset.privacy !== undefined) { ui.privacySeat = focusSeat(); render(); }
       else if (b.dataset.botNext !== undefined) { promptBot(); }
       else if (b.dataset.matchRecap !== undefined) {
@@ -14415,6 +15615,8 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
         ui.logModalOpen = false; ui.highlightedCite = null;
         ui.practiceBot = false; ui.prevState = null;
         ui.tutorSession = null; ui.tutorReview = null; ui.tutorReviewOpen = false;
+        ui.drill = null;
+        ui.pendingLessonWatch = null; clearLessonWatch();
         ui.mode = 'menu'; ui.screen = 'setup';
         render();
       }
@@ -14430,6 +15632,7 @@ body.tutor-dyslexia-friendly .tutor-modal-card,body.tutor-dyslexia-friendly .tut
 
     // keyboard: 1-6 manual dice, enter to continue
     document.addEventListener('keydown', function (e) {
+      if (ui.drillMenuOpen && e.key === 'Escape') { e.preventDefault(); closeDrillMenu(); return; }
       if (e.target && /input|textarea|select/i.test(e.target.tagName)) return;
       if (e.target && e.target.closest && e.target.closest('#tutorCompanion')) return;
       if (tutorDialogue && tutorDialogue.active) return;

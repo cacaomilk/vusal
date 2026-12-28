@@ -49,7 +49,7 @@ mt_recap_cards,mt_recap_cards.mp3,post_match_recap,User recap gist entry 3,recap
 
 Feel free to say or conceal what you have!
 
-But you can't show your hand.",,,literal,recap:03,User-authored recap gist; player-initiated post-match visual recap; not an automatic repeated Tutor Bot line.,post_match_recap,,#cardActivity; #handPanel,card-flip;hand-highlight,3
+But you can't show your hand.",,,literal,recap:03,User-authored recap gist; player-initiated post-match visual recap; not an automatic repeated Tutor Bot line.,post_match_recap,,#board .tile; #cardActivity; #handPanel,highlight-non-nemo-even-tiles;card-flip;hand-highlight,3
 mt_recap_nemo,mt_recap_nemo.mp3,post_match_recap,User recap gist entry 4,recap,planned-recap,"Point Nemo drags you two tiles back.
 
 End up on -9, you lose. Roll onto 0 to leave.",,,literal,recap:04,User-authored recap gist; player-initiated post-match visual recap; not an automatic repeated Tutor Bot line.,post_match_recap,,#board Point Nemo row; #board [data-pawn],nemo-wave;dragback,4

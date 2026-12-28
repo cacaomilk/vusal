@@ -164,7 +164,7 @@
         '<path d="M160 17V7M150 7h20" stroke="currentColor" stroke-width="3"/>' +
         '<circle cx="130" cy="48" r="7" fill="currentColor"/><circle cx="190" cy="48" r="7" fill="currentColor"/>' +
         '<path d="M130 82h60" stroke="currentColor" stroke-width="3"/>' +
-        '<text x="160" y="108" text-anchor="middle" font-family="monospace" font-size="12" font-weight="700" fill="currentColor">TUTOR BOT</text>';
+        '<text x="160" y="128" text-anchor="middle" font-family="monospace" font-size="12" font-weight="700" fill="currentColor">TUTOR BOT</text>';
     } else if (type === 'board' || type === 'tile') {
       body = '<rect x="12" y="18" width="296" height="70" fill="none" stroke="currentColor" stroke-width="2"/>' +
         '<path d="M25 75L82 42L145 72L211 32L292 61" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="5 4"/>' +
@@ -222,8 +222,11 @@
       body = '<path d="M80 105V15M80 18h120l-25 25 25 25H80" fill="none" stroke="currentColor" stroke-width="4"/>' +
         '<text x="160" y="112" text-anchor="middle" font-family="monospace" font-size="11" fill="currentColor">TILE 100 / WIN</text>';
     }
+    // The robot caption sits below the robot, so give that illustration a
+    // taller view box instead of clipping or overlapping the caption.
+    var viewBox = (type === 'portrait' || type === 'coach') ? '0 0 320 140' : '0 0 320 120';
     return '<div class="tutor-illustration tutor-illustration-' + esc(type) + '">' +
-      '<svg class="tutor-illustration-svg" viewBox="0 0 320 120" role="img" aria-label="' + esc(labels[type]) + '">' + body + '</svg></div>';
+      '<svg class="tutor-illustration-svg" viewBox="' + viewBox + '" role="img" aria-label="' + esc(labels[type]) + '">' + body + '</svg></div>';
   }
 
   function Controller(options) {
@@ -454,10 +457,11 @@
   };
   Controller.prototype.startRetainedOnboarding = function (options) {
     options = options || {};
-    var self = this;
-    this.level = 'beginner';
-    this.proficiency = 1;
-    this.experience = '';
+    var self = this, initial = options.profile || {};
+    var initialProficiency = proficiencyNumber(initial.proficiency != null ? initial.proficiency : 3);
+    this.level = proficiencyLevel(initialProficiency);
+    this.proficiency = initialProficiency;
+    this.experience = initial.experience || EXPERIENCE_OPTIONS[initialProficiency - 1].value;
     this.tutorialChoice = null;
     this.tutorialOfferChoice = null;
     this.tutorialConfirmed = null;
