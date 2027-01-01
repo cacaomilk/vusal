@@ -817,6 +817,11 @@
       onTutorialChoice: function (choice) {
         saveTutorProfile({ tutorialAccepted: choice === 'yes' });
       },
+      onDecline: function () {
+        // Return to ordinary practice setup without starting a Tutor match.
+        ui.practiceMode = 'bots';
+        renderPracticeMode();
+      },
       onDone: function (result) {
         var previous = getTutorProfile();
         var accepted = result.tutorial == null ? previous.tutorialAccepted : result.tutorial === 'yes';
@@ -1350,6 +1355,8 @@
     if (help) help.textContent = tutor ? TUTOR_DIALOGUE.tutorSetup : TUTOR_DIALOGUE.botSetup;
     var start = $('#startPractice');
     if (start) start.textContent = tutor ? 'START TUTOR' : 'START PRACTICE';
+    var decline = $('#declinePracticeTutorial');
+    if (decline) decline.hidden = !tutor;
     var autoBotTurns = $('#autoBotTurns');
     if (autoBotTurns) autoBotTurns.checked = ui.autoBotTurns;
     var drills = $('#tutorDrills');
@@ -1478,7 +1485,11 @@
     startMatchFirst(ui.localState, resume);
     if (!resume) showTutorMatchWelcome();
   }
-  function startPractice() {
+  function startPractice(refuseTutorial) {
+    if (refuseTutorial) {
+      ui.practiceMode = 'bots';
+      renderPracticeMode();
+    }
     if (ui.practiceMode === 'tutor' && !ui.tutorIntroDone) {
       startTutorOnboarding();
       return;
@@ -3755,6 +3766,7 @@
       if (firstTutorSelection) startTutorOnboarding();
     });
     $('#startPractice').addEventListener('click', function () { startPractice(); });
+    $('#declinePracticeTutorial').addEventListener('click', function () { startPractice(true); });
     if ($('#autoBotTurns')) $('#autoBotTurns').addEventListener('change', function () {
       setAutoBotTurns(this.checked);
     });
