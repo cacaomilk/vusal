@@ -42,7 +42,8 @@
     { label: 'A lot', value: 'a-lot', proficiency: 5, level: 'advanced', responseId: 'tb_onboarding_response_a_lot', response: "...you know you're not forced to play, right?", audio: 'tb_onboarding_response_a_lot.mp3' }
   ];
   var RETAINED_TUTORIAL_OPTIONS = [
-    { label: 'Yes, tutorial', value: 'yes' }
+    { label: 'Yes, tutorial', value: 'yes' },
+    { label: "No thanks, I've got this", value: 'no' }
   ];
   var GLOSSARY = Onboarding && Onboarding.GLOSSARY ? Onboarding.GLOSSARY : [
     { term: 'Exact finish', text: 'Reach tile 100 exactly unless a card rule explicitly changes an overshoot.' },
@@ -145,6 +146,22 @@
       tutorialAccepted: tutorialAccepted, tutorialBeat: tutorialBeat, settings: settings });
     return { proficiency: proficiencyNumber(value), level: proficiencyLevel(value), experience: experience || '',
       tutorialAccepted: tutorialAccepted == null ? null : !!tutorialAccepted, tutorialBeat: tutorialBeat || 'welcome', settings: normalizeSettings(settings) };
+  }
+
+  function tutorialDeclined(result) {
+    return !!(result && (result.declined || result.tutorialChoice === 'no' ||
+      result.tutorialChoice === 'later' || result.tutorial === 'no'));
+  }
+  function finishOnboarding(options, result) {
+    // A refusal is not a request to start a Tutor match. In particular, do not
+    // call the app's onDone completion path: it starts a match and marks the
+    // introduction complete. An explicit EXIT still uses the normal path.
+    if (tutorialDeclined(result) && !result.exit) {
+      result.declined = true;
+      if (options.onDecline) options.onDecline(result);
+      return;
+    }
+    if (options.onDone) options.onDone(result);
   }
 
   function illustrationHtml(type) {
@@ -317,6 +334,7 @@
       level: this.level, proficiency: this.proficiency, experience: this.experience,
       tutorial: this.tutorialChoice, tutorialConfirmed: this.tutorialConfirmed,
       tutorialAccepted: accepted, tutorialBeat: this.tutorialBeat,
+      declined: this.tutorialChoice === 'no' || this.tutorialChoice === 'later',
       skipped: this.skippedCurrent, exit: !!this.exitRequested, settings: copy(this.settings),
       profile: profileFor(this.proficiency, this.experience, accepted, this.tutorialBeat, this.settings)
     };
@@ -421,7 +439,7 @@
     this.reset();
     if (options.settings) this.updateSettings(options.settings, true);
     this.mode = 'onboarding';
-    this.onDone = options.onDone || null;
+    this.onDone = function (result) { finishOnboarding(options, result); };
     this.onChoice = options.onChoice || null;
     this.onExperience = options.onExperience || null;
     this.onTutorialChoice = options.onTutorialChoice || null;
@@ -492,13 +510,16 @@
           self.tutorialAccepted = option.value === 'yes';
           self.tutorialConfirmed = option.value === 'yes';
           if (options.onTutorialChoice) options.onTutorialChoice(option.value, option);
+          if (option.value === 'no') {
+            return [{ id: 'tb_onboarding_response_tutorial_no', text: "No problem. I won't start the tutorial. Choose BOTS for a normal practice game.", illustration: 'coach' }];
+          }
           return [{ id: 'tb_onboarding_response_tutorial_yes', text: "Let's walk on over to the board.", audio: 'tb_onboarding_response_tutorial_yes.mp3', illustration: 'board' }];
         }
         return null;
       },
       onDone: function (result) {
         result.retainedIntro = true;
-        if (options.onDone) options.onDone(result);
+        finishOnboarding(options, result);
       }
     });
   };
